@@ -568,6 +568,9 @@ def validate_e_invoice_applicability(doc, gst_settings=None, throw=True):
             exc=AlreadyGeneratedError,
         )
 
+    if doc.get("is_out_of_scope_of_gst"):
+        return _throw(_("e-Invoice is not applicable for transactions Out of Scope of GST"))
+
     if not gst_settings:
         gst_settings = frappe.get_cached_doc("GST Settings")
 
