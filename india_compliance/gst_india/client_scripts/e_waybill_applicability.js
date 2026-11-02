@@ -75,7 +75,7 @@ class EwaybillApplicability {
 
 class SalesInvoiceEwaybill extends EwaybillApplicability {
     is_e_waybill_generatable(show_message = false) {
-        let is_ewb_generatable = this.is_e_waybill_applicable(show_message);
+        let is_ewb_generatable = super.is_e_waybill_generatable(show_message);
 
         let message_list = [];
         if (!this.frm.doc.customer_address) {
@@ -97,7 +97,7 @@ class PurchaseInvoiceEwaybill extends EwaybillApplicability {
     }
 
     is_e_waybill_generatable(show_message = false) {
-        let is_ewb_generatable = this.is_e_waybill_applicable(show_message);
+        let is_ewb_generatable = super.is_e_waybill_generatable(show_message);
 
         let message_list = [];
         if (!this.frm.doc.supplier_address) {
@@ -123,7 +123,7 @@ class PurchaseReceiptEwaybill extends EwaybillApplicability {
     }
 
     is_e_waybill_generatable(show_message = false) {
-        let is_ewb_generatable = this.is_e_waybill_applicable(show_message);
+        let is_ewb_generatable = super.is_e_waybill_generatable(show_message);
 
         let message_list = [];
         if (!this.frm.doc.supplier_address) {
@@ -154,7 +154,7 @@ class DeliveryNoteEwaybill extends EwaybillApplicability {
     }
 
     is_e_waybill_generatable(show_message = false) {
-        let is_ewb_generatable = this.is_e_waybill_applicable(show_message);
+        let is_ewb_generatable = super.is_e_waybill_generatable(show_message);
 
         let message_list = [];
         if (!this.frm.doc.customer_address) {
@@ -223,7 +223,7 @@ class StockEntryEwaybill extends EwaybillApplicability {
     }
 
     is_e_waybill_generatable(show_message = false) {
-        let is_ewb_generatable = this.is_e_waybill_applicable(show_message);
+        let is_ewb_generatable = super.is_e_waybill_generatable(show_message);
 
         let message_list = [];
 
@@ -248,13 +248,79 @@ class StockEntryEwaybill extends EwaybillApplicability {
     }
 }
 
+<<<<<<< HEAD
+=======
+class AssetMovementEwaybill extends EwaybillApplicability {
+    is_inward() {
+        return this.frm.doc.purpose === "Receipt";
+    }
+
+    get_company_gstin() {
+        return this.is_inward() ? this.frm.doc.bill_to_gstin : this.frm.doc.bill_from_gstin;
+    }
+
+    is_e_waybill_applicable(show_message = false) {
+        if (!gst_settings.enable_e_waybill || !gst_settings.enable_e_waybill_from_asset_movement)
+            return false;
+
+        let is_ewb_applicable = true;
+        let message_list = [];
+
+        const [gstin_label, address_label] = this.is_inward()
+            ? ["Bill To GSTIN", "Bill To Address"]
+            : ["Bill From GSTIN", "Bill From Address"];
+
+        if (!this.get_company_gstin()) {
+            is_ewb_applicable = false;
+            message_list.push(`${gstin_label} is not set. Ensure its set in ${address_label}.`);
+        }
+
+        // at least one item is not a service
+        is_ewb_applicable = this.has_goods_item(is_ewb_applicable, message_list);
+
+        this.frm._ewb_message_list = [];
+
+        if (show_message) {
+            this.frm._ewb_message_list.push(...message_list);
+        }
+
+        return is_ewb_applicable;
+    }
+
+    is_e_waybill_generatable(show_message = false) {
+        // Do we have everything needed to generate e-Waybill for asset movement
+        let is_ewb_generatable = super.is_e_waybill_generatable(show_message);
+
+        let message_list = [];
+        const [party_field, party_label] = this.is_inward()
+            ? ["bill_from_address", "Bill From"]
+            : ["bill_to_address", "Bill To"];
+
+        if (!this.frm.doc[party_field]) {
+            is_ewb_generatable = false;
+            message_list.push(`${party_label} address is mandatory to generate e-Waybill.`);
+        }
+
+        if (show_message) {
+            this.frm._ewb_message_list.push(...message_list);
+        }
+
+        return is_ewb_generatable;
+    }
+
+    is_e_waybill_api_enabled() {
+        return super.is_e_waybill_api_enabled() && gst_settings.enable_e_waybill_from_asset_movement;
+    }
+}
+
+>>>>>>> 0e18b61 (fix: check the transaction name before e-Waybill generation)
 class SubcontractingReceiptEwaybill extends EwaybillApplicability {
     is_e_waybill_applicable(show_message = false) {
         return super.is_e_waybill_applicable(show_message) && gst_settings.enable_e_waybill_for_sc;
     }
 
     is_e_waybill_generatable(show_message = false) {
-        let is_ewb_generatable = this.is_e_waybill_applicable(show_message);
+        let is_ewb_generatable = super.is_e_waybill_generatable(show_message);
 
         let message_list = [];
 
