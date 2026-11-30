@@ -1269,6 +1269,16 @@ class TestEInvoice(FrappeTestCase):
         si.reload()
         self.assertEqual(si.einvoice_status, "Failed")
 
+        # a settings save that recomputes statuses keeps the failure
+        gst_settings = frappe.get_doc("GST Settings")
+        e_invoice_applicable_from = gst_settings.e_invoice_applicable_from
+        gst_settings.e_invoice_applicable_from = getdate("2021-01-02")
+        gst_settings.save()
+
+        self.assertEqual(frappe.db.get_value("Sales Invoice", si.name, "einvoice_status"), "Failed")
+
+        frappe.db.set_single_value("GST Settings", "e_invoice_applicable_from", e_invoice_applicable_from)
+
     def test_handle_duplicate_irn_response_enriched_api(self):
         """Test handle_duplicate_irn_response method for Enriched API"""
         from india_compliance.gst_india.api_classes.nic.e_invoice import (
