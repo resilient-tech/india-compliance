@@ -1556,33 +1556,43 @@ PURCHASE_REVERSE_CHARGE_FIELDS = {
     "Supplier Quotation": {**reverse_charge_field, "insert_after": "has_unit_price_items"},
 }
 
+IRN_FIELD = {
+    "fieldname": "irn",
+    "label": "IRN",
+    "fieldtype": "Data",
+    "read_only": 1,
+    "no_copy": 1,
+    "print_hide": 1,
+    "translatable": 0,
+}
+
+E_INVOICE_STATUS_FIELD = {
+    "fieldname": "einvoice_status",
+    "label": "e-Invoice Status",
+    "fieldtype": "Select",
+    "insert_after": "status",
+    "options": "\nPending\nGenerated\nManually Generated\nAuto-Retry\nCancelled\nManually Cancelled\nFailed\nNot Applicable\nPending Cancellation",
+    "default": None,
+    "hidden": 1,
+    "no_copy": 1,
+    "print_hide": 1,
+    "read_only": 1,
+    "translatable": 1,
+}
+
 E_INVOICE_FIELDS = {
     "Sales Invoice": [
         {
-            "fieldname": "irn",
-            "label": "IRN",
-            "fieldtype": "Data",
-            "read_only": 1,
+            **IRN_FIELD,
             "insert_after": "customer",
-            "no_copy": 1,
-            "print_hide": 1,
             "depends_on": 'eval:doc.gst_category != "Unregistered"',
-            "translatable": 0,
         },
-        {
-            "fieldname": "einvoice_status",
-            "label": "e-Invoice Status",
-            "fieldtype": "Select",
-            "insert_after": "status",
-            "options": "\nPending\nGenerated\nManually Generated\nAuto-Retry\nCancelled\nManually Cancelled\nFailed\nNot Applicable\nPending Cancellation",
-            "default": None,
-            "hidden": 1,
-            "no_copy": 1,
-            "print_hide": 1,
-            "read_only": 1,
-            "translatable": 1,
-        },
-    ]
+        E_INVOICE_STATUS_FIELD,
+    ],
+    "Purchase Invoice": [
+        {**IRN_FIELD, "insert_after": "supplier", "depends_on": "eval:doc.irn"},
+        E_INVOICE_STATUS_FIELD,
+    ],
 }
 
 E_WAYBILL_DN_FIELDS = [
