@@ -307,7 +307,7 @@ class TestEInvoiceWorkflow(WorkflowTestBase):
         self.si.db_set("irn", "test_irn_12345")
 
         with self.assertRaises(AlreadyGeneratedError):
-            generate_e_invoice(self.si.name)
+            generate_e_invoice(docname=self.si.name)
 
         self.assertNotEqual(self.si.einvoice_status, "Failed")
 
@@ -316,20 +316,20 @@ class TestEInvoiceWorkflow(WorkflowTestBase):
             mock_data.side_effect = NotApplicableError("Not applicable")
             frappe.local.message_log = []
             with self.assertRaises(NotApplicableError):
-                generate_e_invoice(self.si.name)
+                generate_e_invoice(docname=self.si.name)
 
     def test_auto_gen_server_validation_error(self):
         with patch(E_INVOICE_DATA) as mock_data:
             mock_data.side_effect = frappe.ValidationError("Bad data")
             frappe.local.message_log = []
             with self.assertRaises(frappe.ValidationError):
-                generate_e_invoice(self.si.name)
+                generate_e_invoice(docname=self.si.name)
 
     @check_error_logged_for_doc(no_logs=True)
     def test_auto_gen_server_gsp_error(self):
         with patch(E_INVOICE_DATA) as mock_data:
             mock_data.side_effect = GSPServerError
-            result = generate_e_invoice(self.si.name)
+            result = generate_e_invoice(docname=self.si.name)
 
         self.assertIsNone(result)
         self.si.reload()
@@ -345,7 +345,7 @@ class TestEInvoiceWorkflow(WorkflowTestBase):
         """raised whatever `throw` says, after the status is saved as Failed"""
         with patch(E_INVOICE_DATA) as mock_data:
             mock_data.side_effect = RuntimeError("Unexpected")
-            self.assertRaises(RuntimeError, generate_e_invoice, self.si.name, throw=False)
+            self.assertRaises(RuntimeError, generate_e_invoice, docname=self.si.name, throw=False)
 
         self.si.reload()
         self.assertEqual(self.si.einvoice_status, "Failed")

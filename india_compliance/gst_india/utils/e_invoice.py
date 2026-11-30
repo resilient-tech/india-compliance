@@ -36,6 +36,7 @@ from india_compliance.gst_india.constants import (
 )
 from india_compliance.gst_india.constants.e_invoice import (
     CANCEL_REASON_CODES,
+    E_INVOICE_DOCTYPES,
     ITEM_LIMIT,
 )
 from india_compliance.gst_india.constants.e_waybill import SANDBOX_SHIP_TO
@@ -115,16 +116,18 @@ def generate_e_invoices(docnames):
 
 
 @frappe.whitelist()
-def generate_e_invoice(docname: str, throw: bool = True):
+def generate_e_invoice(*, doctype: str = "Sales Invoice", docname: str, throw: bool = True):
     """Permission check not required as load_doc checks permissions."""
-    doc = load_doc("Sales Invoice", docname, "submit")
+    doc = load_e_invoice_doc(doctype, docname, "submit")
 
     settings = frappe.get_cached_doc("GST Settings")
 
     try:
         if doc.irn:
             frappe.throw(
-                _("e-Invoice has already been generated for Sales Invoice {0}").format(frappe.bold(doc.name)),
+                _("e-Invoice has already been generated for {0} {1}").format(
+                    _(doc.doctype), frappe.bold(doc.name)
+                ),
                 exc=AlreadyGeneratedError,
             )
 
@@ -150,6 +153,7 @@ def generate_e_invoice(docname: str, throw: bool = True):
                 _("e-Invoice generation failed"),
                 docname=docname,
                 throw=False,
+                doctype=doctype,
             )
 
         api = EInvoiceAPI.create(doc)
@@ -242,6 +246,8 @@ def generate_e_invoice(docname: str, throw: bool = True):
 @frappe.whitelist()
 @otp_handler
 def handle_duplicate_irn_error(
+    *,
+    doctype: str = "Sales Invoice",
     irn_data: str | dict | frappe._dict,
     current_gstin: str,
     current_invoice_amount: float,
@@ -267,7 +273,7 @@ def handle_duplicate_irn_error(
     if doc and not isinstance(doc, Document):
         doc = None  # To avoid doc injection
 
-    doc = doc or load_doc("Sales Invoice", docname, "submit")
+    doc = doc or load_e_invoice_doc(doctype, docname, "submit")
 
     if taxpayer_api:
         api = TaxpayerEInvoiceAPI(doc)
@@ -287,6 +293,7 @@ def handle_duplicate_irn_error(
                 "current_gstin": current_gstin,
                 "current_invoice_amount": current_invoice_amount,
                 "docname": doc.name,
+                "doctype": doc.doctype,
                 "taxpayer_api": True,
             }
         )
@@ -313,7 +320,7 @@ def verify_e_invoice_details(current_gstin, current_invoice_amount, signed_data)
 
     error_message = ""
     if previous_gstin != current_gstin:
-        error_message += _("<li>Customer GSTIN (Previous: {0}).</li>").format(frappe.bold(previous_gstin))
+        error_message += _("<li>Buyer GSTIN (Previous: {0}).</li>").format(frappe.bold(previous_gstin))
 
     if previous_invoice_amount != current_invoice_amount:
         previous_invoice_amount_formatted = frappe.format_value(
@@ -384,8 +391,8 @@ def log_and_process_e_invoice_generation(doc, result, sandbox_mode=False, messag
 
 
 @frappe.whitelist()
-def cancel_e_invoice(docname: str, values: str | dict | frappe._dict):
-    doc = load_doc("Sales Invoice", docname, "cancel")
+def cancel_e_invoice(*, doctype: str = "Sales Invoice", docname: str, values: str | dict | frappe._dict):
+    doc = load_e_invoice_doc(doctype, docname, "cancel")
     values = frappe.parse_json(values)
 
     _cancel_e_invoice(doc, values)
@@ -440,7 +447,7 @@ def log_and_process_e_invoice_cancellation(doc, values, result, message):
 
 @frappe.whitelist()
 def mark_e_invoice_as_generated(doctype: str, docname: str, values: str | dict | frappe._dict):
-    doc = load_doc(doctype, docname, "submit")
+    doc = load_e_invoice_doc(doctype, docname, "submit")
 
     values = frappe.parse_json(values)
     result = frappe._dict(
@@ -457,7 +464,7 @@ def mark_e_invoice_as_generated(doctype: str, docname: str, values: str | dict |
 
 @frappe.whitelist()
 def mark_e_invoice_as_cancelled(doctype: str, docname: str, values: str | dict | frappe._dict):
-    doc = load_doc(doctype, docname, "cancel")
+    doc = load_e_invoice_doc(doctype, docname, "cancel")
 
     if doc.docstatus != 2:
         return
@@ -490,6 +497,16 @@ def log_e_invoice(doc, log_data):
     update_onload(doc, "e_invoice_info", log_data)
 
 
+def load_e_invoice_doc(doctype, docname, perm):
+    if doctype not in E_INVOICE_DOCTYPES:
+        frappe.throw(
+            _("{0} is not supported for e-Invoice actions").format(doctype),
+            title=_("Unsupported DocType"),
+        )
+
+    return load_doc(doctype, docname, perm)
+
+
 def validate_e_invoice_applicability(doc, gst_settings=None, throw=True):
     def _throw(error, exc=NotApplicableError):
         if throw:
@@ -497,7 +514,9 @@ def validate_e_invoice_applicability(doc, gst_settings=None, throw=True):
 
     if doc.irn:
         return _throw(
-            _("e-Invoice has already been generated for Sales Invoice {0}").format(frappe.bold(doc.name)),
+            _("e-Invoice has already been generated for {0} {1}").format(
+                _(doc.doctype), frappe.bold(doc.name)
+            ),
             exc=AlreadyGeneratedError,
         )
 
@@ -979,8 +998,8 @@ class EInvoiceData(GSTTransactionData):
 #######################################################################################
 
 
-def auto_cancel_e_invoice_e_waybill(docname: str):
-    doc = load_doc("Sales Invoice", docname, "cancel")
+def auto_cancel_e_invoice_e_waybill(*, doctype: str = "Sales Invoice", docname: str):
+    doc = load_e_invoice_doc(doctype, docname, "cancel")
 
     if not (doc.irn or doc.ewaybill):
         return
