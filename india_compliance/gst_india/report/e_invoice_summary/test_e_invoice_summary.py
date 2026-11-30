@@ -30,7 +30,7 @@ class TestEInvoiceSummary(EInvoiceTestMixin, IntegrationTestCase):
         invoice = create_sales_invoice(**test_data.get("kwargs"), qty=1000, is_in_state=True)
 
         self._mock_e_invoice_response(data=test_data)
-        generate_e_invoice(invoice.name)
+        generate_e_invoice(docname=invoice.name)
 
         row = next(row for row in self.run_report() if row["sales_invoice"] == invoice.name)
 
@@ -48,7 +48,7 @@ class TestEInvoiceSummary(EInvoiceTestMixin, IntegrationTestCase):
         invoice = create_sales_invoice(**test_data.get("kwargs"), qty=1000, is_in_state=True)
 
         self._mock_e_invoice_response(data=test_data)
-        generate_e_invoice(invoice.name)
+        generate_e_invoice(docname=invoice.name)
 
         rows = self.run_report(status="Generated")
         self.assertIn(invoice.name, {row["sales_invoice"] for row in rows})
