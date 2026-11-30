@@ -44,7 +44,9 @@ from india_compliance.gst_india.constants.e_invoice import (
 from india_compliance.gst_india.constants.e_waybill import (
     ADDRESS_FIELDS,
     ADDRESS_GSTIN_FIELD_MAP,
+    SANDBOX_OTHER_PARTY,
     SANDBOX_SHIP_TO,
+    SANDBOX_USER,
 )
 from india_compliance.gst_india.doctype.gst_settings.gst_settings import (
     get_e_invoice_applicability_date,
@@ -978,36 +980,11 @@ class EInvoiceData(GSTTransactionData):
 
     def get_invoice_data(self):
         if self.sandbox_mode:
-            seller = {
-                "gstin": "02AMBPG7773M002",
-                "state_number": "02",
-                "pincode": 171302,
-            }
-            self.seller_address.update(seller)
-            if self.dispatch_address:
-                self.dispatch_address.update(seller)
-
             self.transaction_details.name = (
                 random_string(6).lstrip("0") if not frappe.flags.in_test else "test_invoice_no"
             )
 
-            # For overseas transactions, dummy GSTIN is not needed
-            if not is_foreign_doc(self.doc):
-                buyer = {
-                    "gstin": "36AMBPG7773M002",
-                    "state_number": "36",
-                    "pincode": 500055,
-                }
-                self.buyer_address.update(buyer)
-
-                # consignee is a different party here, so it needs a GSTIN of its own
-                if self.shipping_address and self.shipping_address.gstin != "URP":
-                    self.shipping_address.update(SANDBOX_SHIP_TO)
-
-                if self.transaction_details.total_igst_amount > 0:
-                    self.transaction_details.pos_state_code = "36"
-                else:
-                    self.transaction_details.pos_state_code = "02"
+            self.set_sandbox_details()
 
         invoice_data = {
             "Version": "1.1",
@@ -1113,6 +1090,24 @@ class EInvoiceData(GSTTransactionData):
             invoice_data["ExpDtls"] = self.get_export_details()
 
         return invoice_data
+
+    def set_sandbox_details(self):
+        self.seller_address.update(SANDBOX_USER)
+        if self.dispatch_address:
+            self.dispatch_address.update(SANDBOX_USER)
+
+        # For overseas transactions, dummy GSTIN is not needed
+        if is_foreign_doc(self.doc):
+            return
+
+        self.buyer_address.update(SANDBOX_OTHER_PARTY)
+
+        # consignee is a different party here, so it needs a GSTIN of its own
+        if self.shipping_address and self.shipping_address.gstin != "URP":
+            self.shipping_address.update(SANDBOX_SHIP_TO)
+
+        pos_party = SANDBOX_OTHER_PARTY if self.transaction_details.total_igst_amount > 0 else SANDBOX_USER
+        self.transaction_details.pos_state_code = pos_party["state_number"]
 
     def get_item_data(self, item_details):
         return {
