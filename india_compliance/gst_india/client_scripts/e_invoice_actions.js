@@ -57,7 +57,7 @@ function add_e_invoice_generation_buttons(frm) {
             () => {
                 frappe.call({
                     method: "india_compliance.gst_india.utils.e_invoice.generate_e_invoice",
-                    args: { docname: frm.doc.name },
+                    args: { docname: frm.doc.name, doctype: frm.doctype },
                     callback: async (r) => {
                         if (r.message?.error_code == "2283") {
                             await taxpayer_api.call({
@@ -154,7 +154,7 @@ function show_cancel_e_invoice_dialog(frm, { before_doc_cancel = false } = {}) {
                 const cancelled = await cancel_on_portal(
                     frm,
                     "india_compliance.gst_india.utils.e_invoice.cancel_e_invoice",
-                    { docname: frm.doc.name, values },
+                    { docname: frm.doc.name, values, doctype: frm.doctype },
                     d.get_primary_btn(),
                 );
 

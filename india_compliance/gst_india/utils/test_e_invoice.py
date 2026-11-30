@@ -371,7 +371,7 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         )
 
         with self.assertRaises(frappe.exceptions.ValidationError) as cm:
-            generate_e_invoice(si.name)
+            generate_e_invoice(docname=si.name)
 
         self.assertIn("GSTIN -29AAACI1195H2ZH is inactive or cancelled", str(cm.exception))
 
@@ -409,7 +409,7 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         frappe.flags.bypass_auth = True
         try:
             with self.assertRaises(frappe.exceptions.ValidationError) as cm:
-                generate_e_invoice(si.name)
+                generate_e_invoice(docname=si.name)
         finally:
             frappe.flags.bypass_auth = False
 
@@ -434,7 +434,7 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         # Mock response for generating irn
         self._mock_e_invoice_response(data=test_data)
 
-        generate_e_invoice(si.name)
+        generate_e_invoice(docname=si.name)
 
         # Assert if Integration Request Log generated
         self.assertDocumentEqual(
@@ -482,7 +482,7 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         # Mock response for generating irn
         self._mock_e_invoice_response(data=test_data)
 
-        generate_e_invoice(si.name)
+        generate_e_invoice(docname=si.name)
 
         # Assert if Integration Request Log generated
         self.assertDocumentEqual(
@@ -551,7 +551,7 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         # Mock response for generating irn
         self._mock_e_invoice_response(data=test_data)
 
-        generate_e_invoice(si.name)
+        generate_e_invoice(docname=si.name)
 
         # Assert if Integration Request Log generated
         self.assertDocumentEqual(
@@ -786,7 +786,7 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         # Mock response for generating irn
         self._mock_e_invoice_response(data=test_data)
 
-        generate_e_invoice(credit_note.name)
+        generate_e_invoice(docname=credit_note.name)
 
         # Assert if Integration Request Log generated
         self.assertDocumentEqual(
@@ -846,7 +846,7 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         # Mock response for generating irn
         self._mock_e_invoice_response(data=test_data)
 
-        generate_e_invoice(debit_note.name)
+        generate_e_invoice(docname=debit_note.name)
 
         # Assert if Integration Request Log generated
         self.assertDocumentEqual(
@@ -903,7 +903,7 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         # Mock response for generating irn
         self._mock_e_invoice_response(data=test_data)
 
-        generate_e_invoice(si.name)
+        generate_e_invoice(docname=si.name)
 
         si_doc = load_doc("Sales Invoice", si.name, "cancel")
         si_doc.get_onload().get("e_invoice_info", {}).update({"acknowledged_on": None})
@@ -932,7 +932,7 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         si = create_sales_invoice(**test_data.get("kwargs"), qty=1000, is_in_state=True)
         test_data.get("response_data").get("result").update({"AckDt": str(now_datetime())})
         self._mock_e_invoice_response(data=test_data)
-        generate_e_invoice(si.name)
+        generate_e_invoice(docname=si.name)
 
         values = frappe._dict({"reason": "Data Entry Mistake", "remark": "Data Entry Mistake"})
         doc = load_doc("Sales Invoice", si.name, "cancel")
@@ -945,7 +945,7 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         with patch.object(
             EInvoiceAPI, "cancel_irn", side_effect=frappe.ValidationError("IRN cancel rejected")
         ):
-            self.assertRaises(frappe.ValidationError, cancel_e_invoice, doc.name, values=values)
+            self.assertRaises(frappe.ValidationError, cancel_e_invoice, docname=doc.name, values=values)
 
         doc.reload()
         self.assertEqual(doc.ewaybill, "")  # gone on the portal, gone here
@@ -957,7 +957,7 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         cancel_irn = self.e_invoice_test_data.get("cancel_e_invoice")
         cancel_irn.get("response_data").get("result").update({"Irn": doc.irn})
         self._mock_e_invoice_response(data=cancel_irn, api="ei/api/invoice/cancel")
-        cancel_e_invoice(doc.name, values=values)
+        cancel_e_invoice(docname=doc.name, values=values)
 
         doc.reload()
         self.assertDocumentEqual({"einvoice_status": "Cancelled", "irn": ""}, doc)
@@ -975,7 +975,7 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         # Mock response for generating irnFser
         self._mock_e_invoice_response(data=test_data)
 
-        generate_e_invoice(si.name)
+        generate_e_invoice(docname=si.name)
 
         si_doc = load_doc("Sales Invoice", si.name, "cancel")
 
@@ -1007,7 +1007,7 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         # Mock response for generating irn
         self._mock_e_invoice_response(data=test_data)
 
-        generate_e_invoice(si.name)
+        generate_e_invoice(docname=si.name)
         si.reload()
         si.cancel()
 
@@ -1221,7 +1221,7 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
 
         si = create_sales_invoice(**test_data.get("kwargs"), qty=1000, is_in_state=True)
         self._mock_e_invoice_response(data=test_data)
-        generate_e_invoice(si.name)
+        generate_e_invoice(docname=si.name)
 
         doc = load_doc("Sales Invoice", si.name, "submit")
 
@@ -1246,7 +1246,7 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
 
         # Mock response for generating irn
         self._mock_e_invoice_response(data=test_data)
-        generate_e_invoice(si.name)
+        generate_e_invoice(docname=si.name)
 
         test_data_with_diff_value = self.e_invoice_test_data.get("duplicate_irn")
 
@@ -1262,7 +1262,7 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
             frappe.ValidationError,
             re.compile(r"^(An e-Invoice already exists for Invoice.*)$"),
             generate_e_invoice,
-            si.name,
+            docname=si.name,
         )
 
     @responses.activate
@@ -1284,7 +1284,7 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
             frappe.ValidationError,
             re.compile(r"^(e-Invoice generation failed)$"),
             generate_e_invoice,
-            si.name,
+            docname=si.name,
         )
 
         # Ensure no e-Invoice Log is created
@@ -1443,7 +1443,7 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         # Mock response for generating irn
         self._mock_e_invoice_response(data=test_data)
 
-        generate_e_invoice(si.name)
+        generate_e_invoice(docname=si.name)
         si.reload()
 
         self.assertRaisesRegex(
@@ -1495,7 +1495,7 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         # cancel the invoice first, then the portal: the IRN stays cancellable for 24h
         doc.cancel()
 
-        cancel_e_invoice(doc.name, values=values)
+        cancel_e_invoice(docname=doc.name, values=values)
 
         cancelled = frappe.get_doc("Sales Invoice", doc.name)
         self.assertEqual(cancelled.docstatus, 2)
