@@ -31,7 +31,10 @@ from india_compliance.gst_india.utils.e_invoice import (
     validate_e_invoice_applicability,
     validate_if_e_invoice_can_be_cancelled,
 )
-from india_compliance.gst_india.utils.e_waybill import EWaybillData
+from india_compliance.gst_india.utils.e_waybill import EWaybillData, generate_e_waybill
+from india_compliance.gst_india.utils.test_e_waybill import (
+    update_dates_for_test_data as update_dates_for_e_waybill_test_data,
+)
 from india_compliance.gst_india.utils.tests import (
     _append_taxes,
     append_item,
@@ -1578,7 +1581,37 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
             frappe.get_doc("e-Invoice Log", irn),
         )
 
+        # NIC has no e-Waybill by IRN for RCM: only the e-Waybill API is mocked
+        e_waybill_test_data = frappe._dict(
+            frappe.get_file_json(
+                frappe.get_app_path("india_compliance", "gst_india", "data", "test_e_waybill.json")
+            )
+        )
+        update_dates_for_e_waybill_test_data(e_waybill_test_data)
+        e_waybill_data = e_waybill_test_data.pi_data_for_unregistered_supplier
+        responses.add(
+            responses.POST,
+            BASE_URL + "/test/ewb/ewayapi/",
+            json=e_waybill_data.get("response_data"),
+            match=[
+                matchers.query_string_matcher(e_waybill_data.get("params")),
+                matchers.json_params_matcher(e_waybill_data.get("request_data")),
+            ],
+        )
+        generate_e_waybill(doctype="Purchase Invoice", docname=pi.name)
+        self.assertEqual(
+            frappe.db.get_value("Purchase Invoice", pi.name, "ewaybill"),
+            str(e_waybill_data.get("response_data").get("result").get("ewayBillNo")),
+        )
+
         # cancel within 24 hours: the IRN cancel is queued, then run here
+        cancel_e_waybill = e_waybill_test_data.cancel_e_waybill
+        responses.add(
+            responses.POST,
+            BASE_URL + "/test/ewb/ewayapi/",
+            json=cancel_e_waybill.get("response_data"),
+            match=[matchers.query_string_matcher(cancel_e_waybill.get("params"))],
+        )
         cancel_irn = self.e_invoice_test_data.cancel_e_invoice
         self._mock_e_invoice_response(
             data={
@@ -1599,7 +1632,7 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
 
         auto_cancel_e_invoice_e_waybill(doctype="Purchase Invoice", docname=pi.name)
         self.assertDocumentEqual(
-            {"irn": "", "einvoice_status": "Cancelled"},
+            {"irn": "", "einvoice_status": "Cancelled", "ewaybill": ""},
             frappe.get_doc(pi.doctype, pi.name),
         )
 
