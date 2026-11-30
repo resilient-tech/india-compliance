@@ -268,7 +268,10 @@ class GSTTransactionData:
                 title=_("Invalid Document State"),
             )
 
-        validate_invoice_number(self.doc)
+        # e-Invoice checks a self-invoice's name after applicability, as an error
+        if not getattr(self, "is_self_invoice", False):
+            validate_invoice_number(self.doc)
+
         posting_date = getdate(self._document_date)
 
         if posting_date > getdate():
