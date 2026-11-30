@@ -1,5 +1,6 @@
 const DOCTYPE = "Purchase Invoice";
 
+setup_e_invoice_actions(DOCTYPE);
 setup_e_waybill_actions(DOCTYPE);
 
 frappe.ui.form.on(DOCTYPE, {
@@ -54,7 +55,10 @@ frappe.ui.form.on(DOCTYPE, {
 
     refresh(frm) {
         india_compliance.set_reconciliation_status(frm, "bill_no");
-        if (gst_settings.enable_e_waybill && gst_settings.enable_e_waybill_from_pi)
+        if (
+            (gst_settings.enable_e_waybill && gst_settings.enable_e_waybill_from_pi) ||
+            india_compliance.is_e_invoice_enabled(DOCTYPE)
+        )
             show_sandbox_mode_indicator();
 
         if (frm.doc.docstatus === 1 && frm.doc.is_boe_applicable && frm.doc.__onload?.has_pending_boe_qty) {
