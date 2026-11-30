@@ -66,7 +66,7 @@ def validate_invoices_linked_for_itc(doc):
         for invoice in frappe.get_all(
             "Purchase Invoice",
             filters={"name": ("in", {row.reference_name for row in invoice_link_rows})},
-            fields=["name", "docstatus", "company", "company_gstin"],
+            fields=["name", "docstatus", "company", "company_gstin", "is_return"],
         )
     }
 
@@ -75,6 +75,13 @@ def validate_invoices_linked_for_itc(doc):
         if not invoice or invoice.docstatus != 1:
             frappe.throw(
                 _("Row #{0}: Purchase Invoice {1} is not submitted").format(row.idx, row.reference_name)
+            )
+
+        if invoice.is_return:
+            frappe.throw(
+                _("Row #{0}: Purchase Invoice {1} is a return and cannot be linked").format(
+                    row.idx, row.reference_name
+                )
             )
 
         if invoice.company != doc.company:
