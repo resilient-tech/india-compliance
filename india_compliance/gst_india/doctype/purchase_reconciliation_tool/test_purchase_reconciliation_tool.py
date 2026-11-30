@@ -179,14 +179,38 @@ class TestPurchaseReconciliationTool(FrappeTestCase):
             {
                 "purchases": [matched_row.purchase_invoice_name, only_in_books.name],
                 "inward_supplies": [matched_row.inward_supply_name, only_in_2b.name],
+                "supplier_summary": [
+                    {
+                        "supplier_name": "_Test Registered Supplier",
+                        "supplier_gstin": "24AABCR6898M1ZN",
+                        "inward_supply_count": 2,
+                        "purchase_count": 2,
+                    }
+                ],
             },
         )
+        self.assertEqual(export.get_supplier_data()[0]["supplier_gstin"], "24AABCR6898M1ZN")
+
+        invoice_rows = export.get_invoice_data()
+        exported_only_in_2b = next(
+            row for row in invoice_rows if row["inward_supply_name"] == only_in_2b.name
+        )
+        self.assertIsNone(exported_only_in_2b["purchase_supplier_gstin"])
+        self.assertEqual(exported_only_in_2b["inward_supply_supplier_gstin"], "24AABCR6898M1ZN")
+
+        exported_only_in_books = next(
+            row for row in invoice_rows if row["purchase_invoice_name"] == only_in_books.name
+        )
+        self.assertEqual(exported_only_in_books["purchase_bill_no"], "EXPORT-BOOKS-001")
+        self.assertEqual(exported_only_in_books["purchase_supplier_gstin"], "24AABCR6898M1ZN")
+        self.assertIsNone(exported_only_in_books["inward_supply_bill_no"])
+
         exported_company_gstins = {
             row["purchase_invoice_name"] or row["inward_supply_name"]: (
-                row["company_gstin"] or "",
+                row["purchase_company_gstin"] or "",
                 row["inward_supply_company_gstin"] or "",
             )
-            for row in export.get_invoice_data()
+            for row in invoice_rows
         }
 
         self.assertDictEqual(
@@ -1406,7 +1430,7 @@ class TestPurchaseReconciliationTool(FrappeTestCase):
         self.assertEqual(details._purchase_invoice.company_gstin, "27AAQCA8719H1Z6")
 
         exported_fields = {column["fieldname"] for column in BuildExcel(prt, {}).invoice_header}
-        self.assertNotIn("company_gstin", exported_fields)
+        self.assertNotIn("purchase_company_gstin", exported_fields)
         self.assertNotIn("inward_supply_company_gstin", exported_fields)
 
     @change_settings("GST Settings", {"enable_overseas_transactions": 1})
