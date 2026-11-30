@@ -1212,7 +1212,7 @@ def disable_new_gst_category_notification():
     frappe.defaults.clear_user_default("needs_new_gst_category_notification")
 
 
-def validate_invoice_number(doc, throw=True):
+def validate_invoice_number(doc, throw=True, for_e_invoice=False):
     """Validate GST invoice number requirements."""
 
     is_valid_length = len(doc.name) <= 16
@@ -1234,7 +1234,8 @@ def validate_invoice_number(doc, throw=True):
             " only contain alphanumeric characters, dash (-) and slash (/) to meet GST requirements"
         )
 
-    if doc.doctype == "Sales Invoice":
+    # the IRN needs a valid number, whatever the doctype
+    if doc.doctype == "Sales Invoice" or for_e_invoice:
         frappe.throw(message, title=title)
 
     frappe.msgprint(message, title=title)
@@ -1361,11 +1362,9 @@ def handle_server_errors(settings, doc, document_type, error):
     if frappe.message_log and frappe.message_log[-1].get("raise_exception"):
         frappe.clear_last_message()
 
-    # only Sales Invoice has the status field the retry job scans
-    is_sales_invoice = doc.doctype == "Sales Invoice"
-
+    # the retry job scans Sales Invoice only
     can_retry = (
-        is_sales_invoice
+        doc.doctype == "Sales Invoice"
         and settings.enable_retry_einv_ewb_generation
         and (not settings.sandbox_mode or frappe.flags.in_test)
     )
@@ -1380,8 +1379,8 @@ def handle_server_errors(settings, doc, document_type, error):
     else:
         error_message += _("Please try again after some time.")
 
-    if is_sales_invoice:
-        status_field = "einvoice_status" if document_type == "e-Invoice" else "e_waybill_status"
+    status_field = "einvoice_status" if document_type == "e-Invoice" else "e_waybill_status"
+    if doc.meta.has_field(status_field):
         doc.db_set({status_field: "Auto-Retry" if can_retry else "Failed"})
         doc.save_version()
 
@@ -1715,7 +1714,7 @@ def _rollback_and_set_status(doc, fieldname, status):
     if not frappe.flags.in_test:
         frappe.db.rollback()
 
-    if doc.doctype != "Sales Invoice":
+    if not doc.meta.has_field(fieldname):
         return
 
     # if response is pending, other viewers refetch on doc_update;
