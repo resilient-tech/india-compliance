@@ -838,6 +838,24 @@
             ]
         },
         {
+            "name": "_Test Unregistered Supplier KA-Billing",
+            "address_title": "_Test Unregistered Supplier KA",
+            "address_type": "Billing",
+            "address_line1": "Test Address - 11",
+            "city": "Test City",
+            "state": "Karnataka",
+            "pincode": "560001",
+            "country": "India",
+            "gstin": "",
+            "gst_category": "Unregistered",
+            "links": [
+                {
+                    "link_doctype": "Supplier",
+                    "link_name": "_Test Unregistered Supplier"
+                }
+            ]
+        },
+        {
             "name": "_Test Indian Registered Company-Shipping",
             "address_type": "Shipping",
             "address_line1": "Test Address - 5",
