@@ -1,5 +1,13 @@
-frappe.ui.form.on("Sales Invoice", {
+const E_INVOICE_FORM_EVENTS = {
     refresh(frm) {
+        // a Purchase Invoice gets e-Invoice actions only as a self-invoice, or to cancel an IRN it has
+        if (
+            frm.doctype === "Purchase Invoice" &&
+            !frm.doc.irn &&
+            !india_compliance.is_rcm_self_invoice(frm.doc)
+        )
+            return;
+
         if (frm.doc.__onload?.e_invoice_info?.is_generated_in_sandbox_mode)
             frm.get_field("irn").set_description("Generated in Sandbox Mode");
 
@@ -17,7 +25,7 @@ frappe.ui.form.on("Sales Invoice", {
             india_compliance.make_text_red("e-Invoice", "Mark as Cancelled");
         }
 
-        if (!india_compliance.is_e_invoice_enabled()) return;
+        if (!india_compliance.is_e_invoice_enabled(frm.doctype)) return;
 
         // portal cancel is open for 24h, invoice cancelled or not
         if (frm.doc.docstatus === 2) {
@@ -36,7 +44,9 @@ frappe.ui.form.on("Sales Invoice", {
 
         add_cancel_e_invoice_button(frm);
     },
-});
+};
+
+["Sales Invoice", "Purchase Invoice"].forEach((doctype) => frappe.ui.form.on(doctype, E_INVOICE_FORM_EVENTS));
 
 function add_e_invoice_generation_buttons(frm) {
     const is_einv_generatable = is_e_invoice_generatable(frm, true);
@@ -104,7 +114,7 @@ function add_cancel_e_invoice_button(frm) {
 
 // true: go ahead with the cancel, false: stop
 function confirm_irn_cancellation(frm) {
-    if (!is_irn_cancellable(frm) || !india_compliance.is_e_invoice_enabled())
+    if (!is_irn_cancellable(frm) || !india_compliance.is_e_invoice_enabled(frm.doctype))
         return india_compliance.warn(__("Cannot Cancel IRN"), get_irn_not_cancellable_message(frm));
 
     // auto-cancelled after the invoice is cancelled
@@ -322,7 +332,7 @@ function is_e_invoice_applicable(frm, show_message = false) {
     frm._einv_message_list = [];
 
     if (
-        !india_compliance.is_e_invoice_enabled() ||
+        !india_compliance.is_e_invoice_enabled(frm.doctype) ||
         (!show_message && frm.doc.docstatus != 1) ||
         !is_valid_e_invoice_applicability_date(frm)
     )
@@ -336,14 +346,25 @@ function is_e_invoice_applicable(frm, show_message = false) {
         message_list.push(__("Company GSTIN is not set. Ensure it's set in Company Address."));
     }
 
-    if (frm.doc.company_gstin == frm.doc.billing_address_gstin) {
-        is_einv_applicable = false;
-        message_list.push(__("Company GSTIN and Billing Address GSTIN cannot be same."));
-    }
+    if (frm.doctype === "Purchase Invoice") {
+        if (!india_compliance.is_rcm_self_invoice(frm.doc)) {
+            is_einv_applicable = false;
+            message_list.push(
+                __(
+                    "e-Invoice is applicable only for reverse charge Purchase Invoices from unregistered suppliers or for import of services.",
+                ),
+            );
+        }
+    } else {
+        if (frm.doc.company_gstin == frm.doc.billing_address_gstin) {
+            is_einv_applicable = false;
+            message_list.push(__("Company GSTIN and Billing Address GSTIN cannot be same."));
+        }
 
-    if (frm.doc.place_of_supply != "96-Other Countries" && !frm.doc.billing_address_gstin) {
-        is_einv_applicable = false;
-        message_list.push(__("Billing Address GSTIN is required for B2B categorization"));
+        if (frm.doc.place_of_supply != "96-Other Countries" && !frm.doc.billing_address_gstin) {
+            is_einv_applicable = false;
+            message_list.push(__("Billing Address GSTIN is required for B2B categorization"));
+        }
     }
 
     if (
@@ -385,6 +406,16 @@ function is_valid_e_invoice_applicability_date(frm) {
         )?.applicable_from;
 
     if (!e_invoice_applicable_from) return false;
+
+    if (frm.doctype === "Purchase Invoice") {
+        if (!gst_settings.e_invoice_from_pi_applicable_from) return false;
+
+        // self-invoices need both the company's e-Invoice date and the Purchase Invoice date to have passed
+        e_invoice_applicable_from = moment.max(
+            moment(e_invoice_applicable_from),
+            moment(gst_settings.e_invoice_from_pi_applicable_from),
+        );
+    }
 
     return moment(frm.doc.posting_date).diff(e_invoice_applicable_from) >= 0 ? true : false;
 }
