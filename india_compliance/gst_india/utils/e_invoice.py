@@ -33,6 +33,7 @@ from india_compliance.gst_india.constants import (
     PORT_CODES,
     SERVICE_HSN_PREFIX,
     TAXABLE_GST_TREATMENTS,
+    VALID_HSN_LENGTHS,
 )
 from india_compliance.gst_india.constants.e_invoice import (
     CANCEL_REASON_CODES,
@@ -43,12 +44,16 @@ from india_compliance.gst_india.constants.e_waybill import SANDBOX_SHIP_TO
 from india_compliance.gst_india.doctype.gst_settings.gst_settings import (
     get_e_invoice_applicability_date,
 )
-from india_compliance.gst_india.overrides.transaction import validate_mandatory_fields
+from india_compliance.gst_india.overrides.transaction import (
+    _validate_hsn_codes,
+    validate_mandatory_fields,
+)
 from india_compliance.gst_india.utils import (
     are_goods_supplied,
     clear_server_down,
     commit,
     enqueue_portal_action,
+    get_validated_country_code,
     handle_server_errors,
     is_api_enabled,
     is_foreign_doc,
@@ -60,6 +65,7 @@ from india_compliance.gst_india.utils import (
     parse_datetime,
     portal_is_busy,
     rollback_and_set_einvoice_status,
+    run_after_response_or_enqueue,
     run_or_report_failure,
     throw_server_down,
     update_onload,
@@ -68,6 +74,7 @@ from india_compliance.gst_india.utils.e_waybill import (
     _cancel_e_waybill,
     _get_e_waybill_threshold,
     auto_cancel_e_waybill,
+    can_auto_cancel_e_waybill,
     generate_pending_e_waybills,
     log_and_process_e_waybill_generation,
 )
@@ -556,6 +563,73 @@ def validate_e_invoice_applicability(doc, gst_settings=None, throw=True):
         )
 
     return True
+
+
+def validate_fields_and_set_status_for_e_invoice(doc, gst_settings=None):
+    if doc.docstatus == 2:
+        if doc.irn:
+            doc.einvoice_status = "Pending Cancellation"
+
+        return
+
+    if not gst_settings:
+        gst_settings = frappe.get_cached_doc("GST Settings")
+
+    if not gst_settings.enable_e_invoice or not validate_e_invoice_applicability(
+        doc, gst_settings=gst_settings, throw=False
+    ):
+        doc.einvoice_status = "Not Applicable"
+        return
+
+    validate_mandatory_fields(
+        doc,
+        "customer_address",
+        _("{0} is a mandatory field for generating e-Invoices"),
+    )
+
+    # Mandatory for e-Invoice before save
+    _validate_hsn_codes(
+        doc,
+        valid_hsn_length=VALID_HSN_LENGTHS,
+        message=_("Since HSN/SAC Code is mandatory for generating e-Invoices.<br>"),
+    )
+
+    if is_foreign_doc(doc):
+        country = frappe.db.get_value("Address", doc.customer_address, "country")
+        get_validated_country_code(country)
+
+    if doc.docstatus == 1 and not doc.irn:
+        doc.einvoice_status = "Pending"
+
+
+def validate_cancellation_based_on_e_invoice(doc):
+    if not doc.irn:
+        return
+
+    cannot_be_cancelled = validate_if_e_invoice_can_be_cancelled(doc, throw=False) is False
+    restrict_cancel = frappe.db.get_single_value("GST Settings", "restrict_cancel_if_e_invoice_final")
+
+    if cannot_be_cancelled and restrict_cancel:
+        frappe.throw(
+            _(
+                "This document cannot be cancelled because the associated e-Invoice is not cancellable. <br><br>Please create a Credit Note instead."
+            )
+        )
+
+
+def cancel_e_waybill_e_invoice(doc, method=None):
+    """portal cancel can't be undone -> only once the SI cancel is saved."""
+    gst_settings = frappe.get_cached_doc("GST Settings")
+    if not is_api_enabled(gst_settings):
+        return
+
+    if can_auto_cancel_e_invoice(doc, gst_settings) or can_auto_cancel_e_waybill(doc, gst_settings):
+        run_after_response_or_enqueue(
+            auto_cancel_e_invoice_e_waybill,
+            doc,
+            _("e-Invoice / e-Waybill cancellation failed"),
+            docname=doc.name,
+        )
 
 
 def validate_if_e_invoice_can_be_cancelled(doc, throw=True):
