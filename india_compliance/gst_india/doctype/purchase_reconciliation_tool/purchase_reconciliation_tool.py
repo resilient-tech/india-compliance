@@ -1458,6 +1458,40 @@ class BuildExcel:
             },
         ]
 
+        if self.doc.company_gstin == "All":
+            self.inward_supply_columns.insert(
+                3,
+                {
+                    "label": "Company GSTIN",
+                    "fieldname": "inward_supply_company_gstin",
+                    "compare_with": "company_gstin",
+                    "data_format": {
+                        "horizontal": "left",
+                        "bg_color": self.COLOR_PALLATE.light_blue,
+                    },
+                    "header_format": {
+                        "bg_color": self.COLOR_PALLATE.sky_blue,
+                        "width": 15,
+                    },
+                },
+            )
+            self.pr_columns.insert(
+                3,
+                {
+                    "label": "Company GSTIN",
+                    "fieldname": "company_gstin",
+                    "compare_with": "inward_supply_company_gstin",
+                    "data_format": {
+                        "horizontal": "left",
+                        "bg_color": self.COLOR_PALLATE.light_green,
+                    },
+                    "header_format": {
+                        "bg_color": self.COLOR_PALLATE.green,
+                        "width": 15,
+                    },
+                },
+            )
+
         inv_columns.extend(self.inward_supply_columns)
         inv_columns.extend(self.pr_columns)
 

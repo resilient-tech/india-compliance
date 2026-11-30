@@ -166,6 +166,40 @@ class TestPurchaseReconciliationTool(IntegrationTestCase):
         self.assertIn("return_period_2b", exported_fields)
         self.assertIn("itc_claim_period", exported_fields)
 
+        only_in_books = create_purchase_invoice(
+            bill_no="EXPORT-BOOKS-001", bill_date="2023-12-11", posting_date="2023-12-11", qty=7, rate=1100
+        )
+        only_in_2b = create_gst_inward_supply(
+            company_gstin="27AAQCA8719H1Z6",
+            bill_no="EXPORT-2B-001",
+            place_of_supply="27-Maharashtra",
+            items=[{"taxable_value": 7700, "rate": 18, "igst": 1386}],
+            document_value=9086,
+        )
+        export = BuildExcel(
+            purchase_reconciliation_tool.as_dict(),
+            {
+                "purchases": [matched_row.purchase_invoice_name, only_in_books.name],
+                "inward_supplies": [matched_row.inward_supply_name, only_in_2b.name],
+            },
+        )
+        exported_company_gstins = {
+            row["purchase_invoice_name"] or row["inward_supply_name"]: (
+                row["company_gstin"] or "",
+                row["inward_supply_company_gstin"] or "",
+            )
+            for row in export.get_invoice_data()
+        }
+
+        self.assertDictEqual(
+            exported_company_gstins,
+            {
+                matched_row.purchase_invoice_name: ("24AAQCA8719H1ZC", "24AAQCA8719H1ZC"),
+                only_in_books.name: ("24AAQCA8719H1ZC", ""),
+                only_in_2b.name: ("", "27AAQCA8719H1Z6"),
+            },
+        )
+
     @classmethod
     def create_test_data(cls):
         frappe.db.set_single_value("GST Settings", "enable_overseas_transactions", 1)
@@ -1369,6 +1403,10 @@ class TestPurchaseReconciliationTool(IntegrationTestCase):
         self.assertEqual(details.purchase_invoice_name, pinv.name)
         self.assertEqual(details.inward_supply_name, gst_is.name)
         self.assertEqual(details._purchase_invoice.company_gstin, "27AAQCA8719H1Z6")
+
+        exported_fields = {column["fieldname"] for column in BuildExcel(prt, {}).invoice_header}
+        self.assertNotIn("company_gstin", exported_fields)
+        self.assertNotIn("inward_supply_company_gstin", exported_fields)
 
     @change_settings("GST Settings", {"enable_overseas_transactions": 1})
     def test_linked_bill_of_entry_on_another_company_gstin_is_shown(self):
