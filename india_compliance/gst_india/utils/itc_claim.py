@@ -14,11 +14,11 @@ from frappe.query_builder.functions import IfNull
 from frappe.utils import (
     add_months,
     formatdate,
-    get_email_address,
     get_first_day,
     get_fullname,
     get_last_day,
     get_table_name,
+    get_user_display_id,
     getdate,
     random_string,
 )
@@ -384,7 +384,7 @@ def _bulk_update(updates: dict[str, set[str]], doctype: str, source: str) -> Non
         )
 
     user = frappe.session.user
-    comment_email = user if user in frappe.STANDARD_USERS else get_email_address(user)
+    comment_email = get_user_display_id(user)
     comment_by = get_fullname(user)
     current_time = frappe.utils.now()
     comments = []

@@ -273,7 +273,7 @@ def add_comment_to_gst_return_log(doc, action):
     log = get_gst_return_log(log_name)
     log.add_comment(
         "Comment",
-        f"{doc.doctype} : {get_link_to_form(doc.doctype, doc.name)} has been {action} by {get_user_display_id()}",
+        f"{doc.doctype} : {get_link_to_form(doc.doctype, doc.name)} has been {action} by {get_user_display_id(frappe.session.user)}",
     )
 
 
