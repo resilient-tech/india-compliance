@@ -176,6 +176,7 @@ class TestSummaryOfITCAvailed(FrappeTestCase):
             if row.get("indent") == 1 and row.get("details") in ("Inputs", "Input Services")
         )
 
+    @change_settings("GST Settings", {"enable_overseas_transactions": 1})
     def test_service_line_on_sez_import_of_goods_counted_under_inputs(self):
         pi = create_purchase_invoice(
             supplier="_Test Registered Supplier",
