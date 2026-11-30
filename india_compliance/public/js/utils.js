@@ -369,8 +369,23 @@ Object.assign(india_compliance, {
         return settings.enable_api && india_compliance.can_enable_api(settings);
     },
 
-    is_e_invoice_enabled() {
-        return india_compliance.is_api_enabled() && gst_settings.enable_e_invoice;
+    is_e_invoice_enabled(doctype = "Sales Invoice") {
+        return (
+            india_compliance.is_api_enabled() &&
+            gst_settings.enable_e_invoice &&
+            (doctype !== "Purchase Invoice" || gst_settings.enable_e_invoice_from_pi)
+        );
+    },
+
+    // is_rcm_self_invoice in gst_india/utils/e_invoice.py, and e-Invoice on for Purchase Invoice
+    is_rcm_self_invoice(doc) {
+        return Boolean(
+            india_compliance.is_e_invoice_enabled("Purchase Invoice") &&
+                doc.is_reverse_charge &&
+                !doc.supplier_gstin &&
+                doc.is_opening !== "Yes" &&
+                (doc.gst_category === "Unregistered" || doc.itc_classification === "Import Of Service"),
+        );
     },
 
     validate_pan(pan) {
