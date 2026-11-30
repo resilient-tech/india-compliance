@@ -5,6 +5,7 @@ from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_ent
 from frappe.tests import IntegrationTestCase, change_settings
 
 from india_compliance.gst_india.overrides.journal_entry import is_link_used_as_reference_only
+from india_compliance.gst_india.utils import get_gstin_list
 from india_compliance.gst_india.utils.tests import (
     create_itc_reclaim_journal_entry,
     create_itc_reversal_journal_entry,
@@ -157,16 +158,28 @@ class TestJournalEntry(IntegrationTestCase):
             2,
         )
 
-    def test_itc_journal_entry_rejects_draft_invoice(self):
-        """An ITC entry can link a draft invoice."""
+    def test_itc_journal_entry_rejects_invalid_invoice_links(self):
+        """An ITC entry can link a draft invoice, a return or an invoice of another GSTIN."""
         draft = create_purchase_invoice(is_in_state=1, do_not_submit=True)
-        self.assertRaisesRegex(
-            frappe.ValidationError,
-            "is not submitted",
-            self._submit_itc_entry_linked_to_invoice,
-            create_itc_reversal_journal_entry,
-            draft,
+        purchase_return = create_purchase_invoice(is_in_state=1, is_return=1, qty=-1)
+        invoice = create_purchase_invoice(is_in_state=1)
+        other_gstin = next(
+            gstin for gstin in get_gstin_list(invoice.company) if gstin != invoice.company_gstin
         )
+
+        for linked_invoice, company_gstin, message in (
+            (draft, None, "is not submitted"),
+            (purchase_return, None, "is a return"),
+            (invoice, other_gstin, "belongs to Company GSTIN"),
+        ):
+            self.assertRaisesRegex(
+                frappe.ValidationError,
+                message,
+                self._submit_itc_entry_linked_to_invoice,
+                create_itc_reversal_journal_entry,
+                linked_invoice,
+                company_gstin,
+            )
 
     def test_itc_link_only_for_registered_company(self):
         """An unregistered company's ITC entry skips ERPNext's reference checks and ours."""
@@ -177,8 +190,10 @@ class TestJournalEntry(IntegrationTestCase):
         doc.company = "_Test Indian Registered Company"
         self.assertTrue(is_link_used_as_reference_only(doc, row))
 
-    def _submit_itc_entry_linked_to_invoice(self, create_itc_entry, invoice):
-        entry = create_itc_entry(tax_amount=9, company_gstin=invoice.company_gstin, do_not_submit=True)
+    def _submit_itc_entry_linked_to_invoice(self, create_itc_entry, invoice, company_gstin=None):
+        entry = create_itc_entry(
+            tax_amount=9, company_gstin=company_gstin or invoice.company_gstin, do_not_submit=True
+        )
         for row in entry.accounts[1:]:
             row.reference_type = "Purchase Invoice"
             row.reference_name = invoice.name
