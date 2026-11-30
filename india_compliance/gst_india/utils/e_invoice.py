@@ -40,6 +40,7 @@ from india_compliance.gst_india.constants.e_invoice import (
     CANCEL_REASON_CODES,
     E_INVOICE_DOCTYPES,
     ITEM_LIMIT,
+    RCM_SUPPLY_TYPES,
 )
 from india_compliance.gst_india.constants.e_waybill import (
     ADDRESS_FIELDS,
@@ -765,6 +766,8 @@ class EInvoiceData(GSTTransactionData):
         super().__init__(doc)
         validate_e_invoice_doctype(doc.doctype)
         self.is_self_invoice = is_rcm_self_invoice(doc)
+        # the IRN carries the reverse charge tax; only the e-Waybill leaves it out
+        self.is_purchase_rcm = False
 
     def get_data(self):
         self.validate_transaction()
@@ -805,7 +808,7 @@ class EInvoiceData(GSTTransactionData):
                     if item.qty
                     else abs(self.rounded(item_details.taxable_amount, 3))
                 ),
-                "barcode": self.sanitize_value(item.barcode, max_length=30, truncate=False),
+                "barcode": self.sanitize_value(item.get("barcode"), max_length=30, truncate=False),
             }
         )
 
@@ -824,7 +827,7 @@ class EInvoiceData(GSTTransactionData):
     def update_transaction_details(self):
         invoice_type = "INV"
 
-        if self.doc.is_debit_note:
+        if self.doc.get("is_debit_note"):
             invoice_type = "DBN"
 
         elif self.doc.is_return:
@@ -835,7 +838,7 @@ class EInvoiceData(GSTTransactionData):
                     {
                         "original_name": return_against,
                         "original_date": format_date(
-                            frappe.db.get_value("Sales Invoice", return_against, "posting_date"),
+                            frappe.db.get_value(self.doc.doctype, return_against, "posting_date"),
                             self.DATE_FORMAT,
                         ),
                     }
@@ -854,11 +857,12 @@ class EInvoiceData(GSTTransactionData):
                 "supply_type": self.get_supply_type(),
                 "reverse_charge": ("Y" if getattr(self.doc, "is_reverse_charge", 0) else "N"),
                 "invoice_type": invoice_type,
-                "ecommerce_gstin": self.doc.ecommerce_gstin,
+                "ecommerce_gstin": self.doc.get("ecommerce_gstin"),
             }
         )
 
-        self.update_payment_details()
+        if not self.is_self_invoice:
+            self.update_payment_details()
 
     def update_payment_details(self):
         # PAYMENT DETAILS
@@ -894,6 +898,9 @@ class EInvoiceData(GSTTransactionData):
         return self.sanitize_value(", ".join(modes_of_payment), max_length=18)
 
     def get_supply_type(self):
+        if self.is_self_invoice:
+            return RCM_SUPPLY_TYPES[self.doc.gst_category]
+
         supply_type = GST_CATEGORIES[self.doc.gst_category]
         if is_overseas_doc(self.doc):
             supply_type = f"{supply_type}{EXPORT_TYPES[self.doc.is_export_with_gst]}"
@@ -904,8 +911,10 @@ class EInvoiceData(GSTTransactionData):
         threshold = _get_e_waybill_threshold(self.doc, self.settings)
 
         if (
+            # NIC has no e-Waybill by IRN for reverse charge self-invoices
+            self.is_self_invoice
             # e-waybill is not applicable for intrastate
-            threshold is None
+            or threshold is None
             # e-waybill threshold is not met
             or self.transaction_details.grand_total < threshold
             # e-waybill auto-generation is disabled by user
@@ -921,17 +930,26 @@ class EInvoiceData(GSTTransactionData):
         self.set_address_gstin_map()
         address_map = get_address_map(self.doc)
 
+        # seller is bill from, buyer bill to: on a self-invoice the supplier sells to the company (URP)
         self.buyer_address = self.get_address_details(
             address_map.bill_to,
-            validate_gstin=self.doc.gst_category != "Overseas",
+            validate_gstin=self.is_self_invoice or self.doc.gst_category != "Overseas",
         )
-        self.seller_address = self.get_address_details(address_map.bill_from, validate_gstin=True)
-        self.seller_address.legal_name = self.transaction_details.company_name
-        self.buyer_address.legal_name = self.transaction_details.party_name
+        self.seller_address = self.get_address_details(
+            address_map.bill_from, validate_gstin=not self.is_self_invoice
+        )
+
+        party_name = self.transaction_details.party_name
+        company_name = self.transaction_details.company_name
+        self.seller_address.legal_name = party_name if self.is_self_invoice else company_name
+        self.buyer_address.legal_name = company_name if self.is_self_invoice else party_name
 
         # Defaults
         self.shipping_address = None
         self.dispatch_address = None
+
+        if self.is_self_invoice:
+            return
 
         ship_to_address = (
             self.doc.port_address
@@ -959,7 +977,10 @@ class EInvoiceData(GSTTransactionData):
                 random_string(6).lstrip("0") if not frappe.flags.in_test else "test_invoice_no"
             )
 
-            self.set_sandbox_details()
+            if self.is_self_invoice:
+                self.set_sandbox_self_invoice_details()
+            else:
+                self.set_sandbox_details()
 
         invoice_data = {
             "Version": "1.1",
@@ -1061,8 +1082,12 @@ class EInvoiceData(GSTTransactionData):
                 "Stcd": self.shipping_address.state_number,
             }
 
-        if is_foreign_doc(self.doc):
+        if is_foreign_doc(self.doc) and not self.is_self_invoice:
             invoice_data["ExpDtls"] = self.get_export_details()
+
+        if self.transaction_details.supply_type == RCM_SUPPLY_TYPES["Overseas"]:
+            for item in invoice_data["ItemList"]:
+                item["OrgCntry"] = self.seller_address.country_code
 
         return invoice_data
 
@@ -1083,6 +1108,19 @@ class EInvoiceData(GSTTransactionData):
 
         pos_party = SANDBOX_OTHER_PARTY if self.transaction_details.total_igst_amount > 0 else SANDBOX_USER
         self.transaction_details.pos_state_code = pos_party["state_number"]
+
+    def set_sandbox_self_invoice_details(self):
+        # buyer must be the sandbox user (NIC 2337); the URP supplier keeps its GSTIN
+        self.buyer_address.update(SANDBOX_USER)
+        self.transaction_details.pos_state_code = SANDBOX_USER["state_number"]
+
+        if self.transaction_details.supply_type != RCM_SUPPLY_TYPES["Unregistered"]:
+            return
+
+        seller_party = SANDBOX_OTHER_PARTY if self.transaction_details.total_igst_amount > 0 else SANDBOX_USER
+        self.seller_address.update(
+            {"state_number": seller_party["state_number"], "pincode": seller_party["pincode"]}
+        )
 
     def get_item_data(self, item_details):
         return {
