@@ -78,6 +78,7 @@ from india_compliance.gst_india.utils.e_waybill import (
     auto_cancel_e_waybill,
     can_auto_cancel_e_waybill,
     generate_pending_e_waybills,
+    get_address_map,
     log_and_process_e_waybill_generation,
 )
 from india_compliance.gst_india.utils.transaction_data import GSTTransactionData
@@ -857,22 +858,25 @@ class EInvoiceData(GSTTransactionData):
 
     def set_party_address_details(self):
         self.set_address_gstin_map()
+        address_map = get_address_map(self.doc)
 
-        self.billing_address = self.get_address_details(
-            self.doc.customer_address,
+        self.buyer_address = self.get_address_details(
+            address_map.bill_to,
             validate_gstin=self.doc.gst_category != "Overseas",
         )
-        self.company_address = self.get_address_details(self.doc.company_address, validate_gstin=True)
+        self.seller_address = self.get_address_details(address_map.bill_from, validate_gstin=True)
+        self.seller_address.legal_name = self.transaction_details.company_name
+        self.buyer_address.legal_name = self.transaction_details.party_name
+
+        # Defaults
+        self.shipping_address = None
+        self.dispatch_address = None
 
         ship_to_address = (
             self.doc.port_address
             if (is_foreign_doc(self.doc) and self.doc.port_address)
             else self.doc.shipping_address_name
         )
-
-        # Defaults
-        self.shipping_address = None
-        self.dispatch_address = None
 
         if ship_to_address and self.doc.customer_address != ship_to_address:
             self.shipping_address = self.get_address_details(ship_to_address)
@@ -881,15 +885,12 @@ class EInvoiceData(GSTTransactionData):
             if (
                 is_ship_to_gstin_applicable(self.settings)
                 and self.shipping_address.gstin != "URP"
-                and self.shipping_address.gstin == self.billing_address.gstin
+                and self.shipping_address.gstin == self.buyer_address.gstin
             ):
                 self.shipping_address = None
 
         if self.doc.dispatch_address_name and self.doc.company_address != self.doc.dispatch_address_name:
             self.dispatch_address = self.get_address_details(self.doc.dispatch_address_name)
-
-        self.billing_address.legal_name = self.transaction_details.party_name
-        self.company_address.legal_name = self.transaction_details.company_name
 
     def get_invoice_data(self):
         if self.sandbox_mode:
@@ -898,7 +899,7 @@ class EInvoiceData(GSTTransactionData):
                 "state_number": "02",
                 "pincode": 171302,
             }
-            self.company_address.update(seller)
+            self.seller_address.update(seller)
             if self.dispatch_address:
                 self.dispatch_address.update(seller)
 
@@ -913,7 +914,7 @@ class EInvoiceData(GSTTransactionData):
                     "state_number": "36",
                     "pincode": 500055,
                 }
-                self.billing_address.update(buyer)
+                self.buyer_address.update(buyer)
 
                 # consignee is a different party here, so it needs a GSTIN of its own
                 if self.shipping_address and self.shipping_address.gstin != "URP":
@@ -938,24 +939,24 @@ class EInvoiceData(GSTTransactionData):
                 "Dt": self.transaction_details.date,
             },
             "SellerDtls": {
-                "Gstin": self.company_address.gstin,
-                "LglNm": self.company_address.legal_name,
-                "TrdNm": self.company_address.legal_name,
-                "Loc": self.company_address.city,
-                "Pin": self.company_address.pincode,
-                "Stcd": self.company_address.state_number,
-                "Addr1": self.company_address.address_line1,
-                "Addr2": self.company_address.address_line2,
+                "Gstin": self.seller_address.gstin,
+                "LglNm": self.seller_address.legal_name,
+                "TrdNm": self.seller_address.legal_name,
+                "Loc": self.seller_address.city,
+                "Pin": self.seller_address.pincode,
+                "Stcd": self.seller_address.state_number,
+                "Addr1": self.seller_address.address_line1,
+                "Addr2": self.seller_address.address_line2,
             },
             "BuyerDtls": {
-                "Gstin": self.billing_address.gstin,
-                "LglNm": self.billing_address.legal_name,
-                "TrdNm": self.billing_address.legal_name,
-                "Addr1": self.billing_address.address_line1,
-                "Addr2": self.billing_address.address_line2,
-                "Loc": self.billing_address.city,
-                "Pin": self.billing_address.pincode,
-                "Stcd": self.billing_address.state_number,
+                "Gstin": self.buyer_address.gstin,
+                "LglNm": self.buyer_address.legal_name,
+                "TrdNm": self.buyer_address.legal_name,
+                "Addr1": self.buyer_address.address_line1,
+                "Addr2": self.buyer_address.address_line2,
+                "Loc": self.buyer_address.city,
+                "Pin": self.buyer_address.pincode,
+                "Stcd": self.buyer_address.state_number,
                 "Pos": self.transaction_details.pos_state_code,
             },
             "ItemList": self.item_list,
@@ -1059,7 +1060,7 @@ class EInvoiceData(GSTTransactionData):
         }
 
     def get_export_details(self):
-        export_details = {"CntCode": self.billing_address.country_code}
+        export_details = {"CntCode": self.buyer_address.country_code}
 
         currency = self.doc.currency and self.doc.currency.upper()
         if currency != "INR" and currency in CURRENCY_CODES:
