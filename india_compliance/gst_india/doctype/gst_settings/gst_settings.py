@@ -17,6 +17,7 @@ from india_compliance.gst_india.constants.custom_fields import (
     E_WAYBILL_FIELDS,
     SALES_REVERSE_CHARGE_FIELDS,
 )
+from india_compliance.gst_india.constants.e_invoice import E_INVOICE_FROM_PI_START_DATE
 from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
     add_comment_to_gst_return_log,
     update_is_not_latest_gstr1_data,
@@ -123,6 +124,12 @@ class GSTSettings(Document):
     def update_dependant_fields(self):
         if self.attach_e_waybill_print:
             self.fetch_e_waybill_data = 1
+
+        if self.enable_e_invoice_from_pi and not self.e_invoice_from_pi_applicable_from:
+            self.e_invoice_from_pi_applicable_from = max(
+                getdate(E_INVOICE_FROM_PI_START_DATE),
+                getdate(self.e_invoice_applicable_from or E_INVOICE_FROM_PI_START_DATE),
+            )
 
     def on_update(self):
         self.update_custom_fields()
