@@ -188,8 +188,10 @@ def _generate_e_waybill(doc, throw=True):
         # Handles following error when generating e-Waybill using IRN:
         # 4010: E-way Bill cannot generated for Debit Note, Credit Note and Services
 
+        # NIC has no e-Waybill by IRN for reverse charge self-invoices (RCMDOM / RCMIMP)
         with_irn = (
-            doc.get("irn")
+            doc.doctype == "Sales Invoice"
+            and doc.get("irn")
             and all(item.gst_treatment in TAXABLE_GST_TREATMENTS for item in get_items(doc))
             and not (doc.is_return or doc.get("is_debit_note") or is_foreign_doc(doc))
         )
@@ -392,7 +394,10 @@ def _cancel_e_waybill(doc, values):
         # Use EInvoiceAPI only for sandbox environment
         # if e-Waybill has been created using IRN
         if (
-            e_waybill_data.sandbox_mode and doc.get("irn") and not (doc.is_return or doc.get("is_debit_note"))
+            e_waybill_data.sandbox_mode
+            and doc.doctype == "Sales Invoice"
+            and doc.get("irn")
+            and not (doc.is_return or doc.get("is_debit_note"))
         )
         else EWaybillAPI
     )
