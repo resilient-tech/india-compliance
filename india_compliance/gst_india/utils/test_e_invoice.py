@@ -14,6 +14,7 @@ from responses import matchers
 from india_compliance.gst_india.api_classes.base import BASE_URL
 from india_compliance.gst_india.api_classes.nic.e_invoice import EInvoiceAPI
 from india_compliance.gst_india.constants import SHIP_TO_GSTIN_APPLICABLE_DATE
+from india_compliance.gst_india.doctype.gst_settings.gst_settings import update_e_invoice_status
 from india_compliance.gst_india.overrides.test_transaction import (
     create_cess_accounts,
     create_refund_transaction,
@@ -1212,6 +1213,21 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
                 "apply_e_invoice_only_for_selected_companies": 0,
             },
         )
+
+        # selected companies: a company not in the list leaves the listed company's invoices alone
+        si = create_sales_invoice(customer_address="_Test Registered Customer-Billing", is_in_state=True)
+        self.assertEqual(si.einvoice_status, "Pending")
+
+        gst_settings = frappe.get_cached_doc("GST Settings")
+        gst_settings.update(
+            {
+                "apply_e_invoice_only_for_selected_companies": 1,
+                "e_invoice_applicable_companies": [{"company": si.company, "applicable_from": "2021-01-01"}],
+            }
+        )
+        update_e_invoice_status()
+        self.assertEqual(frappe.db.get_value("Sales Invoice", si.name, "einvoice_status"), "Pending")
+        frappe.db.set_single_value("GST Settings", "apply_e_invoice_only_for_selected_companies", 0)
 
     @responses.activate
     def test_invoice_update_after_submit(self):

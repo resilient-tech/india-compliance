@@ -605,7 +605,7 @@ def update_not_applicable_status(e_invoice_applicability_date=None, company=None
         query = query.where(sales_invoice.posting_date < e_invoice_applicability_date)
 
     if company:
-        company = query.where(sales_invoice.company == company)
+        query = query.where(sales_invoice.company == company)
 
     query.run()
 
