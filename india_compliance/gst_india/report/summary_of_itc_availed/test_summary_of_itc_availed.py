@@ -12,6 +12,7 @@ from india_compliance.gst_india.doctype.isd_distribution_invoice.test_isd_distri
     setup_isd_fixtures,
 )
 from india_compliance.gst_india.report.summary_of_itc_availed.summary_of_itc_availed import (
+    Category,
     execute,
 )
 from india_compliance.gst_india.utils.tests import append_item, create_purchase_invoice
@@ -90,6 +91,7 @@ class TestSummaryOfITCAvailed(FrappeTestCase):
         self.assertEqual(import_goods_row["igst_amount"], 36.0)
         self.assertEqual(import_services_row["igst_amount"], 0.0)
 
+    @change_settings("GST Settings", {"enable_overseas_transactions": 1})
     def test_service_purchase_is_grouped_under_input_services(self):
         create_purchase_invoice(
             supplier="_Test Registered Supplier",
@@ -113,6 +115,28 @@ class TestSummaryOfITCAvailed(FrappeTestCase):
         self.assertIsNotNone(input_services_row)
         self.assertEqual(input_services_row["cgst_amount"], 9.0)
         self.assertEqual(input_services_row["sgst_amount"], 9.0)
+
+        pi = create_purchase_invoice(
+            supplier="_Test Registered Supplier",
+            supplier_address="_Test Registered Supplier-Billing-2",
+            is_out_state=True,
+            do_not_save=True,
+        )
+        append_item(pi, frappe._dict(item_code="_Test Service Item"))
+        append_item(pi, frappe._dict(item_code="_Test Asset Movement Fixed Asset"))
+        pi.insert()
+        pi.submit()
+
+        self.assertEqual(pi.itc_classification, "Import Of Goods")
+        self.assertEqual(pi.is_boe_applicable, 0)
+
+        _, data = execute(_filters(getdate()))
+
+        import_goods = next(i for i, row in enumerate(data) if row["details"].endswith(Category.IMPORT_GOODS))
+        inputs, capital_goods = data[import_goods + 1 : import_goods + 3]
+
+        self.assertEqual((inputs["details"], inputs["igst_amount"]), ("Inputs", 36.0))
+        self.assertEqual((capital_goods["details"], capital_goods["igst_amount"]), ("Capital Goods", 18.0))
 
     # ------------------------------------------------------------------ ISD Recipient Invoice
     def create_recipient_invoice(self):
@@ -175,29 +199,3 @@ class TestSummaryOfITCAvailed(FrappeTestCase):
             for row in data
             if row.get("indent") == 1 and row.get("details") in ("Inputs", "Input Services")
         )
-
-    @change_settings("GST Settings", {"enable_overseas_transactions": 1})
-    def test_service_line_on_sez_import_of_goods_counted_under_inputs(self):
-        pi = create_purchase_invoice(
-            supplier="_Test Registered Supplier",
-            supplier_address="_Test Registered Supplier-Billing-2",
-            is_out_state=True,
-            do_not_save=True,
-        )
-        append_item(pi, frappe._dict(item_code="_Test Service Item"))
-        pi.insert()
-        pi.submit()
-
-        self.assertEqual(pi.itc_classification, "Import Of Goods")
-        self.assertEqual(pi.is_boe_applicable, 0)
-
-        _, data = execute(_filters(getdate()))
-
-        import_goods_row = next(
-            row
-            for row in data
-            if row.get("indent") == 0
-            and "Import Of Goods (including supplies from SEZ)" in row.get("details", "")
-        )
-
-        self.assertEqual(import_goods_row["igst_amount"], 36.0)
