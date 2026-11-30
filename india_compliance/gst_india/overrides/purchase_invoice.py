@@ -25,6 +25,11 @@ from india_compliance.gst_india.utils import (
     update_dashboard_with_gst_logs,
     validate_invoice_number,
 )
+from india_compliance.gst_india.utils.e_invoice import (
+    before_invoice_cancel,
+    get_e_invoice_info,
+    validate_fields_and_set_status_for_e_invoice,
+)
 from india_compliance.gst_india.utils.e_waybill import get_e_waybill_info
 from india_compliance.gst_india.utils.itc_claim import (
     set_or_validate_itc_claim_period,
@@ -39,7 +44,7 @@ def onload(doc, method=None):
             any(item.pending_boe_qty > 0 for item in doc.items),
         )
 
-    if not doc.get("ewaybill"):
+    if not (doc.get("ewaybill") or doc.get("irn")):
         return
 
     gst_settings = frappe.get_cached_doc("GST Settings")
@@ -48,11 +53,15 @@ def onload(doc, method=None):
         return
 
     if (
-        gst_settings.enable_e_waybill
+        doc.get("ewaybill")
+        and gst_settings.enable_e_waybill
         and (gst_settings.enable_e_waybill_from_pi or gst_settings.auto_cancel_e_waybill)
         and (e_waybill_info := get_e_waybill_info(doc))
     ):
         doc.set_onload("e_waybill_info", e_waybill_info)
+
+    if gst_settings.enable_e_invoice and doc.get("irn") and (e_invoice_info := get_e_invoice_info(doc)):
+        doc.set_onload("e_invoice_info", e_invoice_info)
 
 
 def validate(doc, method=None):
@@ -60,9 +69,6 @@ def validate(doc, method=None):
         return
 
     validate_hsn_codes(doc)
-    if doc.is_reverse_charge and not doc.supplier_gstin:
-        validate_invoice_number(doc)
-
     set_ineligibility_reason(doc)
     set_itc_classification(doc)
     set_boe_applicability(doc)
@@ -75,6 +81,18 @@ def validate(doc, method=None):
     set_or_validate_itc_claim_period(doc)
     set_reconciliation_status(doc)
     set_pending_boe_qty(doc)
+    validate_fields_and_set_status_for_e_invoice(doc)
+
+    # an e-Invoice self-invoice already had its name checked, as an error
+    if doc.is_reverse_charge and not doc.supplier_gstin and doc.einvoice_status == "Not Applicable":
+        validate_invoice_number(doc)
+
+
+def before_cancel(doc, method=None):
+    if not (doc.get("irn") or doc.get("ewaybill")):
+        return
+
+    before_invoice_cancel(doc)
 
 
 def before_update_after_submit(doc, method=None):
