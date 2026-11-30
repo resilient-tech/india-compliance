@@ -1047,7 +1047,7 @@ class ReconciledData(BaseReconciliation):
             purchase.bill_date = format_date(purchase.bill_date)
             inward_supply.bill_date = format_date(inward_supply.bill_date)
 
-            doc.update(purchase)
+            doc.update({f"purchase_{key}": value for key, value in purchase.items()})
             doc.update({f"{prefix}_{key}": value for key, value in inward_supply.items()})
             if doc.supplier_gstin:
                 doc.pan = doc.supplier_gstin[2:-3]
