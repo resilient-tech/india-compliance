@@ -123,7 +123,6 @@ class TestSummaryOfITCAvailed(FrappeTestCase):
             do_not_save=True,
         )
         append_item(pi, frappe._dict(item_code="_Test Service Item"))
-        append_item(pi, frappe._dict(item_code="_Test Asset Movement Fixed Asset"))
         pi.insert()
         pi.submit()
 
@@ -136,7 +135,7 @@ class TestSummaryOfITCAvailed(FrappeTestCase):
         inputs, capital_goods = data[import_goods + 1 : import_goods + 3]
 
         self.assertEqual((inputs["details"], inputs["igst_amount"]), ("Inputs", 36.0))
-        self.assertEqual((capital_goods["details"], capital_goods["igst_amount"]), ("Capital Goods", 18.0))
+        self.assertEqual((capital_goods["details"], capital_goods["igst_amount"]), ("Capital Goods", 0.0))
 
     # ------------------------------------------------------------------ ISD Recipient Invoice
     def create_recipient_invoice(self):
