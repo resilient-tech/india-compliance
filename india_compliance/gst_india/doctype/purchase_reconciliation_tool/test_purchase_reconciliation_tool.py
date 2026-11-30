@@ -194,7 +194,10 @@ class TestPurchaseReconciliationTool(IntegrationTestCase):
         self.assertDictEqual(
             exported_company_gstins,
             {
-                matched_row.purchase_invoice_name: ("24AAQCA8719H1ZC", "24AAQCA8719H1ZC"),
+                matched_row.purchase_invoice_name: (
+                    matched_row.purchase_company_gstin,
+                    matched_row.inward_supply_company_gstin,
+                ),
                 only_in_books.name: ("24AAQCA8719H1ZC", ""),
                 only_in_2b.name: ("", "27AAQCA8719H1Z6"),
             },
