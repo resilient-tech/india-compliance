@@ -33,6 +33,7 @@ from india_compliance.gst_india.utils.e_waybill import EWaybillData
 from india_compliance.gst_india.utils.tests import (
     _append_taxes,
     append_item,
+    create_purchase_invoice,
     create_sales_invoice,
 )
 
@@ -1527,6 +1528,157 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         self.assertEqual(cancelled.docstatus, 2)
 
         return cancelled
+
+
+class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
+    """Breaks if a reverse charge self-invoice (RCMDOM / RCMIMP) can't get its IRN from a Purchase Invoice"""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        frappe.db.set_single_value(
+            "GST Settings",
+            {
+                "enable_e_invoice_from_pi": 1,
+                "e_invoice_from_pi_applicable_from": "2021-01-01",
+                "e_invoice_applicable_from": "2021-01-01",
+                "enable_e_waybill_from_pi": 1,
+            },
+        )
+
+    @change_settings("GST Settings", {"enable_overseas_transactions": 1})
+    def test_e_invoice_applicability_for_purchase_invoice(self):
+        rcm_kwargs = self.e_invoice_test_data.rcm_domestic.get("kwargs")
+
+        # registered supplier issues its own invoice
+        pi = create_purchase_invoice(is_reverse_charge=1, is_in_state_rcm=1)
+        self.assertEqual(pi.einvoice_status, "Not Applicable")
+        self.assertRaisesRegex(
+            frappe.ValidationError,
+            re.compile(r"^(e-Invoice is applicable only for reverse charge Purchase Invoices.*)$"),
+            validate_e_invoice_applicability,
+            pi,
+        )
+
+        # import of goods is not a self-invoice
+        pi = create_purchase_invoice(supplier="_Test Foreign Supplier", update_stock=1)
+        self.assertEqual(pi.einvoice_status, "Not Applicable")
+
+        pi = create_purchase_invoice(**rcm_kwargs)
+        pi.is_opening = "Yes"
+        self.assertRaisesRegex(
+            frappe.ValidationError,
+            re.compile(r"^(e-Invoice is applicable only for reverse charge Purchase Invoices.*)$"),
+            validate_e_invoice_applicability,
+            pi,
+        )
+        pi.is_opening = "No"
+
+        self.assertRaisesRegex(
+            frappe.ValidationError,
+            re.compile(r".*Supplier Address.* is a mandatory field for generating e-Invoices$"),
+            create_purchase_invoice,
+            **{**rcm_kwargs, "supplier_address": ""},
+        )
+
+        pi = create_purchase_invoice(**rcm_kwargs, do_not_save=True)
+        frappe.clear_messages()
+        self.assertRaisesRegex(
+            frappe.ValidationError,
+            re.compile(r"^(Transaction Name must be 16 characters or fewer to meet GST requirements)$"),
+            pi.insert,
+            set_name="PINV-RCM-NAME-TOO-LONG",
+        )
+        # only the error, no warning before it
+        self.assertEqual(sum("Transaction Name" in str(message) for message in frappe.message_log), 1)
+
+        frappe.db.set_single_value("GST Settings", "enable_e_invoice_from_pi", 0)
+        pi = create_purchase_invoice(**rcm_kwargs)
+        self.assertEqual(pi.einvoice_status, "Not Applicable")
+        si = create_sales_invoice(customer_address="_Test Registered Customer-Billing", is_in_state=True)
+        self.assertEqual(si.einvoice_status, "Pending")
+
+        # turning it on marks existing self-invoices pending; a later start date takes them back
+        frappe.db.set_single_value("GST Settings", "enable_e_invoice_from_pi", 1)
+        update_e_invoice_status()
+        self.assertEqual(frappe.db.get_value(pi.doctype, pi.name, "einvoice_status"), "Pending")
+
+        frappe.db.set_single_value("GST Settings", "e_invoice_from_pi_applicable_from", "2045-05-18")
+        update_e_invoice_status()
+        self.assertEqual(frappe.db.get_value(pi.doctype, pi.name, "einvoice_status"), "Not Applicable")
+        self.assertRaisesRegex(
+            frappe.ValidationError,
+            re.compile(r"^(e-Invoice is not applicable for invoices before.*)$"),
+            validate_e_invoice_applicability,
+            pi,
+        )
+
+        # the later of the two dates applies
+        frappe.db.set_single_value(
+            "GST Settings",
+            {"e_invoice_from_pi_applicable_from": "2021-01-01", "e_invoice_applicable_from": "2045-05-18"},
+        )
+        self.assertRaisesRegex(
+            frappe.ValidationError,
+            re.compile(r"^(e-Invoice is not applicable for invoices before.*)$"),
+            validate_e_invoice_applicability,
+            pi,
+        )
+        frappe.db.set_single_value("GST Settings", "e_invoice_applicable_from", "2021-01-01")
+
+        # per company: only the listed company's self-invoices turn pending
+        gst_settings = frappe.get_cached_doc("GST Settings")
+        gst_settings.update(
+            {
+                "apply_e_invoice_only_for_selected_companies": 1,
+                "e_invoice_applicable_companies": [{"company": pi.company, "applicable_from": "2021-01-01"}],
+            }
+        )
+        update_e_invoice_status()
+        self.assertEqual(frappe.db.get_value(pi.doctype, pi.name, "einvoice_status"), "Pending")
+
+        gst_settings.e_invoice_applicable_companies[0].company = "_Test Foreign Company"
+        update_e_invoice_status()
+        self.assertEqual(frappe.db.get_value(pi.doctype, pi.name, "einvoice_status"), "Not Applicable")
+        frappe.db.set_single_value("GST Settings", "apply_e_invoice_only_for_selected_companies", 0)
+
+        self.assertRaisesRegex(
+            frappe.ValidationError,
+            re.compile(r"^(Delivery Note is not supported for e-Invoice actions)$"),
+            mark_e_invoice_as_generated,
+            "Delivery Note",
+            pi.name,
+            {},
+        )
+
+    def test_applicable_from_date_is_filled_when_enabled(self):
+        gst_settings = frappe.get_doc("GST Settings")
+        self.addCleanup(
+            frappe.db.set_single_value,
+            "GST Settings",
+            {"e_invoice_from_pi_applicable_from": "2021-01-01", "e_invoice_applicable_from": "2021-01-01"},
+        )
+
+        # an empty date, new or cleared, is filled on save
+        for e_invoice_applicable_from, expected in (
+            ("2021-01-01", "2026-12-15"),
+            ("2027-02-01", "2027-02-01"),
+        ):
+            gst_settings.update(
+                {
+                    "enable_e_invoice_from_pi": 1,
+                    "e_invoice_from_pi_applicable_from": None,
+                    "e_invoice_applicable_from": e_invoice_applicable_from,
+                }
+            )
+            gst_settings.save()
+            self.assertEqual(str(gst_settings.e_invoice_from_pi_applicable_from), expected)
+
+        gst_settings.e_invoice_from_pi_applicable_from = "2026-01-01"
+        gst_settings.save()
+        self.assertEqual(
+            str(frappe.db.get_single_value("GST Settings", "e_invoice_from_pi_applicable_from")), "2026-01-01"
+        )
 
 
 def update_dates_for_test_data(test_data):
