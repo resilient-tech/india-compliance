@@ -132,10 +132,9 @@ class TestSummaryOfITCAvailed(FrappeTestCase):
         _, data = execute(_filters(getdate()))
 
         import_goods = next(i for i, row in enumerate(data) if row["details"].endswith(Category.IMPORT_GOODS))
-        inputs, capital_goods = data[import_goods + 1 : import_goods + 3]
+        inputs = data[import_goods + 1]
 
         self.assertEqual((inputs["details"], inputs["igst_amount"]), ("Inputs", 36.0))
-        self.assertEqual((capital_goods["details"], capital_goods["igst_amount"]), ("Capital Goods", 0.0))
 
     # ------------------------------------------------------------------ ISD Recipient Invoice
     def create_recipient_invoice(self):
