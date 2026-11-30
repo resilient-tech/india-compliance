@@ -1064,7 +1064,7 @@ class BuildExcel:
                 },
             },
             {
-                "label": "GSTIN",
+                "label": "Supplier GSTIN",
                 "fieldname": "purchase_supplier_gstin",
                 "compare_with": "inward_supply_supplier_gstin",
                 "data_format": {
@@ -1202,7 +1202,7 @@ class BuildExcel:
                 },
             },
             {
-                "label": "GSTIN",
+                "label": "Supplier GSTIN",
                 "fieldname": "inward_supply_supplier_gstin",
                 "compare_with": "purchase_supplier_gstin",
                 "data_format": {
