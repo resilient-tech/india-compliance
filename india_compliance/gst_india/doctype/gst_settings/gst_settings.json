@@ -75,6 +75,7 @@
   "gst_accounts",
   "purchase_reconciliation_tab",
   "purchase_reconciliation_section",
+  "reconciliation_rounding_tolerance",
   "enable_auto_reconciliation",
   "inward_supply_period",
   "column_break_zlfe",
@@ -429,6 +430,13 @@
    "fieldtype": "Section Break"
   },
   {
+   "default": "1",
+   "description": "Maximum rounding difference on tax and taxable value allowed for a Suggested Match. Exact Match stays strict.",
+   "fieldname": "reconciliation_rounding_tolerance",
+   "fieldtype": "Currency",
+   "label": "Reconciliation Rounding Tolerance"
+  },
+  {
    "default": "0",
    "fieldname": "enable_auto_reconciliation",
    "fieldtype": "Check",
@@ -685,7 +693,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-10-02 18:17:58.186726",
+ "modified": "2026-12-01 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "GST India",
  "name": "GST Settings",

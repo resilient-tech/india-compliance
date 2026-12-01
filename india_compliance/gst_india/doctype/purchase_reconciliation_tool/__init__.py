@@ -11,7 +11,7 @@ from frappe import _
 from frappe.query_builder import Case
 from frappe.query_builder.custom import ConstantColumn
 from frappe.query_builder.functions import Abs, IfNull, Max, Sum
-from frappe.utils import add_months, add_years, cint, format_date, get_first_day, getdate, rounded
+from frappe.utils import add_months, add_years, cint, flt, format_date, get_first_day, getdate, rounded
 from pypika.terms import LiteralValue
 from rapidfuzz import fuzz, process
 
@@ -50,7 +50,7 @@ class Fields(Enum):
 class Rule(Enum):
     EXACT_MATCH = "Exact Match"
     FUZZY_MATCH = "Fuzzy Match"
-    ROUNDING_DIFFERENCE = "Rounding Difference"  # <= 1 hardcoded
+    ROUNDING_DIFFERENCE = "Rounding Difference"
 
 
 class MatchStatus(Enum):
@@ -704,6 +704,14 @@ class BaseReconciliation:
     def __init__(self, **kwargs):
         self.__dict__.update(kwargs)
 
+    @property
+    def rounding_tolerance(self):
+        if getattr(self, "_rounding_tolerance", None) is None:
+            self._rounding_tolerance = (
+                flt(frappe.get_cached_doc("GST Settings").reconciliation_rounding_tolerance) or 1
+            )
+        return self._rounding_tolerance
+
     def get_all_inward_supply(self, additional_fields=None, names=None, only_names=False):
         return InwardSupply(
             company=self.company,
@@ -940,7 +948,7 @@ class Reconciler(BaseReconciliation):
         elif rule == Rule.FUZZY_MATCH:
             return self.fuzzy_match(purchase, inward_supply)
         elif rule == Rule.ROUNDING_DIFFERENCE:
-            return self.get_amount_difference(purchase, inward_supply, field) <= 1
+            return self.get_amount_difference(purchase, inward_supply, field) <= self.rounding_tolerance
 
         frappe.throw(_("Invalid rule {0} for field {1}").format(rule, field))
 

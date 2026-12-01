@@ -18,6 +18,7 @@ from india_compliance.gst_india.doctype.isd_distribution_invoice.test_isd_distri
     make_source_item,
     setup_isd_fixtures,
 )
+from india_compliance.gst_india.doctype.purchase_reconciliation_tool import Reconciler, Rule
 from india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_reconciliation_tool import (
     AutoReconcile,
     BuildExcel,
@@ -484,6 +485,22 @@ class TestPurchaseReconciliationTool(IntegrationTestCase):
         file = generate_excel_attachment(json.dumps(data), json.dumps(doc))[0]
         # frappe suffixes the name when a file left by an aborted run already has it
         self.assertTrue(file.file_name.startswith("Shree_Traders_24AQTPC8950E1ZO"), file.file_name)
+
+    def test_reconciliation_rounding_tolerance_controls_rounding_match(self):
+        purchase = frappe._dict(cgst=100)
+        inward_supply = frappe._dict(cgst=102)
+
+        with change_settings("GST Settings", {"reconciliation_rounding_tolerance": 1}):
+            reconciler = Reconciler()
+            self.assertFalse(
+                reconciler.is_field_matching(purchase, inward_supply, "cgst", Rule.ROUNDING_DIFFERENCE)
+            )
+
+        with change_settings("GST Settings", {"reconciliation_rounding_tolerance": 5}):
+            reconciler = Reconciler()
+            self.assertTrue(
+                reconciler.is_field_matching(purchase, inward_supply, "cgst", Rule.ROUNDING_DIFFERENCE)
+            )
 
     def test_itc_claim_period_on_reconciliation_match(self):
         """
