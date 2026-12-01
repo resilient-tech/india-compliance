@@ -1614,7 +1614,7 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         frappe.clear_messages()
         self.assertRaisesRegex(
             frappe.ValidationError,
-            re.compile(r"^(Transaction Name must be 16 characters or fewer to meet GST requirements)$"),
+            re.compile(r"^(Transaction Name must be 16 characters or fewer, .* to generate an e-Invoice)$"),
             pi.insert,
             set_name="PINV-RCM-NAME-TOO-LONG",
         )
