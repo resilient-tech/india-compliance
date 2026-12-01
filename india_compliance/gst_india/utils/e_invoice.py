@@ -757,8 +757,6 @@ class EInvoiceData(GSTTransactionData):
         super().__init__(doc)
         validate_e_invoice_doctype(doc.doctype)
         self.is_self_invoice = is_rcm_self_invoice(doc)
-        # the IRN carries the reverse charge tax; only the e-Waybill leaves it out
-        self.is_purchase_rcm = False
 
     def get_data(self):
         self.validate_transaction()
