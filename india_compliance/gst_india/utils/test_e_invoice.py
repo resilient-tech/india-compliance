@@ -1675,10 +1675,8 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         self.assertRaisesRegex(
             frappe.ValidationError,
             re.compile(r"^(Delivery Note is not supported for e-Invoice actions)$"),
-            mark_e_invoice_as_generated,
-            "Delivery Note",
-            pi.name,
-            {},
+            EInvoiceData,
+            frappe.new_doc("Delivery Note"),
         )
 
     def test_applicable_from_date_is_filled_when_enabled(self):
