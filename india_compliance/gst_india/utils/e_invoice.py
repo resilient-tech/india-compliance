@@ -595,7 +595,6 @@ def validate_fields_and_set_status_for_e_invoice(doc, gst_settings=None):
 
 
 def before_invoice_cancel(doc):
-    """e-Invoice and e-Waybill steps of the Sales and Purchase Invoice before_cancel hooks"""
     run_onload(doc)  # Load e-Waybill and e-Invoice info
     validate_cancellation_based_on_e_invoice(doc)
     cancel_e_waybill_e_invoice(doc)
