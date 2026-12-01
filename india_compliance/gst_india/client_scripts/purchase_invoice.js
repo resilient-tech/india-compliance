@@ -57,7 +57,7 @@ frappe.ui.form.on(DOCTYPE, {
         india_compliance.set_reconciliation_status(frm, "bill_no");
         if (
             (gst_settings.enable_e_waybill && gst_settings.enable_e_waybill_from_pi) ||
-            india_compliance.is_e_invoice_enabled(DOCTYPE)
+            india_compliance.is_e_invoice_enabled()
         )
             show_sandbox_mode_indicator();
 

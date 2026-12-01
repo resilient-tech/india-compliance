@@ -25,7 +25,7 @@ const E_INVOICE_FORM_EVENTS = {
             india_compliance.make_text_red("e-Invoice", "Mark as Cancelled");
         }
 
-        if (!india_compliance.is_e_invoice_enabled(frm.doctype)) return;
+        if (!india_compliance.is_e_invoice_enabled()) return;
 
         // portal cancel is open for 24h, invoice cancelled or not
         if (frm.doc.docstatus === 2) {
@@ -116,7 +116,7 @@ function add_cancel_e_invoice_button(frm) {
 
 // true: go ahead with the cancel, false: stop
 function confirm_irn_cancellation(frm) {
-    if (!is_irn_cancellable(frm) || !india_compliance.is_e_invoice_enabled(frm.doctype))
+    if (!is_irn_cancellable(frm) || !india_compliance.is_e_invoice_enabled())
         return india_compliance.warn(__("Cannot Cancel IRN"), get_irn_not_cancellable_message(frm));
 
     // auto-cancelled after the invoice is cancelled
@@ -334,7 +334,7 @@ function is_e_invoice_applicable(frm, show_message = false) {
     frm._einv_message_list = [];
 
     if (
-        !india_compliance.is_e_invoice_enabled(frm.doctype) ||
+        !india_compliance.is_e_invoice_enabled() ||
         (!show_message && frm.doc.docstatus != 1) ||
         !is_valid_e_invoice_applicability_date(frm)
     )
