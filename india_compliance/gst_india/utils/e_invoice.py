@@ -126,7 +126,7 @@ def generate_e_invoices(docnames):
 
 
 @frappe.whitelist()
-def generate_e_invoice(*, doctype: str = "Sales Invoice", docname: str, throw: bool = True):
+def generate_e_invoice(docname: str, throw: bool = True, doctype: str = "Sales Invoice"):
     """Permission check not required as load_doc checks permissions."""
     doc = load_doc(doctype, docname, "submit")
 
@@ -256,14 +256,13 @@ def generate_e_invoice(*, doctype: str = "Sales Invoice", docname: str, throw: b
 @frappe.whitelist()
 @otp_handler
 def handle_duplicate_irn_error(
-    *,
-    doctype: str = "Sales Invoice",
     irn_data: str | dict | frappe._dict,
     current_gstin: str,
     current_invoice_amount: float,
     doc: str | dict | Document | None = None,
     docname: str | None = None,
     taxpayer_api: bool = False,
+    doctype: str = "Sales Invoice",
 ):
     """
     Handle Duplicate IRN errors by fetching the IRN details and comparing with the current invoice.
@@ -401,7 +400,7 @@ def log_and_process_e_invoice_generation(doc, result, sandbox_mode=False, messag
 
 
 @frappe.whitelist()
-def cancel_e_invoice(*, doctype: str = "Sales Invoice", docname: str, values: str | dict | frappe._dict):
+def cancel_e_invoice(docname: str, values: str | dict | frappe._dict, doctype: str = "Sales Invoice"):
     doc = load_doc(doctype, docname, "cancel")
     values = frappe.parse_json(values)
 
@@ -1088,7 +1087,7 @@ class EInvoiceData(GSTTransactionData):
 #######################################################################################
 
 
-def auto_cancel_e_invoice_e_waybill(*, doctype: str = "Sales Invoice", docname: str):
+def auto_cancel_e_invoice_e_waybill(docname: str, doctype: str = "Sales Invoice"):
     doc = load_doc(doctype, docname, "cancel")
 
     if not (doc.irn or doc.ewaybill):
