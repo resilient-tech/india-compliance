@@ -859,8 +859,7 @@ class EInvoiceData(GSTTransactionData):
             }
         )
 
-        if not self.is_self_invoice:
-            self.update_payment_details()
+        self.update_payment_details()
 
     def update_payment_details(self):
         # PAYMENT DETAILS
@@ -871,12 +870,17 @@ class EInvoiceData(GSTTransactionData):
         if self.doc.due_date and getdate(self.doc.due_date) > getdate(self.doc.posting_date):
             credit_days = (getdate(self.doc.due_date) - getdate(self.doc.posting_date)).days
 
-        if (self.doc.is_pos or self.doc.advances) and self.doc.base_paid_amount:
+        if (
+            self.doc.get("is_pos") or self.doc.get("is_paid") or self.doc.advances
+        ) and self.doc.base_paid_amount:
             paid_amount = abs(self.rounded(self.doc.base_paid_amount))
+
+        # the seller is paid: the supplier on a self-invoice
+        payee_name = self.transaction_details.party_name if self.is_self_invoice else self.doc.company
 
         self.transaction_details.update(
             {
-                "payee_name": (self.sanitize_value(self.doc.company) if paid_amount else ""),
+                "payee_name": (self.sanitize_value(payee_name) if paid_amount else ""),
                 "mode_of_payment": self.get_mode_of_payment(),
                 "paid_amount": paid_amount,
                 "credit_days": credit_days,
@@ -887,8 +891,11 @@ class EInvoiceData(GSTTransactionData):
 
     def get_mode_of_payment(self):
         modes_of_payment = set()
-        for payment in self.doc.payments or ():
+        for payment in self.doc.get("payments") or ():
             modes_of_payment.add(payment.mode_of_payment)
+
+        if self.doc.get("is_paid") and self.doc.mode_of_payment:
+            modes_of_payment.add(self.doc.mode_of_payment)
 
         if not modes_of_payment:
             return
