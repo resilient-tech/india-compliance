@@ -33,7 +33,6 @@ from india_compliance.gst_india.page.india_compliance_account import (
 from india_compliance.gst_india.utils import (
     can_enable_api,
     is_api_enabled,
-    is_e_invoice_enabled,
     is_production_api_enabled,
 )
 from india_compliance.gst_india.utils.gstin_info import get_gstin_info
@@ -95,7 +94,6 @@ class GSTSettings(Document):
             "enable_e_invoice",
             "e_invoice_applicable_from",
             "apply_e_invoice_only_for_selected_companies",
-            "enable_e_invoice_from_pi",
             "e_invoice_from_pi_applicable_from",
         )
 
@@ -131,7 +129,7 @@ class GSTSettings(Document):
         if self.attach_e_waybill_print:
             self.fetch_e_waybill_data = 1
 
-        if self.enable_e_invoice_from_pi and not self.e_invoice_from_pi_applicable_from:
+        if self.enable_e_invoice and not self.e_invoice_from_pi_applicable_from:
             self.e_invoice_from_pi_applicable_from = max(
                 getdate(E_INVOICE_FROM_PI_START_DATE),
                 getdate(self.e_invoice_applicable_from or E_INVOICE_FROM_PI_START_DATE),
@@ -535,7 +533,7 @@ def update_e_invoice_status():
         companies = frappe.get_all("Company", filters={"country": "India"}, pluck="name")
 
     for doctype in E_INVOICE_DOCTYPES:
-        if not is_e_invoice_enabled(doctype, gst_settings):
+        if not gst_settings.enable_e_invoice:
             update_not_applicable_status(doctype=doctype)
             continue
 

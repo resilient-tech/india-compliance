@@ -1003,15 +1003,6 @@ def is_api_enabled(settings=None):
     return settings.enable_api and can_enable_api(settings)
 
 
-def is_e_invoice_enabled(doctype="Sales Invoice", settings=None):
-    if not settings:
-        settings = frappe.get_cached_doc("GST Settings")
-
-    return bool(
-        settings.enable_e_invoice and (doctype != "Purchase Invoice" or settings.enable_e_invoice_from_pi)
-    )
-
-
 def is_autofill_party_info_enabled():
     settings = frappe.get_cached_doc("GST Settings")
     return is_production_api_enabled(settings) and settings.autofill_party_info
