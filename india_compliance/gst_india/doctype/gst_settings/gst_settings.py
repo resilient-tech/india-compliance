@@ -590,13 +590,7 @@ def update_pending_status(e_invoice_applicability_date, company=None, doctype="S
     )
 
     if doctype == "Purchase Invoice":
-        query = (
-            query.where(invoice.is_reverse_charge == 1)
-            .where(IfNull(invoice.supplier_gstin, "") == "")
-            .where(
-                (invoice.gst_category == "Unregistered") | (invoice.itc_classification == "Import Of Service")
-            )
-        )
+        query = query.where(invoice.is_reverse_charge == 1).where(IfNull(invoice.supplier_gstin, "") == "")
     else:
         query = query.where(
             IfNull(invoice.billing_address_gstin, "") != IfNull(invoice.company_gstin, "")
