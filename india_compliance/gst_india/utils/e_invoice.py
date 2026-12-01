@@ -540,7 +540,6 @@ def is_rcm_self_invoice(doc):
         and doc.is_reverse_charge
         and not doc.supplier_gstin
         and doc.is_opening != "Yes"
-        and (doc.gst_category == "Unregistered" or doc.itc_classification == "Import Of Service")
     )
 
 
