@@ -115,9 +115,9 @@ def enqueue_bulk_e_invoice_generation(docnames: str):
     return rq_job.id
 
 
-def generate_e_invoices(docnames):
+def generate_e_invoices(docnames, doctype="Sales Invoice"):
     """
-    Bulk generate e-Invoices for the given Sales Invoices.
+    Bulk generate e-Invoices for the given invoices.
     Permission checks are done in the `generate_e_invoice` function.
     """
 
@@ -126,9 +126,10 @@ def generate_e_invoices(docnames):
     for docname in docnames:
         run_or_report_failure(
             generate_e_invoice,
-            "Sales Invoice",
+            doctype,
             docname,
             _("e-Invoice generation failed"),
+            doctype=doctype,
             docname=docname,
         )
 
@@ -748,16 +749,15 @@ def retry_e_invoice_e_waybill_generation():
 
 
 def generate_pending_e_invoices():
-    queued_sales_invoices = frappe.db.get_all(
-        "Sales Invoice",
-        filters={"einvoice_status": "Auto-Retry", "docstatus": 1},
-        pluck="name",
-    )
+    for doctype in E_INVOICE_DOCTYPES:
+        queued_invoices = frappe.db.get_all(
+            doctype,
+            filters={"einvoice_status": "Auto-Retry", "docstatus": 1},
+            pluck="name",
+        )
 
-    if not queued_sales_invoices:
-        return
-
-    generate_e_invoices(queued_sales_invoices)
+        if queued_invoices:
+            generate_e_invoices(queued_invoices, doctype)
 
 
 def get_e_invoice_info(doc):
