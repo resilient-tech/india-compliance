@@ -241,7 +241,7 @@
   {
    "default": "1",
    "depends_on": "eval: doc.enable_e_invoice",
-   "description": "e-Invoice will be automatically generated after Sales Invoice submission if applicable",
+   "description": "e-Invoice will be automatically generated after invoice submission if applicable",
    "fieldname": "auto_generate_e_invoice",
    "fieldtype": "Check",
    "label": "Automatically Generate e-Invoice on Invoice Submission"
@@ -591,7 +591,7 @@
   {
    "default": "0",
    "depends_on": "eval: doc.enable_e_invoice",
-   "description": "e-Invoice will be automatically cancelled after Sales Invoice cancellation if possible",
+   "description": "e-Invoice will be automatically cancelled after invoice cancellation if possible",
    "fieldname": "auto_cancel_e_invoice",
    "fieldtype": "Check",
    "label": "Automatically Cancel e-Invoice on Invoice Cancellation"
@@ -634,7 +634,7 @@
   {
    "default": "0",
    "depends_on": "eval: doc.enable_e_invoice",
-   "description": "If the e-Invoice is not cancellable, the Sales Invoice will not be allowed to be cancelled.",
+   "description": "If the e-Invoice is not cancellable, the invoice will not be allowed to be cancelled.",
    "fieldname": "restrict_cancel_if_e_invoice_final",
    "fieldtype": "Check",
    "label": "Restrict Cancellation if e-Invoice not Cancellable"
@@ -685,7 +685,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-01 12:00:00.000000",
+ "modified": "2026-12-01 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "GST India",
  "name": "GST Settings",
