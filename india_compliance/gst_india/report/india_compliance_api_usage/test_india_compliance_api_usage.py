@@ -32,7 +32,7 @@ class TestIndiaComplianceAPIUsage(EInvoiceTestMixin, IntegrationTestCase):
         invoice = create_sales_invoice(**test_data.get("kwargs"), qty=1000, is_in_state=True)
 
         self._mock_e_invoice_response(data=test_data)
-        generate_e_invoice(docname=invoice.name)
+        generate_e_invoice(invoice.name)
 
         request = frappe.get_doc(
             "Integration Request",
