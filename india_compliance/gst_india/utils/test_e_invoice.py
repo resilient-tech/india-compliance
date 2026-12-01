@@ -1639,15 +1639,10 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
     @responses.activate
     def test_rcm_domestic_e_invoice_workflow(self):
         test_data = self.e_invoice_test_data.rcm_domestic
-        pi = create_purchase_invoice(**test_data.get("kwargs"))
-
-        # Purchase Invoice never generates on submit, like its e-Waybill
-        self.assertEqual(pi.einvoice_status, "Pending")
-        self.assertFalse(pi.irn)
-        self.assertDictEqual(test_data.get("request_data"), EInvoiceData(pi).get_data())
-
         self._mock_e_invoice_response(data=test_data)
-        generate_e_invoice(doctype="Purchase Invoice", docname=pi.name)
+
+        # generated on submit, like Sales Invoice; the mock matches the request data
+        pi = create_purchase_invoice(**test_data.get("kwargs"))
 
         irn = test_data.get("response_data").get("result").get("Irn")
         self.assertDocumentEqual(
