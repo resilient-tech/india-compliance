@@ -561,6 +561,8 @@ def update_pending_status(e_invoice_applicability_date, company=None):
     query = (
         frappe.qb.update(sales_invoice)
         .set(sales_invoice.einvoice_status, "Pending")
+        # Failed, Auto-Retry and Cancelled invoices keep their status: they were already handled
+        .where(IfNull(sales_invoice.einvoice_status, "").isin(("", "Not Applicable")))
         .where(IfNull(sales_invoice.billing_address_gstin, "") != IfNull(sales_invoice.company_gstin, ""))
         .where(IfNull(sales_invoice.irn, "") == "")
         .where(
@@ -603,7 +605,7 @@ def update_not_applicable_status(e_invoice_applicability_date=None, company=None
         query = query.where(sales_invoice.posting_date < e_invoice_applicability_date)
 
     if company:
-        company = query.where(sales_invoice.company == company)
+        query = query.where(sales_invoice.company == company)
 
     query.run()
 
