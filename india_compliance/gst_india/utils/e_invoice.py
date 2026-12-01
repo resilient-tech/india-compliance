@@ -128,7 +128,7 @@ def generate_e_invoices(docnames):
 @frappe.whitelist()
 def generate_e_invoice(*, doctype: str = "Sales Invoice", docname: str, throw: bool = True):
     """Permission check not required as load_doc checks permissions."""
-    doc = load_e_invoice_doc(doctype, docname, "submit")
+    doc = load_doc(doctype, docname, "submit")
 
     settings = frappe.get_cached_doc("GST Settings")
 
@@ -283,7 +283,7 @@ def handle_duplicate_irn_error(
     if doc and not isinstance(doc, Document):
         doc = None  # To avoid doc injection
 
-    doc = doc or load_e_invoice_doc(doctype, docname, "submit")
+    doc = doc or load_doc(doctype, docname, "submit")
 
     if taxpayer_api:
         api = TaxpayerEInvoiceAPI(doc)
@@ -402,7 +402,7 @@ def log_and_process_e_invoice_generation(doc, result, sandbox_mode=False, messag
 
 @frappe.whitelist()
 def cancel_e_invoice(*, doctype: str = "Sales Invoice", docname: str, values: str | dict | frappe._dict):
-    doc = load_e_invoice_doc(doctype, docname, "cancel")
+    doc = load_doc(doctype, docname, "cancel")
     values = frappe.parse_json(values)
 
     _cancel_e_invoice(doc, values)
@@ -457,7 +457,7 @@ def log_and_process_e_invoice_cancellation(doc, values, result, message):
 
 @frappe.whitelist()
 def mark_e_invoice_as_generated(doctype: str, docname: str, values: str | dict | frappe._dict):
-    doc = load_e_invoice_doc(doctype, docname, "submit")
+    doc = load_doc(doctype, docname, "submit")
 
     values = frappe.parse_json(values)
     result = frappe._dict(
@@ -474,7 +474,7 @@ def mark_e_invoice_as_generated(doctype: str, docname: str, values: str | dict |
 
 @frappe.whitelist()
 def mark_e_invoice_as_cancelled(doctype: str, docname: str, values: str | dict | frappe._dict):
-    doc = load_e_invoice_doc(doctype, docname, "cancel")
+    doc = load_doc(doctype, docname, "cancel")
 
     if doc.docstatus != 2:
         return
@@ -505,16 +505,6 @@ def log_e_invoice(doc, log_data):
     log.save(ignore_permissions=True)
 
     update_onload(doc, "e_invoice_info", log_data)
-
-
-def load_e_invoice_doc(doctype, docname, perm):
-    if doctype not in E_INVOICE_DOCTYPES:
-        frappe.throw(
-            _("{0} is not supported for e-Invoice actions").format(doctype),
-            title=_("Unsupported DocType"),
-        )
-
-    return load_doc(doctype, docname, perm)
 
 
 def validate_e_invoice_applicability(doc, gst_settings=None, throw=True):
@@ -705,6 +695,10 @@ def get_e_invoice_info(doc):
 
 
 class EInvoiceData(GSTTransactionData):
+    def __init__(self, doc):
+        super().__init__(doc)
+        self.validate_doctype_for_e_invoice()
+
     def get_data(self):
         self.validate_transaction()
         self.set_transaction_details()
@@ -712,6 +706,14 @@ class EInvoiceData(GSTTransactionData):
         self.set_transporter_details()
         self.set_party_address_details()
         return self.sanitize_data(self.get_invoice_data())
+
+    def validate_doctype_for_e_invoice(self):
+        if self.doc.doctype not in E_INVOICE_DOCTYPES:
+            frappe.throw(
+                _("{0} is not supported for e-Invoice actions").format(self.doc.doctype),
+                title=_("Unsupported DocType"),
+                exc=NotApplicableError,
+            )
 
     def validate_transaction(self):
         super().validate_transaction()
@@ -1087,7 +1089,7 @@ class EInvoiceData(GSTTransactionData):
 
 
 def auto_cancel_e_invoice_e_waybill(*, doctype: str = "Sales Invoice", docname: str):
-    doc = load_e_invoice_doc(doctype, docname, "cancel")
+    doc = load_doc(doctype, docname, "cancel")
 
     if not (doc.irn or doc.ewaybill):
         return
