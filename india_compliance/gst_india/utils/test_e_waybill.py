@@ -524,7 +524,7 @@ class TestEWaybill(FrappeTestCase):
         si.reload()
         # run the deferred portal cancel here, so its writes are visible below
         si.cancel()
-        auto_cancel_e_invoice_e_waybill(docname=si.name)
+        auto_cancel_e_invoice_e_waybill(si.name)
 
         ewaybill_log.reload()
         self.assertTrue(ewaybill_log.is_cancelled)
