@@ -1617,7 +1617,6 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         frappe.db.set_single_value(
             "GST Settings",
             {
-                "enable_e_invoice_from_pi": 1,
                 "e_invoice_from_pi_applicable_from": "2021-01-01",
                 "e_invoice_applicable_from": "2021-01-01",
                 "enable_e_waybill_from_pi": 1,
@@ -1670,14 +1669,15 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         # only the error, no warning before it
         self.assertEqual(sum("Transaction Name" in str(message) for message in frappe.message_log), 1)
 
-        frappe.db.set_single_value("GST Settings", "enable_e_invoice_from_pi", 0)
+        # Purchase Invoices follow their own start date; Sales Invoices keep theirs
+        frappe.db.set_single_value("GST Settings", "e_invoice_from_pi_applicable_from", "2045-05-18")
         pi = create_purchase_invoice(**rcm_kwargs)
         self.assertEqual(pi.einvoice_status, "Not Applicable")
         si = create_sales_invoice(customer_address="_Test Registered Customer-Billing", is_in_state=True)
         self.assertEqual(si.einvoice_status, "Pending")
 
-        # turning it on marks existing self-invoices pending; a later start date takes them back
-        frappe.db.set_single_value("GST Settings", "enable_e_invoice_from_pi", 1)
+        # an earlier start date marks existing self-invoices pending; a later one takes them back
+        frappe.db.set_single_value("GST Settings", "e_invoice_from_pi_applicable_from", "2021-01-01")
         update_e_invoice_status()
         self.assertEqual(frappe.db.get_value(pi.doctype, pi.name, "einvoice_status"), "Pending")
 
@@ -1744,7 +1744,6 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         ):
             gst_settings.update(
                 {
-                    "enable_e_invoice_from_pi": 1,
                     "e_invoice_from_pi_applicable_from": None,
                     "e_invoice_applicable_from": e_invoice_applicable_from,
                 }

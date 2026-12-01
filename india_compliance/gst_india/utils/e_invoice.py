@@ -65,7 +65,6 @@ from india_compliance.gst_india.utils import (
     handle_server_errors,
     has_changed,
     is_api_enabled,
-    is_e_invoice_enabled,
     is_foreign_doc,
     is_overseas_doc,
     is_server_down,
@@ -424,9 +423,6 @@ def cancel_e_invoice(docname: str, values: str | dict | frappe._dict, doctype: s
 
 
 def _cancel_e_invoice(doc, values):
-    if not is_e_invoice_enabled(doc.doctype):
-        frappe.throw(_("Please enable e-Invoicing in GST Settings first"))
-
     validate_if_e_invoice_can_be_cancelled(doc)
 
     if doc.get("ewaybill"):
@@ -579,7 +575,7 @@ def validate_e_invoice_applicability(doc, gst_settings=None, throw=True):
     elif not (doc.place_of_supply == "96-Other Countries" or doc.billing_address_gstin):
         return _throw(_("e-Invoice is not applicable for B2C invoices"))
 
-    if not is_e_invoice_enabled(doc.doctype, gst_settings):
+    if not gst_settings.enable_e_invoice:
         return _throw(_("e-Invoice is not enabled in GST Settings"))
 
     if gst_settings.nil_exempt_e_invoice_treatment == "Do Not Generate" and not any(
@@ -618,7 +614,7 @@ def validate_fields_and_set_status_for_e_invoice(doc, gst_settings=None):
     if not gst_settings:
         gst_settings = frappe.get_cached_doc("GST Settings")
 
-    if not is_e_invoice_enabled(doc.doctype, gst_settings) or not validate_e_invoice_applicability(
+    if not gst_settings.enable_e_invoice or not validate_e_invoice_applicability(
         doc, gst_settings=gst_settings, throw=False
     ):
         doc.einvoice_status = "Not Applicable"
@@ -1184,9 +1180,7 @@ def can_auto_cancel_e_invoice(doc, gst_settings=None):
     """auto-cancel setting on + IRN still within the 24h cancel window?"""
     gst_settings = gst_settings or frappe.get_cached_doc("GST Settings")
 
-    if not (
-        doc.irn and is_e_invoice_enabled(doc.doctype, gst_settings) and gst_settings.auto_cancel_e_invoice
-    ):
+    if not (doc.irn and gst_settings.enable_e_invoice and gst_settings.auto_cancel_e_invoice):
         return False
 
     generated_on = doc.get_onload().get("e_invoice_info", {}).get("acknowledged_on")
