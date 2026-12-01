@@ -678,6 +678,23 @@ def validate_cancellation_based_on_e_invoice(doc):
         )
 
 
+def auto_generate_e_invoice(doc, gst_settings):
+    """Queue the IRN on submit when the settings ask for it; True when queued."""
+    # applicability is settled in validate: the status says what is still pending
+    if not (gst_settings.auto_generate_e_invoice and doc.einvoice_status == "Pending"):
+        return False
+
+    run_after_response_or_enqueue(
+        generate_e_invoice,
+        doc,
+        _("e-Invoice generation failed"),
+        doctype=doc.doctype,
+        docname=doc.name,
+        throw=False,
+    )
+    return True
+
+
 def cancel_e_waybill_e_invoice(doc, method=None):
     """portal cancel can't be undone -> only once the invoice cancel is saved."""
     gst_settings = frappe.get_cached_doc("GST Settings")

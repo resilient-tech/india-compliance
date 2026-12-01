@@ -240,6 +240,7 @@ doc_events = {
             "india_compliance.gst_india.overrides.purchase_invoice.before_update_after_submit",
         ],
         "before_insert": "india_compliance.gst_india.overrides.transaction.clear_e_invoice_e_waybill_on_amend",
+        "on_submit": "india_compliance.gst_india.overrides.purchase_invoice.on_submit",
         "before_cancel": "india_compliance.gst_india.overrides.purchase_invoice.before_cancel",
         "after_mapping": "india_compliance.gst_india.overrides.transaction.after_mapping",
         "on_cancel": "india_compliance.gst_india.overrides.purchase_invoice.on_cancel",
