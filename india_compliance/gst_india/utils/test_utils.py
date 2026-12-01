@@ -272,6 +272,7 @@ class TestServerErrorFeedback(IntegrationTestCase):
         """returns (doc, message shown to the user)"""
         doc = MagicMock()
         doc.doctype = doctype
+        doc.meta = frappe.get_meta(doctype)
 
         with change_settings("GST Settings", {"enable_retry_einv_ewb_generation": enable_retry}):
             settings = frappe.get_cached_doc("GST Settings")
