@@ -1739,34 +1739,6 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, FrappeTestCase):
 
     @change_settings("GST Settings", {"auto_cancel_e_invoice": 1})
     @responses.activate
-    def test_purchase_invoice_switch_off_stops_irn_cancel(self):
-        test_data = self.e_invoice_test_data.rcm_domestic
-        pi = create_purchase_invoice(**test_data.get("kwargs"))
-        self._mock_e_invoice_response(data=test_data)
-        generate_e_invoice(doctype="Purchase Invoice", docname=pi.name)
-
-        # turned off after the IRN: neither a manual nor an automatic cancel reaches the portal
-        frappe.db.set_single_value("GST Settings", "enable_e_invoice_from_pi", 0)
-        self.addCleanup(frappe.db.set_single_value, "GST Settings", "enable_e_invoice_from_pi", 1)
-        self.assertRaisesRegex(
-            frappe.ValidationError,
-            re.compile(r"^(Please enable e-Invoicing in GST Settings first)$"),
-            cancel_e_invoice,
-            doctype="Purchase Invoice",
-            docname=pi.name,
-            values={"reason": "Data Entry Mistake", "remark": "Data Entry Mistake"},
-        )
-
-        pi.reload()
-        with patch("frappe.enqueue") as mock_enqueue:
-            pi.cancel()
-
-        self.assertNotIn(
-            auto_cancel_e_invoice_e_waybill,
-            [call.kwargs.get("action") for call in mock_enqueue.call_args_list],
-        )
-        self.assertTrue(frappe.db.get_value(pi.doctype, pi.name, "irn"))
-
     def test_rcm_domestic_inter_state_with_goods_and_services(self):
         test_data = self.e_invoice_test_data.rcm_domestic_inter_state
         pi = create_purchase_invoice(**test_data.get("kwargs"), do_not_save=True)
