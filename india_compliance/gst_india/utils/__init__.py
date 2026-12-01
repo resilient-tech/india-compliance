@@ -1212,7 +1212,7 @@ def disable_new_gst_category_notification():
     frappe.defaults.clear_user_default("needs_new_gst_category_notification")
 
 
-def validate_invoice_number(doc, throw=True, for_e_invoice=False):
+def validate_invoice_number(doc, throw=True):
     """Validate GST invoice number requirements."""
 
     is_valid_length = len(doc.name) <= 16
@@ -1234,8 +1234,7 @@ def validate_invoice_number(doc, throw=True, for_e_invoice=False):
             " only contain alphanumeric characters, dash (-) and slash (/) to meet GST requirements"
         )
 
-    # the IRN needs a valid number, whatever the doctype
-    if doc.doctype == "Sales Invoice" or for_e_invoice:
+    if doc.doctype == "Sales Invoice":
         frappe.throw(message, title=title)
 
     frappe.msgprint(message, title=title)

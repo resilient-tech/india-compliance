@@ -83,8 +83,7 @@ def validate(doc, method=None):
     set_pending_boe_qty(doc)
     validate_fields_and_set_status_for_e_invoice(doc)
 
-    # an e-Invoice self-invoice already had its name checked, as an error
-    if doc.is_reverse_charge and not doc.supplier_gstin and doc.einvoice_status == "Not Applicable":
+    if doc.is_reverse_charge and not doc.supplier_gstin:
         validate_invoice_number(doc)
 
 
