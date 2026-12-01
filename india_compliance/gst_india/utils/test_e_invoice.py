@@ -30,6 +30,7 @@ from india_compliance.gst_india.utils.e_invoice import (
     handle_duplicate_irn_error,
     mark_e_invoice_as_cancelled,
     mark_e_invoice_as_generated,
+    retry_e_invoice_e_waybill_generation,
     validate_e_invoice_applicability,
     validate_if_e_invoice_can_be_cancelled,
 )
@@ -1951,17 +1952,22 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
             str(frappe.db.get_single_value("GST Settings", "e_invoice_from_pi_applicable_from")), "2026-01-01"
         )
 
-    def test_server_down_marks_purchase_invoice_failed(self):
-        pi = create_purchase_invoice(**self.e_invoice_test_data.rcm_domestic.get("kwargs"))
+    @responses.activate
+    def test_server_down_retries_purchase_invoice(self):
+        test_data = self.e_invoice_test_data.rcm_domestic
+        pi = create_purchase_invoice(**test_data.get("kwargs"))
+        self.assertEqual(pi.einvoice_status, "Pending")
         frappe.db.set_single_value("GST Settings", "is_retry_einv_ewb_generation_pending", 0)
 
         with patch.object(EInvoiceAPI, "generate_irn", side_effect=GSPServerError):
             generate_e_invoice(doctype="Purchase Invoice", docname=pi.name)
 
-        # auto-retry scans Sales Invoice only
-        self.assertEqual(frappe.db.get_value(pi.doctype, pi.name, "einvoice_status"), "Failed")
-        self.assertFalse(frappe.db.get_single_value("GST Settings", "is_retry_einv_ewb_generation_pending"))
-        clear_server_down("e-Invoice", "e-Waybill")
+        self.assertEqual(frappe.db.get_value(pi.doctype, pi.name, "einvoice_status"), "Auto-Retry")
+        self.assertTrue(frappe.db.get_single_value("GST Settings", "is_retry_einv_ewb_generation_pending"))
+
+        self._mock_e_invoice_response(data=test_data)
+        retry_e_invoice_e_waybill_generation()
+        self.assertEqual(frappe.db.get_value(pi.doctype, pi.name, "einvoice_status"), "Generated")
 
     @responses.activate
     def test_duplicate_irn_for_purchase_invoice(self):
