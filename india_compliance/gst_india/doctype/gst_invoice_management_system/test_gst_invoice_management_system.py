@@ -30,9 +30,8 @@ from india_compliance.gst_india.utils.api import create_integration_request
 from india_compliance.gst_india.utils.gstr_2.ims import IMSB2B, IMSB2BCN
 from india_compliance.gst_india.utils.itc_claim import (
     ITC_CLAIM_PERIOD_DEFERRED,
-    update_gstr3b_filing_status,
 )
-from india_compliance.gst_india.utils.tests import create_purchase_invoice
+from india_compliance.gst_india.utils.tests import create_purchase_invoice, update_gstr3b_filing_status
 
 EXTRA_TEST_RECORD_DEPENDENCIES = []
 IGNORE_TEST_RECORD_DEPENDENCIES = []
