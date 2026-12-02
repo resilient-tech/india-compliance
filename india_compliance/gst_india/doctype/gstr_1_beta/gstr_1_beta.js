@@ -520,7 +520,7 @@ class GSTR1 {
         }
 
         if (this.status === "Ready to File") {
-            this.frm.add_custom_button(__("Mark as Unfiled"), () => {
+            this.frm.add_custom_button(__("Back to Upload"), () => {
                 this.gstr1_action.mark_as_unfiled();
             });
         }
@@ -2878,7 +2878,7 @@ class GSTR1Action extends FileGSTR1Dialog {
     }
 
     async mark_as_unfiled() {
-        if (await this.is_request_in_progress("Mark as Unfiled")) return;
+        if (await this.is_request_in_progress("Back to Upload")) return;
 
         const { company, company_gstin, month_or_quarter, year } = this.frm.doc;
         const filters = {
@@ -3075,7 +3075,7 @@ class GSTR1Action extends FileGSTR1Dialog {
     }
 
     toggle_actions(show, action) {
-        const actions = ["Upload", "Reset", "File", "Mark%20as%20Unfiled"];
+        const actions = ["Upload", "Reset", "File", "Back%20to%20Upload"];
         const btns = $(actions.map((action) => `[data-label="${action}"]`).join(","));
 
         if (show) {
