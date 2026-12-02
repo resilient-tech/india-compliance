@@ -44,8 +44,10 @@ def execute(filters=None):
 
     message = None
     if report.has_missing_gstin:
-        message = _(
-            "Some transactions use GST accounts but have no Company GSTIN, so this report may be incorrect. Use Update GSTIN to fix them."
+        message = '<div class="form-message red">{}</div>'.format(
+            _(
+                "Some transactions use GST accounts but have no Company GSTIN, so this report may be incorrect. Use Update GSTIN to fix them."
+            )
         )
 
     return columns, data, message
