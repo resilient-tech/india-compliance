@@ -27,11 +27,11 @@ from india_compliance.gst_india.utils.gstr_2 import save_gstr_2b
 from india_compliance.gst_india.utils.itc_claim import (
     ITC_CLAIM_PERIOD_DEFERRED,
     format_period,
-    update_gstr3b_filing_status,
 )
 from india_compliance.gst_india.utils.tests import (
     create_purchase_invoice as _create_purchase_invoice,
 )
+from india_compliance.gst_india.utils.tests import update_gstr3b_filing_status
 
 IGNORE_TEST_RECORD_DEPENDENCIES = ["Company"]
 
