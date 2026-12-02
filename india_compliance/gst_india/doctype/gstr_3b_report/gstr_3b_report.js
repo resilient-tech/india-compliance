@@ -79,6 +79,10 @@ frappe.ui.form.on("GSTR 3B Report", {
             });
         });
 
+        if (!frm.doc.month_or_quarter.includes(" - ")) {
+            frm.add_custom_button(__("ITC Reversal and Reclaim"), () => open_itc_reversal_and_reclaim(frm));
+        }
+
         let action = frm.doc.filing_status === "Filed" ? "Not Filed" : "Filed";
         let status_label = action === "Filed" ? __("Filed") : __("Unfiled");
 
@@ -115,6 +119,16 @@ frappe.ui.form.on("GSTR 3B Report", {
         frm.set_value("company_gstin", options[0]);
     },
 });
+
+function open_itc_reversal_and_reclaim(frm) {
+    frappe.route_options = {
+        company: frm.doc.company,
+        company_gstin: frm.doc.company_gstin,
+        month: frm.doc.month_or_quarter,
+        year: frm.doc.year,
+    };
+    frappe.set_route("Form", "ITC Reversal and Reclaim");
+}
 
 function open_download(method) {
     if (!window.open(frappe.urllib.get_full_url(`/api/method/${method}`))) {

@@ -1,0 +1,227 @@
+import frappe
+import time_machine
+from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+from frappe.tests import IntegrationTestCase
+
+from india_compliance.gst_india.doctype.itc_reversal_and_reclaim.itc_reversal_and_reclaim import (
+    ALREADY_RECLAIMED,
+    ALREADY_REVERSED,
+    DOCTYPE,
+    RECLAIM_AVAILABLE,
+    REVERSAL_REQUIRED,
+    create_journal_entry,
+    generate_report,
+    get_report,
+    get_report_context,
+    ignore_invoices,
+)
+from india_compliance.gst_india.utils.itc_claim import update_gstr3b_filing_status
+from india_compliance.gst_india.utils.tests import (
+    create_itc_reversal_journal_entry,
+    create_purchase_invoice,
+)
+
+COMPANY = "_Test Indian Registered Company"
+CONTRA_ACCOUNT = "GST Expense - _TIRC"
+
+
+class TestITCReversalAndReclaim(IntegrationTestCase):
+    def tearDown(self):
+        frappe.db.rollback()
+
+    def test_reverse_unpaid_itc_and_reclaim_after_payment(self):
+        """Unpaid ITC is not reversed in the month of day 181, or not reclaimed once paid."""
+        with time_machine.travel("2025-01-10", tick=False):
+            invoice = create_purchase_invoice(is_in_state=1, bill_date="2025-01-10")
+
+        self.gstin = invoice.company_gstin
+        self.pay(invoice, 59, "2025-03-01")
+
+        with time_machine.travel("2025-08-05", tick=False):
+            self.assertEqual(self.generate("June")[REVERSAL_REQUIRED]["total"], 0)
+            self.assertEqual(self.generate("July")[REVERSAL_REQUIRED]["total"], 9)
+
+            ignore_invoices(COMPANY, self.gstin, "July", "2025", [invoice.name])
+            self.assertEqual(self.summary("July")[REVERSAL_REQUIRED]["total"], 0)
+            self.assertRaises(
+                frappe.ValidationError, self.post, "July", REVERSAL_REQUIRED, invoice, "2025-07-31"
+            )
+            frappe.db.set_value("Purchase Invoice", invoice.name, "ignore_for_itc_reversal", 0)
+
+            reversal = self.post("July", REVERSAL_REQUIRED, invoice, "2025-07-31")
+            self.assertEqual(
+                frappe.db.count(
+                    "Journal Entry Account", {"parent": reversal, "reference_name": invoice.name}
+                ),
+                2,
+            )
+
+            july = self.summary("July")
+            self.assertEqual(july[REVERSAL_REQUIRED]["total"], 0)
+            self.assertEqual(july[ALREADY_REVERSED]["total"], 9)
+            self.assertEqual(
+                frappe.db.count(
+                    "File",
+                    {
+                        "attached_to_doctype": DOCTYPE,
+                        "attached_to_field": get_report_context(COMPANY, self.gstin, "July", "2025").data_key,
+                    },
+                ),
+                1,
+            )
+            self.assertRaises(
+                frappe.ValidationError, self.post, "July", REVERSAL_REQUIRED, invoice, "2025-07-31"
+            )
+
+        self.pay(invoice, 59, "2025-08-10")
+        invoice.reload()
+        self.assertEqual(invoice.outstanding_amount, 0)
+
+        with time_machine.travel("2025-09-05", tick=False):
+            july = self.generate("July")
+            self.assertEqual(july[RECLAIM_AVAILABLE]["total"], 0)
+            self.assertRaises(
+                frappe.ValidationError, self.post, "July", RECLAIM_AVAILABLE, invoice, "2025-07-31"
+            )
+            self.assertEqual(self.generate("August")[RECLAIM_AVAILABLE]["total"], 9)
+
+            reclaim = self.post("August", RECLAIM_AVAILABLE, invoice, "2025-08-31")
+            august = self.summary("August")
+            self.assertEqual(august[RECLAIM_AVAILABLE]["total"], 0)
+            self.assertEqual(august[ALREADY_RECLAIMED]["total"], 9)
+            self.assertEqual(august[ALREADY_REVERSED]["total"], 0)
+            self.assertEqual(self.generate("July")[ALREADY_REVERSED]["total"], 9)
+
+            update_gstr3b_filing_status(self.gstin, "August", 2025, "Filed")
+            self.assertEqual(self.generate("August")[ALREADY_RECLAIMED]["total"], 9)
+            with self.assertRaisesRegex(frappe.ValidationError, "is filed"):
+                self.post("August", RECLAIM_AVAILABLE, invoice, "2025-08-31")
+            self.assertRaises(
+                frappe.ValidationError, ignore_invoices, COMPANY, self.gstin, "August", "2025", [invoice.name]
+            )
+            self.assertEqual(get_report(COMPANY, self.gstin, "August", "2025")["filing_status"], "Filed")
+            self.assertRaises(frappe.ValidationError, frappe.get_doc("Journal Entry", reclaim).cancel)
+
+    def test_reclaim_after_part_payments_in_paise(self):
+        """An invoice paid in paise instalments stays unpaid, so its reversed ITC is never reclaimable."""
+        invoice = self.make_invoice()
+
+        with time_machine.travel("2025-07-15", tick=False):
+            self.post("July", REVERSAL_REQUIRED, invoice, "2025-07-15")
+
+        self.pay(invoice, 8.04, "2025-08-05")
+        self.pay(invoice, 109.96, "2025-08-06")
+
+        with time_machine.travel("2025-09-05", tick=False):
+            self.assertEqual(self.generate("August")[RECLAIM_AVAILABLE]["total"], 18)
+
+    def test_rule_42_43_reversal_is_not_reclaimable(self):
+        """A linked rules 42 & 43 reversal shows as reclaimable once the invoice is paid."""
+        invoice = self.make_invoice()
+        self.pay(invoice, 118, "2025-02-01")
+
+        with time_machine.travel("2025-08-05", tick=False):
+            reversal = create_itc_reversal_journal_entry(
+                tax_amount=4, company_gstin=self.gstin, do_not_submit=True
+            )
+            for row in reversal.accounts[1:]:
+                row.reference_type = "Purchase Invoice"
+                row.reference_name = invoice.name
+            reversal.submit()
+
+            august = self.generate("August")
+            self.assertEqual(august[ALREADY_REVERSED]["total"], 0)
+            self.assertEqual(august[RECLAIM_AVAILABLE]["total"], 0)
+
+    def test_create_journal_entry_rejects_invalid_input(self):
+        """Entries post outside the report month, for every invoice, or for an unknown month."""
+        invoice = self.make_invoice()
+
+        with time_machine.travel("2025-07-15", tick=False):
+            for posting_date in ("2025-06-30", "2025-07-20"):
+                with self.assertRaisesRegex(frappe.ValidationError, "Posting Date must be between"):
+                    self.post("July", REVERSAL_REQUIRED, invoice, posting_date)
+
+            with self.assertRaisesRegex(frappe.ValidationError, "Select at least one invoice"):
+                create_journal_entry(
+                    COMPANY, self.gstin, "July", "2025", REVERSAL_REQUIRED, [], CONTRA_ACCOUNT, "2025-07-15"
+                )
+
+            with self.assertRaisesRegex(frappe.ValidationError, "is not a valid month"):
+                self.post("Apr - Jun", REVERSAL_REQUIRED, invoice, "2025-07-15")
+
+            with self.assertRaisesRegex(frappe.ValidationError, "Company is required"):
+                get_report_context("", self.gstin, "July", "2025")
+
+            for year in ("", "20xx"):
+                with self.assertRaisesRegex(frappe.ValidationError, "is not a valid year"):
+                    get_report_context(COMPANY, self.gstin, "July", year)
+
+    def test_reversal_with_over_100_rows_is_submitted(self):
+        """A reversal for 50 intra-state invoices has 101 rows and must not be left as a queued draft."""
+        invoices = [self.make_invoice().name for _ in range(50)]
+
+        with time_machine.travel("2025-08-05", tick=False):
+            reversal = create_journal_entry(
+                COMPANY, self.gstin, "July", "2025", REVERSAL_REQUIRED, invoices, CONTRA_ACCOUNT, "2025-07-31"
+            )
+
+        self.assertEqual(frappe.db.count("Journal Entry Account", {"parent": reversal}), 101)
+        self.assertEqual(frappe.db.get_value("Journal Entry", reversal, "docstatus"), 1)
+
+    def test_report_file_follows_company_permission(self):
+        """A user restricted to another Company can download this Company's report file."""
+        self.make_invoice()
+        self.generate("July")
+        data_key = get_report_context(COMPANY, self.gstin, "July", "2025").data_key
+        report_file = frappe.get_doc("File", {"attached_to_doctype": DOCTYPE, "attached_to_field": data_key})
+
+        user = "itc-reversal-file@example.com"
+        if not frappe.db.exists("User", user):
+            frappe.get_doc(
+                {
+                    "doctype": "User",
+                    "email": user,
+                    "first_name": "ITC File",
+                    "roles": [{"role": "Accounts User"}],
+                }
+            ).insert(ignore_permissions=True)
+
+        for company, can_read in (("_Test Indian Unregistered Company", False), (COMPANY, True)):
+            frappe.db.delete("User Permission", {"user": user})
+            frappe.get_doc(
+                {"doctype": "User Permission", "user": user, "allow": "Company", "for_value": company}
+            ).insert(ignore_permissions=True)
+            frappe.clear_cache(user=user)
+
+            with self.set_user(user):
+                self.assertEqual(frappe.has_permission("File", "read", doc=report_file), can_read)
+
+        frappe.db.delete("User Permission", {"user": user})
+
+    def make_invoice(self):
+        with time_machine.travel("2025-01-10", tick=False):
+            invoice = create_purchase_invoice(is_in_state=1, bill_date="2025-01-10")
+
+        self.gstin = invoice.company_gstin
+        return invoice
+
+    def pay(self, invoice, amount, posting_date):
+        with time_machine.travel(posting_date, tick=False):
+            payment = get_payment_entry("Purchase Invoice", invoice.name, party_amount=amount)
+            payment.reference_no = frappe.generate_hash(length=6)
+            payment.reference_date = posting_date
+            payment.submit()
+
+    def generate(self, month):
+        generate_report(COMPANY, self.gstin, month, "2025")
+        return self.summary(month)
+
+    def summary(self, month):
+        report = get_report(COMPANY, self.gstin, month, "2025")
+        return {row["description"]: row for row in report["data"]["summary"]}
+
+    def post(self, month, category, invoice, posting_date):
+        return create_journal_entry(
+            COMPANY, self.gstin, month, "2025", category, [invoice.name], CONTRA_ACCOUNT, posting_date
+        )
