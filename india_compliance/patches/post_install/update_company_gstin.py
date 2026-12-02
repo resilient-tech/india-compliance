@@ -17,16 +17,17 @@ from india_compliance.gst_india.utils import get_all_gst_accounts, get_gstin_lis
 ##############################################################################################################################
 
 
-def execute():
-    company_list = get_indian_companies()
-    all_gst_accounts = get_gst_accounts(company_list)
+def execute(companies=None):
+    company_list = companies or get_indian_companies()
+    gst_accounts = get_gst_accounts(company_list)
 
     for company in company_list:
-        update_gstin_for_je(company.name, all_gst_accounts)
+        update_gstin_for_je(company.name, gst_accounts)
 
-    update_gl_entries(all_gst_accounts)
-    voucher_types = verify_gstin_update(all_gst_accounts)
-    return voucher_types
+    update_gl_entries(gst_accounts)
+
+    # the edit switch is shared by all companies, so lock it only when none of them has pending rows
+    return verify_gstin_update()
 
 
 def get_indian_companies():
@@ -170,6 +171,7 @@ def get_pending_voucher_types(gst_accounts):
 
 
 def toggle_allow_on_submit(allow=True, voucher_types=None):
+<<<<<<< HEAD
     custom_field = frappe.qb.DocType("Custom Field")
     query = (
         frappe.qb.update(custom_field)
@@ -177,7 +179,16 @@ def toggle_allow_on_submit(allow=True, voucher_types=None):
         .where(custom_field.fieldname == "company_gstin")
     )
 
+=======
+    filters = {"fieldname": "company_gstin", "allow_on_submit": cint(not allow)}
+>>>>>>> 5e37e17 (fix: check company access in GST Balance and warn on missing company GSTIN)
     if voucher_types:
-        query = query.where(custom_field.dt.isin(voucher_types))
+        filters["dt"] = ("in", voucher_types)
 
-    query.run()
+    doctypes = frappe.get_all("Custom Field", filters=filters, pluck="dt")
+    if not doctypes:
+        return
+
+    frappe.db.set_value("Custom Field", filters, "allow_on_submit", cint(allow), update_modified=False)
+    for doctype in doctypes:
+        frappe.clear_cache(doctype=doctype)

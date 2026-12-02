@@ -1,17 +1,34 @@
 from unittest.mock import patch
 
 import frappe
+<<<<<<< HEAD
 from frappe.tests.utils import FrappeTestCase
+=======
+from erpnext.accounts.utils import get_fiscal_year
+from frappe.tests import IntegrationTestCase
+from frappe.utils import getdate
+>>>>>>> 5e37e17 (fix: check company access in GST Balance and warn on missing company GSTIN)
 
+from india_compliance.gst_india.report.gst_balance.gst_balance import (
+    execute,
+    get_pending_voucher_types,
+    update_company_gstin,
+)
 from india_compliance.gst_india.utils import (
+    get_all_gst_accounts,
     validate_company_gstin_access,
     validate_gstin_permission,
 )
 from india_compliance.gst_india.utils.gstr_utils import authenticate_otp, request_otp
+from india_compliance.gst_india.utils.tests import create_journal_entry, create_sales_invoice
+from india_compliance.patches.post_install.update_company_gstin import toggle_allow_on_submit
+from india_compliance.tests.erpnext_test_utils import create_fiscal_year
 
 OWN_GSTIN = "24AAQCA8719H1ZC"  # _Test Indian Registered Company (user is permitted)
 OTHER_GSTIN = "29AAQCA8719H1Z1"  # another company (user is not permitted)
+SECOND_OWN_GSTIN = "24AAQCA8719H3ZA"
 TEST_USER = "gstin-perm-test@example.com"
+AUDITOR_USER = "gstin-perm-auditor@example.com"  # reads GL Entry of every company, no GST Settings
 
 
 class TestGstinPermission(FrappeTestCase):
@@ -41,6 +58,16 @@ class TestGstinPermission(FrappeTestCase):
                     "email": TEST_USER,
                     "first_name": "Perm",
                     "roles": [{"role": "Accounts Manager"}, {"role": "Accounts User"}],
+                }
+            ).insert(ignore_permissions=True)
+
+        if not frappe.db.exists("User", AUDITOR_USER):
+            frappe.get_doc(
+                {
+                    "doctype": "User",
+                    "email": AUDITOR_USER,
+                    "first_name": "Auditor",
+                    "roles": [{"role": "Auditor"}],
                 }
             ).insert(ignore_permissions=True)
 
@@ -156,3 +183,100 @@ class TestGstinPermission(FrappeTestCase):
 
         api.return_value.request_otp.assert_called_once()
         api.return_value.autheticate_with_otp.assert_called_once_with("123456")
+
+    def test_gst_balance_follows_company_access(self):
+        own_company = "_Test Indian Registered Company"
+        invoice = create_sales_invoice(is_in_state=1, qty=1, rate=1000)
+        frappe.db.set_value(
+            "GL Entry",
+            {"voucher_no": invoice.name, "account": ("in", get_all_gst_accounts(own_company))},
+            "company_gstin",
+            None,
+        )
+        self.addCleanup(toggle_allow_on_submit, False)
+
+        invoice.company_gstin = SECOND_OWN_GSTIN
+        self.assertRaises(frappe.UpdateAfterSubmitError, invoice.save)
+
+        self.restrict_user_to_own_company()
+        filters = frappe._dict(company=own_company, from_date=getdate(), to_date=getdate())
+
+        with self.set_user(TEST_USER):
+            _columns, data, message = execute(filters)
+            self.assertTrue(data)
+            self.assertIn("no Company GSTIN", message)
+
+            self.assertEqual(get_pending_voucher_types(own_company)[0], ["Sales Invoice"])
+
+            with self.assertRaises(frappe.PermissionError):
+                execute(frappe._dict(filters, company=self.other_company))
+            with self.assertRaises(frappe.PermissionError):
+                get_pending_voucher_types(self.other_company)
+            with self.assertRaises(frappe.PermissionError):
+                update_company_gstin(self.other_company)
+
+        invoice = frappe.get_doc("Sales Invoice", invoice.name)
+        invoice.company_gstin = SECOND_OWN_GSTIN
+        invoice.save()
+
+        with self.set_user(AUDITOR_USER):
+            self.assertEqual(get_pending_voucher_types(own_company)[0], ["Sales Invoice"])
+            with self.assertRaises(frappe.PermissionError):
+                update_company_gstin(own_company)
+            with self.assertRaises(frappe.PermissionError):
+                update_company_gstin()
+
+        with self.set_user(TEST_USER), patch("frappe.db.commit"):
+            skipped = update_company_gstin()
+
+        self.assertNotIn(self.other_company, skipped)
+        self.assertNotIn(own_company, skipped)
+        self.assertFalse(
+            frappe.db.exists("GL Entry", {"voucher_no": invoice.name, "company_gstin": ("is", "not set")})
+        )
+
+        invoice = frappe.get_doc("Sales Invoice", invoice.name)
+        invoice.company_gstin = SECOND_OWN_GSTIN
+        self.assertRaises(frappe.UpdateAfterSubmitError, invoice.save)
+
+    def test_gst_edit_switch_stays_open_while_another_company_is_pending(self):
+        own_company = "_Test Indian Registered Company"
+        _fiscal_year, year_start, year_end = get_fiscal_year(getdate(), company=own_company)
+        create_fiscal_year(self.other_company, year_start, year_end)
+
+        other_gst_account = get_all_gst_accounts(self.other_company)[0]
+        journal_entry = create_journal_entry(
+            company=self.other_company,
+            accounts=[
+                {
+                    "account": frappe.db.get_value(
+                        "Account", {"company": self.other_company, "account_type": "Cash", "is_group": 0}
+                    ),
+                    "debit_in_account_currency": 100,
+                },
+                {"account": other_gst_account, "credit_in_account_currency": 100},
+            ],
+        )
+        frappe.db.set_value(
+            "GL Entry",
+            {"voucher_no": journal_entry.name, "account": other_gst_account},
+            "company_gstin",
+            None,
+        )
+
+        invoice = create_sales_invoice(is_in_state=1, qty=1, rate=1000)
+        frappe.db.set_value("GL Entry", {"voucher_no": invoice.name}, "company_gstin", None)
+        self.addCleanup(toggle_allow_on_submit, False)
+
+        self.assertEqual(get_pending_voucher_types(own_company)[0], ["Sales Invoice"])
+        invoice = frappe.get_doc("Sales Invoice", invoice.name)
+        invoice.company_gstin = SECOND_OWN_GSTIN
+        invoice.save()
+
+        with patch("frappe.db.commit"):
+            update_company_gstin(own_company)
+
+        self.assertEqual(get_pending_voucher_types(self.other_company)[0], ["Journal Entry"])
+        invoice = frappe.get_doc("Sales Invoice", invoice.name)
+        invoice.company_gstin = SECOND_OWN_GSTIN
+        invoice.save()

@@ -12,7 +12,6 @@ frappe.query_reports["GST Balance"] = {
             default: frappe.defaults.get_user_default("Company"),
             on_change: (report) => {
                 india_compliance.set_gstin_filter_options(report);
-                add_custom_button_to_update_gstin(report);
             },
             reqd: 1,
         },
@@ -79,7 +78,7 @@ frappe.query_reports["GST Balance"] = {
     onload(report) {
         toggle_filters(report);
         india_compliance.set_gstin_filter_options(report, false, false);
-        add_custom_button_to_update_gstin(report);
+        report.page.add_inner_button(__("Update GSTIN"), () => show_pending_voucher_types(report));
     },
 };
 
@@ -91,41 +90,89 @@ function toggle_filters(report) {
     report.get_filter("from_date").toggle(!show_summary);
 }
 
-function add_custom_button_to_update_gstin(report) {
+function show_pending_voucher_types(report) {
     frappe
         .call({
             method: "india_compliance.gst_india.report.gst_balance.gst_balance.get_pending_voucher_types",
             args: {
                 company: report.get_filter_value("company"),
             },
+            freeze: true,
         })
         .then((r) => {
-            if (!r.message) return;
             const [voucher_types, company_accounts] = r.message;
-            if (!voucher_types.length) return;
+            if (!voucher_types.length) {
+                frappe.show_alert({
+                    message: __("All transactions have Company GSTIN"),
+                    indicator: "green",
+                });
+                return;
+            }
 
             report._gst_accounts = company_accounts;
-            report.page.add_inner_button(__("Update GSTIN"), () =>
-                update_gstin_message(report, voucher_types),
-            );
+            update_gstin_message(report, voucher_types);
         });
 }
 
-async function update_gstin_message(report, voucher_types) {
-    const message = get_update_gstin_message(report, voucher_types);
+function update_gstin_message(report, voucher_types) {
     frappe.msgprint({
         title: __("Update Company GSTIN"),
-        message: message,
+        message: get_update_gstin_message(report, voucher_types),
         primary_action: {
             label: __("Execute Patch"),
-            server_action: "india_compliance.gst_india.report.gst_balance.gst_balance.update_company_gstin",
-            hide_on_success: true,
+            action: () => {
+                frappe.hide_msgprint();
+                execute_patch(report);
+            },
+        },
+    });
+}
+
+function execute_patch(report) {
+    const dialog = new frappe.ui.Dialog({
+        title: __("Execute Patch"),
+        fields: [
+            {
+                fieldname: "all_companies",
+                label: __("All Companies"),
+                fieldtype: "Check",
+            },
+            {
+                fieldname: "company",
+                label: __("Company"),
+                fieldtype: "Link",
+                options: "Company",
+                default: report.get_filter_value("company"),
+                depends_on: "eval: !doc.all_companies",
+                mandatory_depends_on: "eval: !doc.all_companies",
+            },
+        ],
+        primary_action_label: __("Execute Patch"),
+        primary_action(values) {
+            frappe
+                .call({
+                    method: "india_compliance.gst_india.report.gst_balance.gst_balance.update_company_gstin",
+                    args: values.all_companies ? {} : { company: values.company },
+                    freeze: true,
+                })
+                .then((r) => {
+                    dialog.hide();
+                    if (r.message?.length) {
+                        frappe.msgprint(
+                            __("Skipped, as you are not permitted to update Company GSTIN for: {0}", [
+                                r.message.map((company) => frappe.utils.escape_html(company)).join(", "),
+                            ]),
+                        );
+                    } else {
+                        frappe.show_alert({ message: __("Patch executed"), indicator: "green" });
+                    }
+
+                    report.refresh();
+                });
         },
     });
 
-    frappe.msg_dialog.custom_onhide = () => {
-        report.refresh();
-    };
+    dialog.show();
 }
 
 function get_update_gstin_message(report, voucher_types) {
@@ -133,7 +180,6 @@ function get_update_gstin_message(report, voucher_types) {
     let message = __(
         `
         Company GSTIN is a mandatory field for all transactions.
-        It could not be set automatically as you have Multi-GSTIN setup.
         Please update the GSTIN for the following transactions <strong>before</strong>
         executing the patch:<br>
         `,
@@ -147,16 +193,18 @@ function get_update_gstin_message(report, voucher_types) {
         message += element_text;
     });
 
-    $(document).on("click", ".custom-link", function () {
-        const doctype = $(this).data("doctype");
-        const account_field = $(this).data("accountfield");
+    $(document)
+        .off("click.gst_balance")
+        .on("click.gst_balance", ".custom-link", function () {
+            const doctype = $(this).data("doctype");
+            const account_field = $(this).data("accountfield");
 
-        frappe.set_route("List", doctype, {
-            docstatus: 1,
-            company_gstin: ["is", "not set"],
-            [account_field]: ["in", report._gst_accounts],
+            frappe.set_route("List", doctype, {
+                docstatus: 1,
+                company_gstin: ["is", "not set"],
+                [account_field]: ["in", report._gst_accounts],
+            });
         });
-    });
 
     return message;
 }
