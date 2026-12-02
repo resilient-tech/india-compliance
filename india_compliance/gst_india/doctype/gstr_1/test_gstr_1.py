@@ -1,12 +1,15 @@
 # Copyright (c) 2024, Resilient Tech and Contributors
 # See license.txt
 
+from unittest.mock import patch
+
 import frappe
 from erpnext.controllers.sales_and_purchase_return import make_return_doc
 from frappe.tests import IntegrationTestCase, change_settings
 from frappe.utils import flt, getdate
 
 from india_compliance.gst_india.api_classes.taxpayer_returns import GSTR1API
+from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import get_gst_return_log
 from india_compliance.gst_india.doctype.gstr_1.gstr_1 import (
     get_journal_entries,
     make_journal_entry,
@@ -139,6 +142,35 @@ class TestGSTR1(IntegrationTestCase):
 
         books = frappe.get_doc("GST Return Log", log_name).get_json_for("books")
         self.assertIn(invoice.name, frappe.as_json(books))
+
+    @patch("india_compliance.gst_india.doctype.gstr_1.gstr_1.GSTR1.generate_gstr1")
+    @patch(
+        "india_compliance.gst_india.doctype.gstr_1.gstr_1.get_gstr_1_return_status",
+        return_value="Not Filed",
+    )
+    def test_mark_as_filed_before_portal_lists_the_return(self, _, generate_gstr1):
+        """The portal lists a filed GSTR-1 up to a day late, and Mark as Filed refused until then."""
+        gstr1 = frappe.get_doc("GSTR-1")
+        gstr1.update(
+            {
+                "company": self.company,
+                "company_gstin": self.company_gstin,
+                "month_or_quarter": self.month_or_quarter,
+                "year": self.year,
+            }
+        )
+        log = get_gst_return_log(
+            f"GSTR1-{get_period(self.month_or_quarter, self.year)}-{self.company_gstin}",
+            filing_status="Not Filed",
+        )
+
+        self.assertEqual(gstr1.mark_as_filed(), {"is_listed_on_portal": False})
+        self.assertEqual(log.reload().filing_status, "Not Filed")
+        generate_gstr1.assert_not_called()
+
+        gstr1.mark_as_filed(force=True)
+        self.assertEqual(log.reload().filing_status, "Filed")
+        generate_gstr1.assert_called_once()
 
 
 class TestGSTR1APIErrorHandling(IntegrationTestCase):
