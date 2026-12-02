@@ -9,6 +9,7 @@ from india_compliance.gst_india.utils.gstin_info import (
     get_fy,
     get_gstin_info,
     get_gstr_1_return_status,
+    update_gstr_returns_info,
 )
 
 
@@ -273,6 +274,30 @@ class TestGstinInfo(IntegrationTestCase):
             status = get_gstr_1_return_status("_Test Indian Registered Company", self.gstin, "032026")
 
         self.assertEqual(status, "Filed")
+
+    def test_failed_returns_lookup_is_logged_once_per_request(self):
+        """A public API failure stopped the 2B download and the IMS period list, once per month."""
+        frappe.local.request_cache.clear()
+        self.mock_public_api.return_value = Mock()
+        self.mock_public_api.return_value.get_returns_info.side_effect = frappe.ValidationError("timed out")
+
+        with patch.dict(frappe.flags, {"in_test": False}):
+            self.assertRaises(
+                frappe.ValidationError,
+                update_gstr_returns_info,
+                "_Test Indian Registered Company",
+                self.gstin,
+                "2025-26",
+            )
+
+            for _ in range(2):
+                self.assertIsNone(
+                    update_gstr_returns_info(
+                        "_Test Indian Registered Company", self.gstin, "2025-26", throw=False
+                    )
+                )
+
+        self.assertEqual(self.mock_public_api.return_value.get_returns_info.call_count, 2)
 
     def test_tcs_gstin_info(self):
         self.mock_public_api.return_value = Mock()
