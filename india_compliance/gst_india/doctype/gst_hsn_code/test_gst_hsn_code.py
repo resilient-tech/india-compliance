@@ -111,11 +111,8 @@ class TestGSTHSNCode(IntegrationTestCase):
 
         item_name = frappe.generate_hash()
         with test_user(roles=["System Manager"], generated_id=True) as user:
-            frappe.set_user(user.name)
-            try:
+            with self.set_user(user.name):
                 _add_comment_to_items([item_name], "100000")
-            finally:
-                frappe.set_user("Administrator")
 
             comment = frappe.db.get_value(
                 "Comment",

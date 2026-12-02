@@ -253,11 +253,8 @@ class TestGSTReturnLog(IntegrationTestCase):
             }
         )
         with test_user(roles=["System Manager"], generated_id=True) as user:
-            frappe.set_user(user.name)
-            try:
+            with self.set_user(user.name):
                 add_comment_to_gst_return_log(doc, "submitted")
-            finally:
-                frappe.set_user("Administrator")
 
         content = frappe.get_value(
             "Comment",

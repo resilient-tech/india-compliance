@@ -2,7 +2,6 @@
 # See license.txt
 
 import re
-from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -412,15 +411,9 @@ class TestITCClaim(IntegrationTestCase):
         from frappe.core.doctype.user.test_user import test_user
 
         invoice = frappe.generate_hash()
-        with (
-            test_user(roles=["System Manager"], generated_id=True) as user,
-            patch.object(frappe.db, "set_value"),
-        ):
-            frappe.set_user(user.name)
-            try:
+        with test_user(roles=["System Manager"], generated_id=True) as user:
+            with self.set_user(user.name):
                 _bulk_update({"012024": {invoice}}, "Purchase Invoice", "test")
-            finally:
-                frappe.set_user("Administrator")
 
             comment = frappe.db.get_value(
                 "Comment",
@@ -435,8 +428,7 @@ class TestITCClaim(IntegrationTestCase):
 
     def test_claim_period_comment_by_administrator_keeps_the_name(self):
         invoice = frappe.generate_hash()
-        with patch.object(frappe.db, "set_value"):
-            _bulk_update({"012024": {invoice}}, "Purchase Invoice", "test")
+        _bulk_update({"012024": {invoice}}, "Purchase Invoice", "test")
 
         comment_email = frappe.db.get_value(
             "Comment",
