@@ -9,9 +9,17 @@ from frappe.utils import add_months, formatdate, getdate
 from india_compliance.gst_india.utils.itc_claim import (
     ITC_CLAIM_PERIOD_DEFERRED,
     format_period,
+)
+from india_compliance.gst_india.utils.tests import (
+    append_item,
+    create_purchase_invoice,
     update_gstr3b_filing_status,
 )
+<<<<<<< HEAD
 from india_compliance.gst_india.utils.tests import append_item, create_purchase_invoice
+=======
+from india_compliance.tests.erpnext_test_utils import create_account
+>>>>>>> 5f70e6e (fix(gst): take GSTR-3B filing status only from the GST Portal)
 
 
 @contextmanager

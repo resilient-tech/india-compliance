@@ -5,8 +5,14 @@ from erpnext.subcontracting.doctype.subcontracting_order.test_subcontracting_ord
 )
 from frappe.utils import add_days, getdate, today
 
+<<<<<<< HEAD
 from india_compliance.gst_india.constants import SALES_DOCTYPES
 from india_compliance.gst_india.utils import get_gst_accounts_by_type
+=======
+from india_compliance.gst_india.constants import CUSTOM_ADDRESS_FIELDS_DOCTYPES, SALES_DOCTYPES
+from india_compliance.gst_india.utils import get_gst_accounts_by_type, get_period
+from india_compliance.tests.erpnext_test_utils import create_subcontracting_order, make_bom
+>>>>>>> 5f70e6e (fix(gst): take GSTR-3B filing status only from the GST Portal)
 
 SUBCONTRACTING_TEST_RM_ITEM_1 = "Subcontracted SRM Item 1"
 SUBCONTRACTING_TEST_RM_ITEM_2 = "Subcontracted SRM Item 2"
@@ -314,3 +320,16 @@ def _append_taxes(
                 tax["add_deduct_tax"] = "Deduct"
 
         transaction.append("taxes", tax)
+
+
+def update_gstr3b_filing_status(company_gstin, month_or_quarter, year, status):
+    filters = {
+        "gstin": company_gstin,
+        "return_period": get_period(month_or_quarter, year),
+        "return_type": "GSTR3B",
+    }
+
+    if log_name := frappe.db.get_value("GST Return Log", filters):
+        frappe.db.set_value("GST Return Log", log_name, "filing_status", status)
+    else:
+        frappe.get_doc({"doctype": "GST Return Log", "filing_status": status, **filters}).insert()

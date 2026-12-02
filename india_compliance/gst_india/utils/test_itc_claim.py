@@ -22,8 +22,8 @@ from india_compliance.gst_india.utils.itc_claim import (
     get_itc_period_options,
     period_sort_key,
     period_to_date,
-    update_gstr3b_filing_status,
 )
+from india_compliance.gst_india.utils.tests import update_gstr3b_filing_status
 
 
 class TestITCClaim(FrappeTestCase):
@@ -174,73 +174,6 @@ class TestITCClaim(FrappeTestCase):
         self.assertEqual(_get_section_16_4_deadline("2025-03-31"), "112025")
         # March 2024 → November 2024
         self.assertEqual(_get_section_16_4_deadline("2024-03-15"), "112024")
-
-    # =================================================================
-    # GSTR-3B Filing Status (Document Workflow)
-    # =================================================================
-
-    def test_update_gstr3b_filing_status(self):
-        company_gstin = "24AAQCA8719H1ZC"
-
-        # monthly
-        update_gstr3b_filing_status(
-            company_gstin=company_gstin,
-            month_or_quarter="April",
-            year=2020,
-            status="Not Filed",
-        )
-        self.assertEqual(
-            frappe.db.get_value(
-                "GST Return Log",
-                {
-                    "gstin": company_gstin,
-                    "return_period": "042020",
-                    "return_type": "GSTR3B",
-                },
-                "filing_status",
-            ),
-            "Not Filed",
-        )
-
-        # toggle to Filed
-        update_gstr3b_filing_status(
-            company_gstin=company_gstin,
-            month_or_quarter="April",
-            year=2020,
-            status="Filed",
-        )
-        self.assertEqual(
-            frappe.db.get_value(
-                "GST Return Log",
-                {
-                    "gstin": company_gstin,
-                    "return_period": "042020",
-                    "return_type": "GSTR3B",
-                },
-                "filing_status",
-            ),
-            "Filed",
-        )
-
-        # quarterly
-        update_gstr3b_filing_status(
-            company_gstin=company_gstin,
-            month_or_quarter="Apr - Jun",
-            year=2021,
-            status="Filed",
-        )
-        self.assertEqual(
-            frappe.db.get_value(
-                "GST Return Log",
-                {
-                    "gstin": company_gstin,
-                    "return_period": "062021",
-                    "return_type": "GSTR3B",
-                },
-                "filing_status",
-            ),
-            "Filed",
-        )
 
     # =================================================================
     # ITC Period Options (Document Workflow)
