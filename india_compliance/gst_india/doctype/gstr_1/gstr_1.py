@@ -43,23 +43,23 @@ class GSTR1(Document):
         return self.generate_gstr1(sync_for=sync_for, recompute_books=True)
 
     @frappe.whitelist()
-    def mark_as_filed(self):
+    def mark_as_filed(self, force: bool = False):
         """
         Permission check not required as user has access to doc.
         """
         period = get_period(self.month_or_quarter, self.year)
         return_status = get_gstr_1_return_status(self.company, self.company_gstin, period)
 
-        if return_status != "Filed":
-            frappe.msgprint(_("GSTR-1 is not yet filed on the GST Portal"), indicator="red")
+        # portal lists a filed return up to a day late; the next sync adds the ARN
+        if return_status != "Filed" and not force:
+            return {"is_listed_on_portal": False}
 
-        else:
-            frappe.db.set_value(
-                "GST Return Log",
-                f"GSTR1-{period}-{self.company_gstin}",
-                "filing_status",
-                return_status,
-            )
+        frappe.db.set_value(
+            "GST Return Log",
+            f"GSTR1-{period}-{self.company_gstin}",
+            "filing_status",
+            "Filed",
+        )
 
         return self.generate_gstr1()
 
