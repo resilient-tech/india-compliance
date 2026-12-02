@@ -20,6 +20,8 @@ from india_compliance.gst_india.utils.gstr_2.gstr import GSTR
 from india_compliance.gst_india.utils.gstr_2.gstr_2a import GSTR2a
 from india_compliance.gst_india.utils.gstr_2.gstr_2b import GSTR2b
 from india_compliance.gst_india.utils.gstr_utils import ReturnType
+from india_compliance.gst_returns.fields.gstr2 import ISD_TYPE_2A, NOTE_TYPE
+from india_compliance.gst_returns.fields.gstr2 import DocField as doc
 from india_compliance.gst_returns.fields.gstr2 import RawField2b as raw2b
 
 SECTION_ORDER = [
@@ -39,6 +41,7 @@ SECTION_ORDER = [
 ITC_REVERSAL_SECTION = "ITC Reversal"
 TAX_FIELDS = ("igst", "cgst", "sgst", "cess")
 SECTION_FIELDS = ("documents", "taxable_value", *TAX_FIELDS)
+CREDIT_NOTE_TYPES = (NOTE_TYPE["C"], ISD_TYPE_2A["ISDCN"])
 SUPPLY_PARTS = (raw2b.NON_REVERSE_CHARGE_SUPPLIES, raw2b.ISD_SUPPLIES, raw2b.REVERSE_CHARGE_SUPPLIES)
 ITC_CARDS = {
     "available": (
@@ -63,11 +66,15 @@ def section_rank(section):
 
 
 def section_totals(section, rows):
+    # credit notes reduce itc, so the row shows the net
+    signed = [(-1 if row.get(doc.DOC_TYPE) in CREDIT_NOTE_TYPES else 1, row) for row in rows]
     return {
         "section": section,
         "documents": len(rows),
-        "taxable_value": flt(sum(flt(row.get("taxable_value")) for row in rows)),
-        **{t: flt(sum(flt(row.get(t)) for row in rows)) for t in TAX_FIELDS},
+        **{
+            field: flt(sum(sign * flt(row.get(field)) for sign, row in signed))
+            for field in ("taxable_value", *TAX_FIELDS)
+        },
     }
 
 

@@ -19,6 +19,7 @@ from india_compliance.gst_india.doctype.gst_return_export.return_adapters import
     GSTR2BAdapter,
     ReturnAdapter,
     section_rank,
+    section_totals,
 )
 from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
     get_raw_return_data,
@@ -69,6 +70,22 @@ class TestSummaryHelpers(IntegrationTestCase):
 
     def test_section_rank_unknown_goes_last(self):
         self.assertEqual(section_rank("ZZZ"), len(SECTION_ORDER))
+
+    def test_section_totals_net_credit_notes(self):
+        rows = [
+            {"doc_type": "Debit Note", "taxable_value": 1000, "igst": 100},
+            {"doc_type": "Credit Note", "taxable_value": 3000, "igst": 300},
+        ]
+        totals = section_totals("CDNR", rows)
+
+        self.assertEqual((totals["documents"], totals["taxable_value"], totals["igst"]), (2, -2000, -200))
+
+    def test_section_totals_net_isd_credit_notes(self):
+        rows = [
+            {"doc_type": "ISD Invoice", "igst": 500},
+            {"doc_type": "ISD Credit Note", "igst": 200},
+        ]
+        self.assertEqual(section_totals("ISD", rows)["igst"], 300)
 
 
 class TestRangeSummary(IntegrationTestCase):
