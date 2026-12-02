@@ -172,6 +172,15 @@ class TestGSTR1(IntegrationTestCase):
         self.assertEqual(log.reload().filing_status, "Filed")
         generate_gstr1.assert_called_once()
 
+        # generation asks the portal again until the sync adds the ARN
+        with patch("india_compliance.gst_india.utils.gstin_info.update_gstr_returns_info") as lookup:
+            self.assertEqual(log.get_return_status(), "Filed")
+            lookup.assert_called_once()
+
+            log.db_set("acknowledgement_number", "AA2401260000001")
+            log.get_return_status()
+            lookup.assert_called_once()
+
 
 class TestGSTR1APIErrorHandling(IntegrationTestCase):
     @classmethod
