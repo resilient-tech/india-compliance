@@ -351,14 +351,25 @@ def get_gstr_1_return_status(company, gstin, period):
     return "Not Filed"
 
 
-def update_gstr_returns_info(company, gstin, fy=None):
+@request_cache
+def update_gstr_returns_info(company, gstin, fy=None, throw=True):
     if frappe.flags.in_test:
         return
 
     if not fy:
         fy = get_previous_period_fy()
 
-    response = PublicAPI().get_returns_info(gstin, fy)
+    try:
+        response = PublicAPI().get_returns_info(gstin, fy)
+
+    except Exception:
+        if throw:
+            raise
+
+        frappe.log_error(title=_("GSTIN Returns Info Update Failed"))
+        frappe.clear_last_message()
+        return
+
     if not response:
         return
 

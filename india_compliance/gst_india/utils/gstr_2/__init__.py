@@ -267,8 +267,9 @@ def is_gstr_3b_filed_on_portal(gstin, return_period):
     if not can_fetch_gstin_info():
         return False
 
+    # unknown status counts as unfiled: GEN2B then answers for the portal
     company = get_party_for_gstin(gstin, "Company")
-    e_filed_list = update_gstr_returns_info(company, gstin, get_fy(return_period)) or []
+    e_filed_list = update_gstr_returns_info(company, gstin, get_fy(return_period), throw=False) or []
 
     return any(
         info["rtntype"] == "GSTR3B" and info["ret_prd"] == return_period and info["status"] == "Filed"
