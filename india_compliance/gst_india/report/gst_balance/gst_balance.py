@@ -10,27 +10,31 @@ from frappe import _
 from frappe.query_builder.functions import Sum
 from frappe.utils import cstr
 
-from india_compliance.gst_india.utils import get_all_gst_accounts, get_gstin_list
+from india_compliance.gst_india.utils import (
+    get_all_gst_accounts,
+    get_gstin_list,
+    validate_company_access,
+)
 from india_compliance.patches.post_install.update_company_gstin import (
     execute as _update_company_gstin,
 )
 from india_compliance.patches.post_install.update_company_gstin import (
-    verify_gstin_update,
+    get_indian_companies,
+    toggle_allow_on_submit,
+)
+from india_compliance.patches.post_install.update_company_gstin import (
+    get_pending_voucher_types as get_voucher_types_missing_gstin,
 )
 
 
 def execute(filters=None):
-    if get_pending_voucher_types(filters.get("company"))[0]:
-        frappe.msgprint(
-            _("Update Company GSTIN before generating GST Balance Report"),
-            alert=True,
-            indicator="red",
-        )
-
-        return [], []
+    validate_company_access(filters.get("company"), "GL Entry")
 
     report = GSTBalanceReport(filters)
     columns = report.get_columns()
+
+    if not report.gst_accounts:
+        return columns, []
 
     if not filters.show_summary:
         data = report.get_trial_balance_data()
@@ -38,24 +42,46 @@ def execute(filters=None):
     else:
         data = report.get_summary_data()
 
-    return columns, data
+    message = None
+    if report.has_missing_gstin:
+        message = _(
+            "Some transactions use GST accounts but have no Company GSTIN, so this report may be incorrect. Use Update GSTIN to fix them."
+        )
+
+    return columns, data, message
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def get_pending_voucher_types(company: str | None = None):
-    frappe.has_permission("GST Settings", "read", throw=True)
+    validate_company_access(company, "GL Entry")
 
-    company_accounts = ""
-    if company:
-        company_accounts = get_all_gst_accounts(company)
+    company_accounts = get_all_gst_accounts(company)
+    if not company_accounts:
+        return [], []
 
-    return verify_gstin_update(company_accounts), company_accounts
+    voucher_types = get_voucher_types_missing_gstin(company_accounts)
+    if voucher_types:
+        toggle_allow_on_submit(True, voucher_types)
+
+    return voucher_types, company_accounts
 
 
-@frappe.whitelist()
-def update_company_gstin():
-    frappe.has_permission("GST Settings", "write", throw=True)
-    return _update_company_gstin()
+@frappe.whitelist(methods=["POST"])
+def update_company_gstin(company: str | None = None):
+    companies = [frappe._dict(name=company)] if company else get_indian_companies()
+
+    allowed, skipped = [], []
+    for row in companies:
+        if validate_company_access(row.name, "Journal Entry", perm="write", throw=False):
+            allowed.append(row)
+        elif frappe.has_permission("Company", doc=row.name):
+            skipped.append(row.name)
+
+    if not allowed:
+        frappe.throw(_("You are not permitted to update Company GSTIN."), frappe.PermissionError)
+
+    _update_company_gstin(allowed)
+    return skipped
 
 
 class GSTBalanceReport:
@@ -64,6 +90,7 @@ class GSTBalanceReport:
         self.validate_filters()
         self.gst_accounts = get_all_gst_accounts(self.filters.company)
         self.gl_entry = frappe.qb.DocType("GL Entry")
+        self.has_missing_gstin = False
         self.accounting_dimensions = get_accounting_dimensions(as_list=False) or []
         self.accounting_dimensions.extend(
             [
@@ -224,34 +251,32 @@ class GSTBalanceReport:
         return list(data.values())
 
     def get_summary_data(self):
-        data = frappe._dict()
-        for company_gstin in self.company_gstins:
-            self.filters.company_gstin = company_gstin
-            balance = self.get_closing_balance()
+        rows = self.get_gl_rows(self.gl_entry.posting_date <= self.filters.to_date)
+        if not self.company_gstins:
+            return []
 
-            for account in self.gst_accounts:
-                data.setdefault(account, frappe._dict(account=account))
-                row = balance.get(account, {})
-
-                data[account][f"gstin_{company_gstin}"] = row.get("debit", 0) - row.get("credit", 0)
+        data = {
+            account: frappe._dict(account=account, **{f"gstin_{gstin}": 0 for gstin in self.company_gstins})
+            for account in self.gst_accounts
+        }
+        for row in rows:
+            if row.company_gstin in self.company_gstins:
+                data[row.account][f"gstin_{row.company_gstin}"] += row.debit - row.credit
 
         return list(data.values())
 
     def get_transactions(self):
         return self.get_account_wise_dict(
-            self.get_gl_query()
-            .where(
+            self.get_gl_rows(
                 (self.gl_entry.posting_date >= self.filters.from_date)
                 & (self.gl_entry.posting_date <= self.filters.to_date)
                 & (self.gl_entry.is_opening == "No")
             )
-            .run(as_dict=True)
         )
 
     def get_opening_balance(self):
         return self.get_account_wise_dict(
-            self.get_gl_query()
-            .where(
+            self.get_gl_rows(
                 (self.gl_entry.posting_date < self.filters.from_date)
                 | (
                     (self.gl_entry.posting_date >= self.filters.from_date)
@@ -259,26 +284,28 @@ class GSTBalanceReport:
                     & (self.gl_entry.is_opening == "Yes")
                 )
             )
-            .run(as_dict=True)
         )
 
-    def get_closing_balance(self):
-        return self.get_account_wise_dict(
-            self.get_gl_query().where(self.gl_entry.posting_date <= self.filters.to_date).run(as_dict=True)
-        )
+    def get_gl_rows(self, condition):
+        rows = self.get_gl_query().where(condition).run(as_dict=True)
+        if any(not row.company_gstin for row in rows):
+            self.has_missing_gstin = True
+
+        return rows
 
     def get_gl_query(self):
         query = (
             frappe.qb.from_(self.gl_entry)
             .select(
                 self.gl_entry.account,
+                self.gl_entry.company_gstin,
                 Sum(self.gl_entry.debit).as_("debit"),
                 Sum(self.gl_entry.credit).as_("credit"),
             )
             .where(self.gl_entry.is_cancelled == 0)
             .where(self.gl_entry.company == self.filters.company)
             .where(self.gl_entry.account.isin(self.gst_accounts))
-            .groupby(self.gl_entry.account)
+            .groupby(self.gl_entry.account, self.gl_entry.company_gstin)
         )
 
         query = self.prepare_conditions(query)
@@ -286,9 +313,6 @@ class GSTBalanceReport:
         return query
 
     def prepare_conditions(self, query):
-        if self.filters.company_gstin:
-            query = query.where(self.gl_entry.company_gstin == self.filters.company_gstin)
-
         query = query.where(
             (self.gl_entry.finance_book.isin([cstr(self.filters.finance_book), ""]))
             | (self.gl_entry.finance_book.isnull())
@@ -303,5 +327,14 @@ class GSTBalanceReport:
 
         return query
 
-    def get_account_wise_dict(self, data):
-        return {d.account: d for d in data}
+    def get_account_wise_dict(self, rows):
+        data = {}
+        for row in rows:
+            if self.filters.company_gstin and row.company_gstin != self.filters.company_gstin:
+                continue
+
+            balance = data.setdefault(row.account, frappe._dict(debit=0, credit=0))
+            balance.debit += row.debit
+            balance.credit += row.credit
+
+        return data
