@@ -2066,9 +2066,13 @@ class FiledTab extends GSTR1_TabManager {
 
         if (!is_gstr1_api_enabled()) return;
 
-        if (this.status === "Filed")
+        if (this.status === "Filed") {
             this.add_tab_custom_button("Sync with GSTN", () => this.sync_with_gstn("filed"));
-        else {
+
+            // no ARN yet: marked filed by hand, so it can be undone
+            if (!this.instance.frm.doc.__gst_data?.acknowledgement_number)
+                this.add_tab_custom_button("Mark as Unfiled", () => this.mark_as_unfiled());
+        } else {
             this.add_tab_custom_button("Mark as Filed", () => this.mark_as_filed());
         }
     }
@@ -2235,6 +2239,19 @@ class FiledTab extends GSTR1_TabManager {
 
         render_empty_state(this.instance.frm);
         this.instance.frm.trigger("load_gstr1_data") && this.instance.show_suggested_jv_dialog();
+    }
+
+    mark_as_unfiled() {
+        const { gstr1_action } = this.instance;
+
+        frappe.confirm(
+            __("The GST Portal has not confirmed this GSTR-1 as filed yet. Mark it as not filed?"),
+            () =>
+                gstr1_action.mark_as_unfiled(() => {
+                    render_empty_state(this.instance.frm);
+                    gstr1_action.generate_gstr1_data();
+                }),
+        );
     }
 
     // COLUMNS
@@ -2881,7 +2898,7 @@ class GSTR1Action extends FileGSTR1Dialog {
         );
     }
 
-    async mark_as_unfiled() {
+    async mark_as_unfiled(callback) {
         if (await this.is_request_in_progress("Back to Upload")) return;
 
         const { company, company_gstin, month_or_quarter, year } = this.frm.doc;
@@ -2896,6 +2913,8 @@ class GSTR1Action extends FileGSTR1Dialog {
             method: "india_compliance.gst_india.doctype.gstr_1.gstr_1.mark_as_unfiled",
             args: { filters: filters, force: this.frm.__action_performed == undefined },
             callback: () => {
+                if (callback) return callback();
+
                 this.frm.gstr1.status = "Not Filed";
                 this.frm.refresh();
                 this.frm.gstr1.refresh_data();
