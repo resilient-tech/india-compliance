@@ -544,7 +544,8 @@ def is_rcm_self_invoice(doc):
 
 
 def get_party_address_field(doc):
-    # customer address on a Sales Invoice; the supplier (the seller) on a self-invoice
+    # customer address on a Sales Invoice; the supplier (the seller) on a self-invoice.
+    # The company address needs no e-Invoice check: every GST invoice already requires it.
     return ADDRESS_FIELDS[doc.doctype]["bill_from" if is_rcm_self_invoice(doc) else "bill_to"]
 
 
@@ -625,7 +626,6 @@ def validate_fields_and_set_status_for_e_invoice(doc, gst_settings=None):
         return
 
     is_self_invoice = is_rcm_self_invoice(doc)
-    # the company address is already mandatory for every GST invoice
     party_address_field = get_party_address_field(doc)
 
     if is_self_invoice and not validate_invoice_number(doc, throw=False):
@@ -797,7 +797,6 @@ class EInvoiceData(GSTTransactionData):
         super().validate_transaction()
         validate_e_invoice_applicability(self.doc, self.settings)
 
-        # the company address is already mandatory for every GST invoice
         validate_mandatory_fields(
             self.doc,
             get_party_address_field(self.doc),
