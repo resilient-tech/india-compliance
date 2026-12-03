@@ -24,6 +24,7 @@ from india_compliance.gst_india.utils.e_invoice import (
     EInvoiceData,
     cancel_e_invoice,
     generate_e_invoice,
+    handle_duplicate_irn_error,
     mark_e_invoice_as_cancelled,
     mark_e_invoice_as_generated,
     validate_e_invoice_applicability,
@@ -1295,6 +1296,19 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
             re.compile(r"^(An e-Invoice already exists for Invoice.*)$"),
             generate_e_invoice,
             si.name,
+        )
+
+        # a different buyer GSTIN is named by the invoice's own field label
+        self.assertRaisesRegex(
+            frappe.ValidationError,
+            re.compile(
+                r".*<li>Billing Address GSTIN \(Previous: <strong>36AMBPG7773M002</strong>\)\.</li>.*"
+            ),
+            handle_duplicate_irn_error,
+            irn_data=test_data_with_diff_value["response_data"]["result"][0]["Desc"],
+            current_gstin="24AANFA2641L1ZF",
+            current_invoice_amount=1416.0,
+            doc=si,
         )
 
     @responses.activate
