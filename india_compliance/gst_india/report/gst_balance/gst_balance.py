@@ -257,15 +257,17 @@ class GSTBalanceReport:
         if not self.company_gstins:
             return []
 
-        data = {
-            account: frappe._dict(account=account, **{f"gstin_{gstin}": 0 for gstin in self.company_gstins})
-            for account in self.gst_accounts
-        }
-        for row in rows:
-            if row.company_gstin in self.company_gstins:
-                data[row.account][f"gstin_{row.company_gstin}"] += row.debit - row.credit
+        balances = {(row.account, row.company_gstin): row.debit - row.credit for row in rows}
 
-        return list(data.values())
+        data = []
+        for account in self.gst_accounts:
+            row = frappe._dict(account=account)
+            for gstin in self.company_gstins:
+                row[f"gstin_{gstin}"] = balances.get((account, gstin), 0)
+
+            data.append(row)
+
+        return data
 
     def get_transactions(self):
         return self.get_account_wise_dict(
