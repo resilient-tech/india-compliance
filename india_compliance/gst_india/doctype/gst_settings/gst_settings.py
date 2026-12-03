@@ -108,7 +108,14 @@ class GSTSettings(Document):
         if changed_fields == {"e_invoice_from_pi_applicable_from"} and not companies_changed:
             doctypes = ("Purchase Invoice",)
 
-        frappe.enqueue(update_e_invoice_status, queue="long", timeout=6000, doctypes=doctypes)
+        # the job reads GST Settings, so it must see this save
+        frappe.enqueue(
+            update_e_invoice_status,
+            queue="long",
+            timeout=6000,
+            enqueue_after_commit=True,
+            doctypes=doctypes,
+        )
 
     def validate_unique_states(self):
         seen_states = set()
