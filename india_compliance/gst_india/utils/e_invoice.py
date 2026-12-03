@@ -620,7 +620,8 @@ def validate_fields_and_set_status_for_e_invoice(doc, gst_settings=None):
         return
 
     is_self_invoice = is_rcm_self_invoice(doc)
-    address_fields = ADDRESS_FIELDS[doc.doctype]
+    # the company address is already mandatory for every GST invoice
+    party_address_field = ADDRESS_FIELDS[doc.doctype]["bill_from" if is_self_invoice else "bill_to"]
 
     if is_self_invoice and not validate_invoice_number(doc, throw=False):
         frappe.throw(
@@ -633,7 +634,7 @@ def validate_fields_and_set_status_for_e_invoice(doc, gst_settings=None):
 
     validate_mandatory_fields(
         doc,
-        (address_fields["bill_from"], address_fields["bill_to"]),
+        party_address_field,
         _("{0} is a mandatory field for generating e-Invoices"),
     )
 
@@ -646,8 +647,7 @@ def validate_fields_and_set_status_for_e_invoice(doc, gst_settings=None):
 
     # RCMIMP sends the supplier's country on every item
     if is_foreign_doc(doc) or (is_self_invoice and doc.gst_category == "Overseas"):
-        party_address = doc.get(address_fields["bill_from" if is_self_invoice else "bill_to"])
-        country = frappe.db.get_value("Address", party_address, "country")
+        country = frappe.db.get_value("Address", doc.get(party_address_field), "country")
         get_validated_country_code(country)
 
     if doc.docstatus == 1 and not doc.irn:
@@ -792,10 +792,10 @@ class EInvoiceData(GSTTransactionData):
         super().validate_transaction()
         validate_e_invoice_applicability(self.doc, self.settings)
 
-        address_fields = ADDRESS_FIELDS[self.doc.doctype]
+        # the company address is already mandatory for every GST invoice
         validate_mandatory_fields(
             self.doc,
-            (address_fields["bill_from"], address_fields["bill_to"]),
+            ADDRESS_FIELDS[self.doc.doctype]["bill_from" if self.is_self_invoice else "bill_to"],
             _("{0} is a mandatory field for generating e-Invoices"),
         )
 
