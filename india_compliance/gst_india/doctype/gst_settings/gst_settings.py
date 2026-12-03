@@ -93,16 +93,18 @@ class GSTSettings(Document):
             "e_invoice_from_pi_applicable_from",
         )
 
-        has_value_changed = False
-        for field in fields_to_check:
-            if previous_doc.get(field) != self.get(field):
-                has_value_changed = True
-                break
+        changed_fields = {field for field in fields_to_check if previous_doc.get(field) != self.get(field)}
+        companies_changed = not self.is_child_table_same("e_invoice_applicable_companies")
 
-        if not (has_value_changed or not self.is_child_table_same("e_invoice_applicable_companies")):
+        if not (changed_fields or companies_changed):
             return
 
-        frappe.enqueue(update_e_invoice_status, queue="long", timeout=6000)
+        # the Purchase Invoice date alone doesn't change any Sales Invoice status
+        doctypes = E_INVOICE_DOCTYPES
+        if changed_fields == {"e_invoice_from_pi_applicable_from"} and not companies_changed:
+            doctypes = ("Purchase Invoice",)
+
+        frappe.enqueue(update_e_invoice_status, queue="long", timeout=6000, doctypes=doctypes)
 
     def validate_unique_states(self):
         seen_states = set()
@@ -509,7 +511,7 @@ def update_gst_category():
     frappe.db.set_global("has_missing_gst_category", None)
 
 
-def update_e_invoice_status():
+def update_e_invoice_status(doctypes=E_INVOICE_DOCTYPES):
     """
     - Update e-Invoice status based on Applicability
     - Update "Pending" and "Not Applicable" Status
@@ -521,7 +523,7 @@ def update_e_invoice_status():
     if gst_settings.apply_e_invoice_only_for_selected_companies:
         companies = frappe.get_all("Company", filters={"country": "India"}, pluck="name")
 
-    for doctype in E_INVOICE_DOCTYPES:
+    for doctype in doctypes:
         if not gst_settings.enable_e_invoice:
             update_not_applicable_status(doctype=doctype)
             continue
