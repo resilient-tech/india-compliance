@@ -649,7 +649,7 @@ class TestGSTR2b(TestGSTRMixin, FrappeTestCase):
                 {"data_not_found": 1, "dont_redownload": 1},
                 frappe.get_doc(
                     self.log_doctype,
-                    {"gstin": self.gstin, "return_type": "GSTR2B", "return_period": period},
+                    {"gstin": self.gstin, "return_type": ReturnType.GSTR2B.value, "return_period": period},
                 ),
             )
 
