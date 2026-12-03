@@ -1654,7 +1654,7 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, FrappeTestCase):
             frappe.get_doc("e-Invoice Log", irn),
         )
 
-        # NIC has no e-Waybill by IRN for RCM: only the e-Waybill API is mocked
+        # NIC documents no e-Waybill by IRN for RCM: only the e-Waybill API is mocked
         e_waybill_test_data = frappe._dict(
             frappe.get_file_json(
                 frappe.get_app_path("india_compliance", "gst_india", "data", "test_e_waybill.json")
