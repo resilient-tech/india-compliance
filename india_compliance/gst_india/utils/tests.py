@@ -7,17 +7,11 @@ from erpnext.subcontracting.doctype.subcontracting_order.test_subcontracting_ord
 )
 from frappe.utils import add_days, getdate, today
 
-<<<<<<< HEAD
 from india_compliance.gst_india.constants import SALES_DOCTYPES
-from india_compliance.gst_india.utils import get_gst_accounts_by_type
-=======
-from india_compliance.gst_india.constants import CUSTOM_ADDRESS_FIELDS_DOCTYPES, SALES_DOCTYPES
 from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
     process_gstr_3b_returns_info,
 )
 from india_compliance.gst_india.utils import get_gst_accounts_by_type, get_party_for_gstin
-from india_compliance.tests.erpnext_test_utils import create_subcontracting_order, make_bom
->>>>>>> 5f70e6e (fix(gst): take GSTR-3B filing status only from the GST Portal)
 
 SUBCONTRACTING_TEST_RM_ITEM_1 = "Subcontracted SRM Item 1"
 SUBCONTRACTING_TEST_RM_ITEM_2 = "Subcontracted SRM Item 2"
