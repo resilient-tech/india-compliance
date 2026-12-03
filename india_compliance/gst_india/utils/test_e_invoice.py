@@ -1629,12 +1629,13 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         self.assertEqual(si.einvoice_status, "Pending")
 
         # an earlier start date marks existing self-invoices pending; a later one takes them back
+        # (a Purchase Invoice date change re-checks Purchase Invoices only, as GST Settings queues it)
         frappe.db.set_single_value("GST Settings", "e_invoice_from_pi_applicable_from", "2021-01-01")
-        update_e_invoice_status()
+        update_e_invoice_status(doctypes=("Purchase Invoice",))
         self.assertEqual(frappe.db.get_value(pi.doctype, pi.name, "einvoice_status"), "Pending")
 
         frappe.db.set_single_value("GST Settings", "e_invoice_from_pi_applicable_from", "2045-05-18")
-        update_e_invoice_status()
+        update_e_invoice_status(doctypes=("Purchase Invoice",))
         self.assertEqual(frappe.db.get_value(pi.doctype, pi.name, "einvoice_status"), "Not Applicable")
         self.assertRaisesRegex(
             frappe.ValidationError,
