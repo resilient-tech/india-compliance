@@ -188,7 +188,7 @@ def _generate_e_waybill(doc, throw=True):
         # Handles following error when generating e-Waybill using IRN:
         # 4010: E-way Bill cannot generated for Debit Note, Credit Note and Services
 
-        # NIC has no e-Waybill by IRN for reverse charge self-invoices (RCMDOM / RCMIMP)
+        # NIC documents no e-Waybill by IRN for reverse charge self-invoices (RCMDOM / RCMIMP)
         with_irn = (
             doc.doctype == "Sales Invoice"
             and doc.get("irn")
