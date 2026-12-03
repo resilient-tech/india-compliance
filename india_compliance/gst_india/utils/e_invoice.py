@@ -596,6 +596,10 @@ def validate_e_invoice_applicability(doc, gst_settings=None, throw=True):
     if not applicability_date:
         return _throw(_("e-Invoice is not applicable for company {0}").format(doc.company))
 
+    # NIC sandbox gives a self-invoice an IRN for any date
+    if gst_settings.sandbox_mode and doc.doctype == "Purchase Invoice":
+        return True
+
     if getdate(applicability_date) > getdate(doc.posting_date):
         return _throw(
             _("e-Invoice is not applicable for invoices before {0} as per your GST Settings").format(
