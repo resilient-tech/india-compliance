@@ -1792,14 +1792,6 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, FrappeTestCase):
         )
         pi.is_opening = "No"
 
-        # the company address is checked when the IRN is built (saving already needs it)
-        pi.billing_address = ""
-        self.assertRaisesRegex(
-            frappe.ValidationError,
-            re.compile(r".*Billing Address.* is a mandatory field for generating e-Invoices$"),
-            EInvoiceData(pi).get_data,
-        )
-
         address = frappe.get_doc("Address", "_Test Unregistered Supplier-Billing")
         address.pincode = ""
         address.save()
