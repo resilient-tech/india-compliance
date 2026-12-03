@@ -543,6 +543,11 @@ def is_rcm_self_invoice(doc):
     )
 
 
+def get_party_address_field(doc):
+    # customer address on a Sales Invoice; the supplier (the seller) on a self-invoice
+    return ADDRESS_FIELDS[doc.doctype]["bill_from" if is_rcm_self_invoice(doc) else "bill_to"]
+
+
 def validate_e_invoice_applicability(doc, gst_settings=None, throw=True):
     def _throw(error, exc=NotApplicableError):
         if throw:
@@ -621,7 +626,7 @@ def validate_fields_and_set_status_for_e_invoice(doc, gst_settings=None):
 
     is_self_invoice = is_rcm_self_invoice(doc)
     # the company address is already mandatory for every GST invoice
-    party_address_field = ADDRESS_FIELDS[doc.doctype]["bill_from" if is_self_invoice else "bill_to"]
+    party_address_field = get_party_address_field(doc)
 
     if is_self_invoice and not validate_invoice_number(doc, throw=False):
         frappe.throw(
@@ -795,7 +800,7 @@ class EInvoiceData(GSTTransactionData):
         # the company address is already mandatory for every GST invoice
         validate_mandatory_fields(
             self.doc,
-            ADDRESS_FIELDS[self.doc.doctype]["bill_from" if self.is_self_invoice else "bill_to"],
+            get_party_address_field(self.doc),
             _("{0} is a mandatory field for generating e-Invoices"),
         )
 
