@@ -952,19 +952,23 @@ class EInvoiceData(GSTTransactionData):
         self.set_address_gstin_map()
         address_map = get_address_map(self.doc)
 
-        # seller is bill from, buyer bill to: on a self-invoice the supplier sells to the company (URP)
-        self.buyer_address = self.get_address_details(
-            address_map.bill_to,
-            validate_gstin=self.is_self_invoice or self.doc.gst_category != "Overseas",
+        company = frappe._dict(legal_name=self.transaction_details.company_name, validate_gstin=True)
+        party = frappe._dict(
+            legal_name=self.transaction_details.party_name,
+            # no GSTIN to check: an export customer, or the supplier on a self-invoice (URP)
+            validate_gstin=not self.is_self_invoice and self.doc.gst_category != "Overseas",
         )
-        self.seller_address = self.get_address_details(
-            address_map.bill_from, validate_gstin=not self.is_self_invoice
-        )
+        # bill from is the seller: the company on a Sales Invoice, the supplier on a self-invoice
+        seller, buyer = (party, company) if self.is_self_invoice else (company, party)
 
-        party_name = self.transaction_details.party_name
-        company_name = self.transaction_details.company_name
-        self.seller_address.legal_name = party_name if self.is_self_invoice else company_name
-        self.buyer_address.legal_name = company_name if self.is_self_invoice else party_name
+        self.buyer_address = self.get_address_details(
+            address_map.bill_to, validate_gstin=buyer.validate_gstin
+        )
+        self.buyer_address.legal_name = buyer.legal_name
+        self.seller_address = self.get_address_details(
+            address_map.bill_from, validate_gstin=seller.validate_gstin
+        )
+        self.seller_address.legal_name = seller.legal_name
 
         # Defaults
         self.shipping_address = None
