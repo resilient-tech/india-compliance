@@ -412,6 +412,9 @@ function is_valid_e_invoice_applicability_date(frm) {
     if (frm.doctype === "Purchase Invoice") {
         if (!gst_settings.e_invoice_from_pi_applicable_from) return false;
 
+        // NIC sandbox gives a self-invoice an IRN for any date
+        if (gst_settings.sandbox_mode) return true;
+
         // self-invoices need both the company's e-Invoice date and the Purchase Invoice date to have passed
         e_invoice_applicable_from = moment.max(
             moment(e_invoice_applicable_from),
