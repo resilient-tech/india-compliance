@@ -1204,6 +1204,22 @@ class TestEInvoice(FrappeTestCase):
         self.assertEqual(frappe.db.get_value("Sales Invoice", si.name, "einvoice_status"), "Pending")
         frappe.db.set_single_value("GST Settings", "apply_e_invoice_only_for_selected_companies", 0)
 
+        # an unsupported doctype stops before the document is read
+        for method, kwargs in (
+            (generate_e_invoice, {}),
+            (cancel_e_invoice, {"values": {}}),
+            (mark_e_invoice_as_generated, {"values": {}}),
+            (mark_e_invoice_as_cancelled, {"values": {}}),
+        ):
+            self.assertRaisesRegex(
+                frappe.ValidationError,
+                re.compile(r"^(Delivery Note is not supported for e-Invoice actions)$"),
+                method,
+                doctype="Delivery Note",
+                docname=si.name,
+                **kwargs,
+            )
+
     @responses.activate
     def test_invoice_update_after_submit(self):
         frappe.db.set_single_value("GST Settings", {"auto_cancel_e_waybill": 0, "fetch_e_waybill_data": 0})
