@@ -27,11 +27,11 @@ from india_compliance.gst_india.utils.gstr_2 import save_gstr_2b
 from india_compliance.gst_india.utils.itc_claim import (
     ITC_CLAIM_PERIOD_DEFERRED,
     format_period,
-    update_gstr3b_filing_status,
 )
 from india_compliance.gst_india.utils.tests import (
     create_purchase_invoice as _create_purchase_invoice,
 )
+from india_compliance.gst_india.utils.tests import gstr_3b_filed_on_portal
 
 IGNORE_TEST_RECORD_DEPENDENCIES = ["Company"]
 
@@ -699,14 +699,6 @@ class TestPurchaseReconciliationTool(IntegrationTestCase):
         current_period = frappe.db.get_value("Purchase Invoice", pinv.name, "itc_claim_period")
         self.assertEqual(current_period, "082023")
 
-        # File 082023
-        update_gstr3b_filing_status(
-            company_gstin="24AAQCA8719H1ZC",
-            month_or_quarter="August",
-            year=2023,
-            status="Filed",
-        )
-
         create_gst_inward_supply(
             bill_no="ITC-REC-007",
             bill_date="2023-08-15",
@@ -723,19 +715,13 @@ class TestPurchaseReconciliationTool(IntegrationTestCase):
                 "gst_return": "GSTR 2B",
             }
         )
-        prt.reconcile_and_generate_data()
+
+        with gstr_3b_filed_on_portal("24AAQCA8719H1ZC", "082023"):
+            prt.reconcile_and_generate_data()
 
         # Period should remain unchanged (filed)
         itc_claim_period = frappe.db.get_value("Purchase Invoice", pinv.name, "itc_claim_period")
         self.assertEqual(itc_claim_period, "082023")
-
-        # cleanup
-        update_gstr3b_filing_status(
-            company_gstin="24AAQCA8719H1ZC",
-            month_or_quarter="August",
-            year=2023,
-            status="Not Filed",
-        )
 
     def test_get_invoice_details_with_none_inward_supply_name(self):
         """
