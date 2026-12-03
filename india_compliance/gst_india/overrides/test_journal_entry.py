@@ -5,7 +5,7 @@ from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_ent
 from frappe.tests import IntegrationTestCase, change_settings
 
 from india_compliance.gst_india.overrides.journal_entry import is_link_used_as_reference_only
-from india_compliance.gst_india.utils import get_gstin_list
+from india_compliance.gst_india.utils import get_gst_accounts_by_type, get_gstin_list
 from india_compliance.gst_india.utils.tests import (
     create_itc_reclaim_journal_entry,
     create_itc_reversal_journal_entry,
@@ -112,7 +112,8 @@ class TestJournalEntry(IntegrationTestCase):
         )
 
         get_payment_entry("Purchase Invoice", invoice.name).submit()
-        self._submit_itc_entry_linked_to_invoice(create_itc_reclaim_journal_entry, invoice)
+        reclaim = self._submit_itc_entry_linked_to_invoice(create_itc_reclaim_journal_entry, invoice)
+        reclaim.cancel()
         reversal.cancel()
 
         invoice.reload()
@@ -181,6 +182,83 @@ class TestJournalEntry(IntegrationTestCase):
                 company_gstin,
             )
 
+    def test_itc_journal_entry_rejects_excess_reversal(self):
+        """An ITC entry can reverse more ITC than the invoice carries."""
+        invoice = create_purchase_invoice(is_in_state=1)
+        self._submit_itc_entry_linked_to_invoice(create_itc_reversal_journal_entry, invoice)
+        self.assertRaisesRegex(
+            frappe.ValidationError,
+            "cannot be more than its eligible ITC",
+            self._submit_itc_entry_linked_to_invoice,
+            create_itc_reversal_journal_entry,
+            invoice,
+        )
+
+    def test_itc_limit_check_skips_linked_non_gst_row(self):
+        """Linking the contra row to the invoice crashes the ITC limit check."""
+        invoice = create_purchase_invoice(is_in_state=1)
+        entry = create_itc_reversal_journal_entry(
+            tax_amount=9, company_gstin=invoice.company_gstin, do_not_submit=True
+        )
+        for row in entry.accounts:
+            row.reference_type = "Purchase Invoice"
+            row.reference_name = invoice.name
+
+        entry.save()
+
+    def test_reversal_cannot_be_cancelled_while_reclaimed(self):
+        """Cancelling a reversal leaves its reclaim with no reversed ITC behind it."""
+        invoice = create_purchase_invoice(is_in_state=1)
+        reversal = self._submit_itc_entry_linked_to_invoice(create_itc_reversal_journal_entry, invoice)
+        reclaim = self._submit_itc_entry_linked_to_invoice(create_itc_reclaim_journal_entry, invoice)
+
+        self.assertRaisesRegex(
+            frappe.ValidationError, "cannot be more than the ITC reversed", reversal.cancel
+        )
+
+        reclaim.cancel()
+        reversal.reload()
+        reversal.cancel()
+
+    def test_rule_42_43_reversal_is_not_reclaimable(self):
+        """A permanent rules 42 & 43 reversal can be reclaimed."""
+        invoice = create_purchase_invoice(is_in_state=1)
+        self._submit_itc_entry_linked_to_invoice(
+            create_itc_reversal_journal_entry,
+            invoice,
+            reversal_type="As per rules 42 & 43 of CGST Rules",
+        )
+
+        self.assertRaisesRegex(
+            frappe.ValidationError,
+            "cannot be more than the ITC reversed",
+            self._submit_itc_entry_linked_to_invoice,
+            create_itc_reclaim_journal_entry,
+            invoice,
+        )
+
+    def test_itc_reversed_again_after_reclaim(self):
+        """A reclaimed invoice cannot be reversed again when its payment is cancelled."""
+        invoice = create_purchase_invoice(is_in_state=1)
+        self._submit_itc_entry_linked_to_invoice(create_itc_reversal_journal_entry, invoice)
+        self._submit_itc_entry_linked_to_invoice(create_itc_reclaim_journal_entry, invoice)
+        self._submit_itc_entry_linked_to_invoice(create_itc_reversal_journal_entry, invoice)
+
+    def test_itc_limit_check_skips_linked_reverse_charge_row(self):
+        """A linked reverse charge row crashes the ITC limit check."""
+        invoice = create_purchase_invoice(is_in_state=1)
+        entry = create_itc_reversal_journal_entry(
+            tax_amount=9, company_gstin=invoice.company_gstin, do_not_submit=True
+        )
+        entry.accounts[1].account = get_gst_accounts_by_type(
+            invoice.company, "Purchase Reverse Charge"
+        ).cgst_account
+        for row in entry.accounts[1:]:
+            row.reference_type = "Purchase Invoice"
+            row.reference_name = invoice.name
+
+        entry.save()
+
     def test_itc_link_only_for_registered_company(self):
         """An unregistered company's ITC entry skips ERPNext's reference checks and ours."""
         doc = frappe._dict(voucher_type="Reversal Of ITC", company="_Test Indian Unregistered Company")
@@ -190,10 +268,15 @@ class TestJournalEntry(IntegrationTestCase):
         doc.company = "_Test Indian Registered Company"
         self.assertTrue(is_link_used_as_reference_only(doc, row))
 
-    def _submit_itc_entry_linked_to_invoice(self, create_itc_entry, invoice, company_gstin=None):
+    def _submit_itc_entry_linked_to_invoice(
+        self, create_itc_entry, invoice, company_gstin=None, reversal_type="Others"
+    ):
         entry = create_itc_entry(
             tax_amount=9, company_gstin=company_gstin or invoice.company_gstin, do_not_submit=True
         )
+        if entry.voucher_type == "Reversal Of ITC":
+            entry.ineligibility_reason = reversal_type
+
         for row in entry.accounts[1:]:
             row.reference_type = "Purchase Invoice"
             row.reference_name = invoice.name
