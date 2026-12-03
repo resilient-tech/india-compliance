@@ -6,14 +6,14 @@
  "doctype": "Number Card",
  "document_type": "Sales Invoice",
  "dynamic_filters_json": "[]",
- "filters_json": "[[\"Sales Invoice\",\"einvoice_status\",\"=\",\"Pending Cancellation\"],[\"Sales Invoice\",\"docstatus\",\"=\",\"2\"],[\"Sales Invoice\",\"irn\",\"is\",\"set\"]]",
+ "filters_json": "{\"einvoice_status\": \"Pending Cancellation\", \"docstatus\": 2, \"irn\": [\"is\", \"set\"], \"is_opening\": [\"!=\", \"Yes\"]}",
  "function": "Count",
  "idx": 0,
  "is_public": 1,
  "is_standard": 1,
  "label": "Active e-Invoice, Cancelled Invoice",
- "method": "",
- "modified": "2025-11-21 18:02:11.655081",
+ "method": "india_compliance.gst_india.report.e_invoice_summary.e_invoice_summary.get_e_invoice_count",
+ "modified": "2026-12-03 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "GST India",
  "name": "Invoice Cancelled But Not e-Invoice",
@@ -23,5 +23,5 @@
  "show_full_number": 0,
  "show_percentage_stats": 0,
  "stats_time_interval": "Daily",
- "type": "Document Type"
+ "type": "Custom"
 }
