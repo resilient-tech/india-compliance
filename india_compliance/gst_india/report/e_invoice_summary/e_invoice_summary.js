@@ -17,10 +17,22 @@ frappe.query_reports["e-Invoice Summary"] = {
             },
         },
         {
+            fieldtype: "Select",
+            fieldname: "voucher_type",
+            label: __("Voucher Type"),
+            options: ["", "Sales Invoice", "Purchase Invoice"],
+        },
+        {
             fieldtype: "Link",
             options: "Customer",
             fieldname: "customer",
             label: __("Customer"),
+        },
+        {
+            fieldtype: "Link",
+            options: "Supplier",
+            fieldname: "supplier",
+            label: __("Supplier"),
         },
         {
             fieldtype: "Date",
