@@ -1,5 +1,4 @@
 import re
-from contextlib import contextmanager
 
 import frappe
 from erpnext.accounts.doctype.account.test_account import create_account
@@ -9,32 +8,12 @@ from frappe.utils import add_months, formatdate, getdate
 from india_compliance.gst_india.utils.itc_claim import (
     ITC_CLAIM_PERIOD_DEFERRED,
     format_period,
-    update_gstr3b_filing_status,
 )
-from india_compliance.gst_india.utils.tests import append_item, create_purchase_invoice
-
-
-@contextmanager
-def _gstr3b_filed(company_gstin, posting_date):
-    """Context manager that files a GSTR-3B period and always unfiles it on exit."""
-    posting_date = getdate(posting_date)
-    month_or_quarter = posting_date.strftime("%B")
-    year = posting_date.year
-    update_gstr3b_filing_status(
-        company_gstin=company_gstin,
-        month_or_quarter=month_or_quarter,
-        year=year,
-        status="Filed",
-    )
-    try:
-        yield
-    finally:
-        update_gstr3b_filing_status(
-            company_gstin=company_gstin,
-            month_or_quarter=month_or_quarter,
-            year=year,
-            status="Not Filed",
-        )
+from india_compliance.gst_india.utils.tests import (
+    append_item,
+    create_purchase_invoice,
+    gstr_3b_filed_on_portal,
+)
 
 
 class TestPurchaseInvoice(FrappeTestCase):
@@ -363,7 +342,7 @@ class TestPurchaseInvoice(FrappeTestCase):
         next_period = format_period(add_months(pinv.posting_date, 1))
         next_date = getdate(add_months(pinv.posting_date, 1))
 
-        with _gstr3b_filed(pinv.company_gstin, next_date):
+        with gstr_3b_filed_on_portal(pinv.company_gstin, next_period):
             pinv.itc_claim_period = next_period
             frappe.local.message_log = []
             pinv.save()
@@ -382,7 +361,7 @@ class TestPurchaseInvoice(FrappeTestCase):
 
         posting_date = getdate(pinv.posting_date)
 
-        with _gstr3b_filed(pinv.company_gstin, posting_date):
+        with gstr_3b_filed_on_portal(pinv.company_gstin, format_period(posting_date)):
             pinv.reload()
             pinv.title = "Update-after-submit allowed field"
             frappe.local.message_log = []
@@ -398,7 +377,7 @@ class TestPurchaseInvoice(FrappeTestCase):
 
         self.assertEqual(pinv.itc_claim_period, posting_period)
 
-        with _gstr3b_filed(pinv.company_gstin, posting_date):
+        with gstr_3b_filed_on_portal(pinv.company_gstin, format_period(posting_date)):
             frappe.local.message_log = []
             pinv.submit()
 

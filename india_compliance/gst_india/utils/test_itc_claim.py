@@ -22,8 +22,8 @@ from india_compliance.gst_india.utils.itc_claim import (
     get_itc_period_options,
     period_sort_key,
     period_to_date,
-    update_gstr3b_filing_status,
 )
+from india_compliance.gst_india.utils.tests import gstr_3b_filed_on_portal
 
 
 class TestITCClaim(FrappeTestCase):
@@ -176,73 +176,6 @@ class TestITCClaim(FrappeTestCase):
         self.assertEqual(_get_section_16_4_deadline("2024-03-15"), "112024")
 
     # =================================================================
-    # GSTR-3B Filing Status (Document Workflow)
-    # =================================================================
-
-    def test_update_gstr3b_filing_status(self):
-        company_gstin = "24AAQCA8719H1ZC"
-
-        # monthly
-        update_gstr3b_filing_status(
-            company_gstin=company_gstin,
-            month_or_quarter="April",
-            year=2020,
-            status="Not Filed",
-        )
-        self.assertEqual(
-            frappe.db.get_value(
-                "GST Return Log",
-                {
-                    "gstin": company_gstin,
-                    "return_period": "042020",
-                    "return_type": "GSTR3B",
-                },
-                "filing_status",
-            ),
-            "Not Filed",
-        )
-
-        # toggle to Filed
-        update_gstr3b_filing_status(
-            company_gstin=company_gstin,
-            month_or_quarter="April",
-            year=2020,
-            status="Filed",
-        )
-        self.assertEqual(
-            frappe.db.get_value(
-                "GST Return Log",
-                {
-                    "gstin": company_gstin,
-                    "return_period": "042020",
-                    "return_type": "GSTR3B",
-                },
-                "filing_status",
-            ),
-            "Filed",
-        )
-
-        # quarterly
-        update_gstr3b_filing_status(
-            company_gstin=company_gstin,
-            month_or_quarter="Apr - Jun",
-            year=2021,
-            status="Filed",
-        )
-        self.assertEqual(
-            frappe.db.get_value(
-                "GST Return Log",
-                {
-                    "gstin": company_gstin,
-                    "return_period": "062021",
-                    "return_type": "GSTR3B",
-                },
-                "filing_status",
-            ),
-            "Filed",
-        )
-
-    # =================================================================
     # ITC Period Options (Document Workflow)
     # =================================================================
 
@@ -259,36 +192,20 @@ class TestITCClaim(FrappeTestCase):
         self.assertEqual(periods[0].get("value"), ITC_CLAIM_PERIOD_DEFERRED)
 
         # Filed period should be offered, but only after every unfiled one
-        month_or_quarter = today.strftime("%B")
-        year = today.year
-
-        update_gstr3b_filing_status(
-            company_gstin=company_gstin,
-            month_or_quarter=month_or_quarter,
-            year=year,
-            status="Filed",
-        )
-
-        periods = get_itc_period_options(
-            company_gstin=company_gstin,
-            posting_date=str(today),
-        )
-
         current_period = f"{today.month:02}{today.year}"
+
+        with gstr_3b_filed_on_portal(company_gstin, current_period):
+            periods = get_itc_period_options(
+                company_gstin=company_gstin,
+                posting_date=str(today),
+            )
+
         values = [period.get("value") for period in periods]
         filed_periods = [period["value"] for period in periods if period["label"] != period["value"]]
 
         self.assertIn(current_period, values)
         self.assertEqual(filed_periods, [current_period])
         self.assertEqual(values[1:], sorted(values[1:], key=period_sort_key, reverse=True))
-
-        # cleanup
-        update_gstr3b_filing_status(
-            company_gstin=company_gstin,
-            month_or_quarter=month_or_quarter,
-            year=year,
-            status="Not Filed",
-        )
 
     def test_get_itc_period_options_empty_inputs(self):
         self.assertEqual(get_itc_period_options(), [])

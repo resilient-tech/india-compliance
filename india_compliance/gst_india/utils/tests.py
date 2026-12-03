@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+
 import frappe
 from erpnext.controllers.subcontracting_controller import make_rm_stock_entry
 from erpnext.subcontracting.doctype.subcontracting_order.test_subcontracting_order import (
@@ -6,7 +8,10 @@ from erpnext.subcontracting.doctype.subcontracting_order.test_subcontracting_ord
 from frappe.utils import add_days, getdate, today
 
 from india_compliance.gst_india.constants import SALES_DOCTYPES
-from india_compliance.gst_india.utils import get_gst_accounts_by_type
+from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
+    process_gstr_3b_returns_info,
+)
+from india_compliance.gst_india.utils import get_gst_accounts_by_type, get_party_for_gstin
 
 SUBCONTRACTING_TEST_RM_ITEM_1 = "Subcontracted SRM Item 1"
 SUBCONTRACTING_TEST_RM_ITEM_2 = "Subcontracted SRM Item 2"
@@ -314,3 +319,24 @@ def _append_taxes(
                 tax["add_deduct_tax"] = "Deduct"
 
         transaction.append("taxes", tax)
+
+
+@contextmanager
+def gstr_3b_filed_on_portal(company_gstin, period):
+    process_gstr_3b_returns_info(
+        get_party_for_gstin(company_gstin, "Company"),
+        company_gstin,
+        [
+            {
+                "rtntype": "GSTR3B",
+                "ret_prd": period,
+                "status": "Filed",
+                "arn": "AA2401230000001",
+                "dof": getdate().strftime("%d-%m-%Y"),
+            }
+        ],
+    )
+    try:
+        yield
+    finally:
+        frappe.delete_doc("GST Return Log", f"GSTR3B-{period}-{company_gstin}", force=True)
