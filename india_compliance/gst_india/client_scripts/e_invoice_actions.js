@@ -1,4 +1,4 @@
-frappe.ui.form.on("Sales Invoice", {
+const E_INVOICE_FORM_EVENTS = {
     refresh(frm) {
         if (frm.doc.__onload?.e_invoice_info?.is_generated_in_sandbox_mode)
             frm.get_field("irn").set_description("Generated in Sandbox Mode");
@@ -36,7 +36,11 @@ frappe.ui.form.on("Sales Invoice", {
 
         add_cancel_e_invoice_button(frm);
     },
-});
+};
+
+function setup_e_invoice_actions(doctype) {
+    frappe.ui.form.on(doctype, E_INVOICE_FORM_EVENTS);
+}
 
 function add_e_invoice_generation_buttons(frm) {
     const is_einv_generatable = is_e_invoice_generatable(frm, true);
@@ -57,7 +61,7 @@ function add_e_invoice_generation_buttons(frm) {
             () => {
                 frappe.call({
                     method: "india_compliance.gst_india.utils.e_invoice.generate_e_invoice",
-                    args: { docname: frm.doc.name },
+                    args: { docname: frm.doc.name, doctype: frm.doctype },
                     callback: async (r) => {
                         if (r.message?.error_code == "2283") {
                             await taxpayer_api.call({
@@ -154,7 +158,7 @@ function show_cancel_e_invoice_dialog(frm, { before_doc_cancel = false } = {}) {
                 const cancelled = await cancel_on_portal(
                     frm,
                     "india_compliance.gst_india.utils.e_invoice.cancel_e_invoice",
-                    { docname: frm.doc.name, values },
+                    { docname: frm.doc.name, values, doctype: frm.doctype },
                     d.get_primary_btn(),
                 );
 
