@@ -535,10 +535,21 @@ def update_e_invoice_status(doctypes=E_INVOICE_DOCTYPES):
             update_not_applicable_status(doctype=doctype)
             continue
 
+        # NIC sandbox gives a self-invoice an IRN for any date
+        ignore_date = gst_settings.sandbox_mode and doctype == "Purchase Invoice"
+
         for company in companies:
             e_invoice_applicability_date = get_e_invoice_applicability_date(
                 company, gst_settings, throw=False, doctype=doctype
             )
+
+            if not e_invoice_applicability_date:
+                update_not_applicable_status(company=company, doctype=doctype)
+                continue
+
+            if ignore_date:
+                update_pending_status(company=company, doctype=doctype)
+                continue
 
             update_pending_status(e_invoice_applicability_date, company, doctype)
             update_not_applicable_status(e_invoice_applicability_date, company, doctype)
@@ -569,10 +580,7 @@ def get_e_invoice_applicability_date(company, settings=None, throw=True, doctype
     return max(getdate(e_invoice_applicable_from), getdate(settings.e_invoice_from_pi_applicable_from))
 
 
-def update_pending_status(e_invoice_applicability_date, company=None, doctype="Sales Invoice"):
-    if not e_invoice_applicability_date:
-        return
-
+def update_pending_status(e_invoice_applicability_date=None, company=None, doctype="Sales Invoice"):
     invoice = frappe.qb.DocType(doctype)
 
     query = (
@@ -581,7 +589,6 @@ def update_pending_status(e_invoice_applicability_date, company=None, doctype="S
         # Failed, Auto-Retry and Cancelled invoices keep their status: they were already handled
         .where(IfNull(invoice.einvoice_status, "").isin(("", "Not Applicable")))
         .where(IfNull(invoice.irn, "") == "")
-        .where(invoice.posting_date >= e_invoice_applicability_date)
         .where(invoice.docstatus == 1)
         .where(IfNull(invoice.company_gstin, "") != "")
         .where(invoice.is_opening != "Yes")
@@ -596,6 +603,9 @@ def update_pending_status(e_invoice_applicability_date, company=None, doctype="S
             (IfNull(invoice.place_of_supply, "") == "96-Other Countries")
             | (IfNull(invoice.billing_address_gstin, "") != "")
         )
+
+    if e_invoice_applicability_date:
+        query = query.where(invoice.posting_date >= e_invoice_applicability_date)
 
     gst_settings = frappe.get_cached_doc("GST Settings")
     if gst_settings.nil_exempt_e_invoice_treatment == "Do Not Generate":
