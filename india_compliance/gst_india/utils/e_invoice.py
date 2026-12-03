@@ -41,7 +41,11 @@ from india_compliance.gst_india.constants.e_invoice import (
     E_INVOICE_DOCTYPES,
     ITEM_LIMIT,
 )
-from india_compliance.gst_india.constants.e_waybill import SANDBOX_SHIP_TO
+from india_compliance.gst_india.constants.e_waybill import (
+    ADDRESS_FIELDS,
+    ADDRESS_GSTIN_FIELD_MAP,
+    SANDBOX_SHIP_TO,
+)
 from india_compliance.gst_india.doctype.gst_settings.gst_settings import (
     get_e_invoice_applicability_date,
 )
@@ -312,7 +316,7 @@ def handle_duplicate_irn_error(
         return response
 
     if signed_data := response.SignedInvoice:
-        verify_e_invoice_details(current_gstin, current_invoice_amount, signed_data)
+        verify_e_invoice_details(current_gstin, current_invoice_amount, signed_data, doc.doctype)
 
     if response.error_code:
         response = irn_data
@@ -323,7 +327,7 @@ def handle_duplicate_irn_error(
     return log_and_process_e_invoice_generation(doc, response, api.sandbox_mode)
 
 
-def verify_e_invoice_details(current_gstin, current_invoice_amount, signed_data):
+def verify_e_invoice_details(current_gstin, current_invoice_amount, signed_data, doctype):
     invoice_data = json.loads(jwt.decode(signed_data, options={"verify_signature": False})["data"])
 
     previous_gstin = invoice_data.get("BuyerDtls").get("Gstin")
@@ -331,7 +335,11 @@ def verify_e_invoice_details(current_gstin, current_invoice_amount, signed_data)
 
     error_message = ""
     if previous_gstin != current_gstin:
-        error_message += _("<li>Buyer GSTIN (Previous: {0}).</li>").format(frappe.bold(previous_gstin))
+        # the buyer is the bill-to party; name the GSTIN field the user sees on this doctype
+        buyer_gstin_field = ADDRESS_GSTIN_FIELD_MAP[ADDRESS_FIELDS[doctype]["bill_to"]]
+        error_message += _("<li>{0} (Previous: {1}).</li>").format(
+            _(frappe.get_meta(doctype).get_label(buyer_gstin_field)), frappe.bold(previous_gstin)
+        )
 
     if previous_invoice_amount != current_invoice_amount:
         previous_invoice_amount_formatted = frappe.format_value(
