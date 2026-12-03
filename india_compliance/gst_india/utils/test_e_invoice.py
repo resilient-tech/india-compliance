@@ -1621,7 +1621,7 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
             },
         )
 
-    @change_settings("GST Settings", {"enable_overseas_transactions": 1})
+    @change_settings("GST Settings", {"enable_overseas_transactions": 1, "sandbox_mode": 0})
     def test_e_invoice_applicability_for_purchase_invoice(self):
         rcm_kwargs = self.e_invoice_test_data.rcm_domestic.get("kwargs")
 
@@ -1693,6 +1693,30 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
             validate_e_invoice_applicability,
             pi,
         )
+
+        # sandbox skips the dates for self-invoices, in the status and in the status job
+        frappe.db.set_single_value("GST Settings", "sandbox_mode", 1)
+        self_invoice = create_purchase_invoice(**rcm_kwargs)
+        self.assertEqual(self_invoice.einvoice_status, "Pending")
+        EInvoiceData(self_invoice).validate_transaction()
+
+        update_e_invoice_status(doctypes=("Purchase Invoice",))
+        for invoice in (pi, self_invoice):
+            self.assertEqual(frappe.db.get_value(invoice.doctype, invoice.name, "einvoice_status"), "Pending")
+
+        frappe.db.set_single_value("GST Settings", "sandbox_mode", 0)
+        self.assertEqual(create_purchase_invoice(**rcm_kwargs).einvoice_status, "Not Applicable")
+        self.assertRaisesRegex(
+            frappe.ValidationError,
+            re.compile(r"^(e-Invoice is not applicable for invoices before.*)$"),
+            EInvoiceData(self_invoice).validate_transaction,
+        )
+
+        update_e_invoice_status(doctypes=("Purchase Invoice",))
+        for invoice in (pi, self_invoice):
+            self.assertEqual(
+                frappe.db.get_value(invoice.doctype, invoice.name, "einvoice_status"), "Not Applicable"
+            )
 
         # the later of the two dates applies
         frappe.db.set_single_value(
