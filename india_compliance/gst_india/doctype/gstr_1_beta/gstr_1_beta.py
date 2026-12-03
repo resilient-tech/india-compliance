@@ -251,6 +251,9 @@ def mark_as_unfiled(filters: str | dict | frappe._dict, force: bool):
     filters = frappe._dict(frappe.parse_json(filters))
     log_name = f"GSTR1-{get_period(filters.month_or_quarter, filters.year)}-{filters.company_gstin}"
 
+    if frappe.db.get_value("GST Return Log", log_name, "acknowledgement_number"):
+        frappe.throw(_("This GSTR-1 is filed on the GST Portal and cannot be marked as unfiled."))
+
     force = bool(force)
     if force:
         return_log = frappe.get_doc("GST Return Log", log_name)

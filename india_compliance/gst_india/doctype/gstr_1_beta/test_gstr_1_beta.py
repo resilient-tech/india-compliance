@@ -15,6 +15,7 @@ from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import get
 from india_compliance.gst_india.doctype.gstr_1.gstr_1 import (
     get_journal_entries,
     make_journal_entry,
+    mark_as_unfiled,
 )
 from india_compliance.gst_india.doctype.gstr_1.gstr_1_export import (
 >>>>>>> b4ada57 (fix(gstr-1): mark as filed before the portal lists the return):india_compliance/gst_india/doctype/gstr_1/test_gstr_1.py
@@ -122,6 +123,19 @@ class TestGSTR1Beta(FrappeTestCase):
             log.db_set("acknowledgement_number", "AA2401260000001")
             log.get_return_status()
             lookup.assert_called_once()
+
+        # a filing the portal confirmed (ARN) cannot be undone; one marked by hand can
+        filters = {
+            "company_gstin": self.company_gstin,
+            "month_or_quarter": self.month_or_quarter,
+            "year": self.year,
+        }
+        self.assertRaises(frappe.ValidationError, mark_as_unfiled, filters, force=False)
+        self.assertEqual(log.reload().filing_status, "Filed")
+
+        log.db_set("acknowledgement_number", None)
+        mark_as_unfiled(filters, force=False)
+        self.assertEqual(log.reload().filing_status, "Not Filed")
 
 
 class TestGSTR1APIErrorHandling(FrappeTestCase):
