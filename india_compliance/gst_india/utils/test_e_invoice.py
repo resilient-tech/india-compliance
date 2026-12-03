@@ -1593,6 +1593,10 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         pi = create_purchase_invoice(supplier="_Test Foreign Supplier", update_stock=1)
         self.assertEqual(pi.einvoice_status, "Not Applicable")
 
+        # import of services under reverse charge is one (RCMIMP)
+        pi = create_purchase_invoice(**self.e_invoice_test_data.rcm_import.get("kwargs"))
+        self.assertEqual(pi.einvoice_status, "Pending")
+
         pi = create_purchase_invoice(**rcm_kwargs)
         pi.is_opening = "Yes"
         self.assertRaisesRegex(
