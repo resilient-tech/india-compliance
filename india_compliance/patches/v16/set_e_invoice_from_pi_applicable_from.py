@@ -12,4 +12,4 @@ def execute():
     frappe.db.set_single_value(
         "GST Settings", "e_invoice_from_pi_applicable_from", settings.e_invoice_from_pi_applicable_from
     )
-    update_e_invoice_status()
+    update_e_invoice_status(doctypes=("Purchase Invoice",))
