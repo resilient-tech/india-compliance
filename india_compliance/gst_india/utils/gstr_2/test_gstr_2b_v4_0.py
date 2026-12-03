@@ -612,6 +612,36 @@ class TestGSTR2b(TestGSTRMixin, IntegrationTestCase):
             ["MULTI-FILE-1", "MULTI-FILE-2"],
         )
 
+    @patch("india_compliance.gst_india.utils.gstr_2.GSTR2bAPI")
+    def test_unhandled_error_type_notifies_user(self, gstr_2b_api):
+        for error_type, message in (
+            ("requested_before_cutoff_date", "not available yet"),
+            ("not_needed", "no changes"),
+            ("some_unexpected_code", "Could not download GSTR-2B"),
+        ):
+            gstr_2b_api.return_value.get_data.side_effect = (
+                lambda return_period, file_num=None, error_type=error_type: frappe._dict(
+                    error_type=error_type
+                )
+            )
+            with self.assertRaisesRegex(frappe.ValidationError, message):
+                download_gstr_2b(self.gstin, ["092020"])
+
+    @patch("india_compliance.gst_india.utils.gstr_2.frappe.publish_realtime")
+    @patch("india_compliance.gst_india.utils.gstr_2.is_gstr_3b_filed_on_portal", return_value=False)
+    @patch("india_compliance.gst_india.utils.gstr_2.GSTR2bAPI")
+    def test_later_error_still_regenerates_earlier_period(self, gstr_2b_api, _filed, publish):
+        unfiled, failed = "062020", "072020"
+        gstr_2b_api.return_value.get_data.side_effect = lambda return_period, file_num=None: frappe._dict(
+            error_type="not_generated" if return_period == unfiled else "requested_before_cutoff_date"
+        )
+        with self.assertRaisesRegex(frappe.ValidationError, "not available yet"):
+            download_gstr_2b(self.gstin, [unfiled, failed])
+
+        self.assertTrue(
+            any(call.args and call.args[0] == "regenerate_gstr_2b" for call in publish.call_args_list)
+        )
+
     @patch("india_compliance.gst_india.utils.gstr_2.can_fetch_gstin_info", return_value=True)
     @patch("india_compliance.gst_india.utils.gstr_2.update_gstr_returns_info")
     @patch("india_compliance.gst_india.utils.gstr_2.GSTR2bAPI")
