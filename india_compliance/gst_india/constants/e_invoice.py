@@ -6,3 +6,5 @@ CANCEL_REASON_CODES = {
 }
 
 ITEM_LIMIT = 1000
+
+E_INVOICE_DOCTYPES = ("Sales Invoice",)

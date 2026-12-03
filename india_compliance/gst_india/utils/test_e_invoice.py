@@ -24,6 +24,7 @@ from india_compliance.gst_india.utils.e_invoice import (
     EInvoiceData,
     cancel_e_invoice,
     generate_e_invoice,
+    handle_duplicate_irn_error,
     mark_e_invoice_as_cancelled,
     mark_e_invoice_as_generated,
     validate_e_invoice_applicability,
@@ -1204,6 +1205,22 @@ class TestEInvoice(IntegrationTestCase):
         self.assertEqual(frappe.db.get_value("Sales Invoice", si.name, "einvoice_status"), "Pending")
         frappe.db.set_single_value("GST Settings", "apply_e_invoice_only_for_selected_companies", 0)
 
+        # an unsupported doctype stops before the document is read
+        for method, kwargs in (
+            (generate_e_invoice, {}),
+            (cancel_e_invoice, {"values": {}}),
+            (mark_e_invoice_as_generated, {"values": {}}),
+            (mark_e_invoice_as_cancelled, {"values": {}}),
+        ):
+            self.assertRaisesRegex(
+                frappe.ValidationError,
+                re.compile(r"^(Delivery Note is not supported for e-Invoice actions)$"),
+                method,
+                doctype="Delivery Note",
+                docname=si.name,
+                **kwargs,
+            )
+
     @responses.activate
     def test_invoice_update_after_submit(self):
         frappe.db.set_single_value("GST Settings", {"auto_cancel_e_waybill": 0, "fetch_e_waybill_data": 0})
@@ -1254,6 +1271,19 @@ class TestEInvoice(IntegrationTestCase):
             re.compile(r"^(An e-Invoice already exists for Invoice.*)$"),
             generate_e_invoice,
             si.name,
+        )
+
+        # a different buyer GSTIN is named by the invoice's own field label
+        self.assertRaisesRegex(
+            frappe.ValidationError,
+            re.compile(
+                r".*<li>Billing Address GSTIN \(Previous: <strong>36AMBPG7773M002</strong>\)\.</li>.*"
+            ),
+            handle_duplicate_irn_error,
+            irn_data=test_data_with_diff_value["response_data"]["result"][0]["Desc"],
+            current_gstin="24AANFA2641L1ZF",
+            current_invoice_amount=1416.0,
+            doc=si,
         )
 
     @responses.activate

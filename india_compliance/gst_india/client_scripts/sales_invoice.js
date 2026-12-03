@@ -1,4 +1,5 @@
 const DOCTYPE = "Sales Invoice";
+setup_e_invoice_actions(DOCTYPE);
 setup_e_waybill_actions(DOCTYPE);
 
 frappe.ui.form.on(DOCTYPE, {
