@@ -31,7 +31,7 @@ from india_compliance.gst_india.utils.gstr_2.ims import IMSB2B, IMSB2BCN
 from india_compliance.gst_india.utils.itc_claim import (
     ITC_CLAIM_PERIOD_DEFERRED,
 )
-from india_compliance.gst_india.utils.tests import create_purchase_invoice, update_gstr3b_filing_status
+from india_compliance.gst_india.utils.tests import create_purchase_invoice, gstr_3b_filed_on_portal
 
 EXTRA_TEST_RECORD_DEPENDENCIES = []
 IGNORE_TEST_RECORD_DEPENDENCIES = []
@@ -915,21 +915,9 @@ class TestGSTInvoiceManagementSystem(IntegrationTestCase):
         itc_claim_period = frappe.db.get_value("Purchase Invoice", self.pinv.name, "itc_claim_period")
         self.assertEqual(itc_claim_period, ims_period)
 
-        update_gstr3b_filing_status(
-            company_gstin="24AAQCA8719H1ZC",
-            month_or_quarter="December",
-            year=2024,
-            status="Filed",
-        )
-
         # IMS Rejected → should NOT change (period is filed)
-        self.gst_ims.update_action((self.invoice_name_1,), "Rejected")
+        with gstr_3b_filed_on_portal("24AAQCA8719H1ZC", ims_period):
+            self.gst_ims.update_action((self.invoice_name_1,), "Rejected")
+
         itc_claim_period = frappe.db.get_value("Purchase Invoice", self.pinv.name, "itc_claim_period")
         self.assertEqual(itc_claim_period, ims_period)
-
-        update_gstr3b_filing_status(
-            company_gstin="24AAQCA8719H1ZC",
-            month_or_quarter="December",
-            year=2024,
-            status="Not Filed",
-        )

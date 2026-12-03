@@ -23,7 +23,7 @@ from india_compliance.gst_india.utils.itc_claim import (
     period_sort_key,
     period_to_date,
 )
-from india_compliance.gst_india.utils.tests import update_gstr3b_filing_status
+from india_compliance.gst_india.utils.tests import gstr_3b_filed_on_portal
 
 
 class TestITCClaim(IntegrationTestCase):
@@ -192,36 +192,20 @@ class TestITCClaim(IntegrationTestCase):
         self.assertEqual(periods[0].get("value"), ITC_CLAIM_PERIOD_DEFERRED)
 
         # Filed period should be offered, but only after every unfiled one
-        month_or_quarter = today.strftime("%B")
-        year = today.year
-
-        update_gstr3b_filing_status(
-            company_gstin=company_gstin,
-            month_or_quarter=month_or_quarter,
-            year=year,
-            status="Filed",
-        )
-
-        periods = get_itc_period_options(
-            company_gstin=company_gstin,
-            posting_date=str(today),
-        )
-
         current_period = f"{today.month:02}{today.year}"
+
+        with gstr_3b_filed_on_portal(company_gstin, current_period):
+            periods = get_itc_period_options(
+                company_gstin=company_gstin,
+                posting_date=str(today),
+            )
+
         values = [period.get("value") for period in periods]
         filed_periods = [period["value"] for period in periods if period["label"] != period["value"]]
 
         self.assertIn(current_period, values)
         self.assertEqual(filed_periods, [current_period])
         self.assertEqual(values[1:], sorted(values[1:], key=period_sort_key, reverse=True))
-
-        # cleanup
-        update_gstr3b_filing_status(
-            company_gstin=company_gstin,
-            month_or_quarter=month_or_quarter,
-            year=year,
-            status="Not Filed",
-        )
 
     def test_get_itc_period_options_empty_inputs(self):
         self.assertEqual(get_itc_period_options(), [])
