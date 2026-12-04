@@ -8,20 +8,8 @@ from frappe.tests import IntegrationTestCase, change_settings
 from frappe.utils import getdate
 
 from india_compliance.gst_india.api_classes.taxpayer_returns import GSTR1API
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
-from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import get_gst_return_log
-=======
 from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import GSTReturnLog, get_gst_return_log
->>>>>>> ba3617b (fix(gstr-1): refresh the ARN before using cached GSTR-1 data)
-from india_compliance.gst_india.doctype.gstr_1.gstr_1 import (
-    GSTR1,
-    get_journal_entries,
-    make_journal_entry,
-    mark_as_unfiled,
-)
->>>>>>> b4ada57 (fix(gstr-1): mark as filed before the portal lists the return)
+from india_compliance.gst_india.doctype.gstr_1.gstr_1 import GSTR1, mark_as_unfiled
 from india_compliance.gst_india.doctype.gstr_1.gstr_1_export import (
     GovExcel,
     _filter_data_by_sections,
