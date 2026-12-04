@@ -8,22 +8,9 @@ from frappe.tests.utils import FrappeTestCase, change_settings
 from frappe.utils import getdate
 
 from india_compliance.gst_india.api_classes.taxpayer_returns import GSTR1API
-<<<<<<< HEAD:india_compliance/gst_india/doctype/gstr_1_beta/test_gstr_1_beta.py
-<<<<<<< HEAD:india_compliance/gst_india/doctype/gstr_1_beta/test_gstr_1_beta.py
-from india_compliance.gst_india.doctype.gstr_1_beta.gstr_1_export import (
-=======
-from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import get_gst_return_log
-=======
 from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import GSTReturnLog, get_gst_return_log
->>>>>>> ba3617b (fix(gstr-1): refresh the ARN before using cached GSTR-1 data):india_compliance/gst_india/doctype/gstr_1/test_gstr_1.py
-from india_compliance.gst_india.doctype.gstr_1.gstr_1 import (
-    GSTR1,
-    get_journal_entries,
-    make_journal_entry,
-    mark_as_unfiled,
-)
-from india_compliance.gst_india.doctype.gstr_1.gstr_1_export import (
->>>>>>> b4ada57 (fix(gstr-1): mark as filed before the portal lists the return):india_compliance/gst_india/doctype/gstr_1/test_gstr_1.py
+from india_compliance.gst_india.doctype.gstr_1_beta.gstr_1_beta import GSTR1Beta, mark_as_unfiled
+from india_compliance.gst_india.doctype.gstr_1_beta.gstr_1_export import (
     GovExcel,
     _filter_data_by_sections,
     _get_excel_sheet_names,
@@ -92,12 +79,12 @@ class TestGSTR1Beta(FrappeTestCase):
         self.assertIn(invoice.name, frappe.as_json(books))
 
     @patch(
-        "india_compliance.gst_india.doctype.gstr_1.gstr_1.get_gstr_1_return_status",
+        "india_compliance.gst_india.doctype.gstr_1_beta.gstr_1_beta.get_gstr_1_return_status",
         return_value="Not Filed",
     )
     def test_mark_as_filed_before_portal_lists_the_return(self, _):
         """The portal lists a filed GSTR-1 up to a day late, and Mark as Filed refused until then."""
-        gstr1 = frappe.get_doc("GSTR-1")
+        gstr1 = frappe.get_doc("GSTR-1 Beta")
         gstr1.update(
             {
                 "company": self.company,
@@ -111,7 +98,7 @@ class TestGSTR1Beta(FrappeTestCase):
             filing_status="Not Filed",
         )
 
-        with patch.object(GSTR1, "generate_gstr1") as generate_gstr1:
+        with patch.object(GSTR1Beta, "generate_gstr1") as generate_gstr1:
             self.assertEqual(gstr1.mark_as_filed(), {"is_listed_on_portal": False})
             self.assertEqual(log.reload().filing_status, "Not Filed")
             generate_gstr1.assert_not_called()
@@ -122,8 +109,13 @@ class TestGSTR1Beta(FrappeTestCase):
 
         # opening the return asks the portal again until the sync adds the ARN, even from cache
         with (
-            patch("india_compliance.gst_india.doctype.gstr_1.gstr_1.can_fetch_gstin_info", return_value=True),
-            patch("india_compliance.gst_india.doctype.gstr_1.gstr_1.update_gstr_returns_info") as lookup,
+            patch(
+                "india_compliance.gst_india.doctype.gstr_1_beta.gstr_1_beta.can_fetch_gstin_info",
+                return_value=True,
+            ),
+            patch(
+                "india_compliance.gst_india.doctype.gstr_1_beta.gstr_1_beta.update_gstr_returns_info"
+            ) as lookup,
             patch.object(GSTReturnLog, "has_all_files", return_value=True),
             patch.object(GSTReturnLog, "get_gstr1_data", return_value={"status": "Filed"}),
         ):
