@@ -834,6 +834,33 @@ class IntegrationTestISDDistributionInvoice(IntegrationTestCase):
             recipient.cost_center, frappe.get_cached_value("Company", BRANCH_COMPANY, "cost_center")
         )
 
+    @change_settings("GST Settings", {"auto_create_isd_recipient_invoice": 1})
+    def test_recipient_does_not_inherit_distributor_dimensions(self):
+        project = frappe.db.get_value("Project", {}, "name") or (
+            frappe.get_doc({"doctype": "Project", "project_name": "_Test ISD Project"})
+            .insert(ignore_permissions=True)
+            .name
+        )
+
+        pi = make_isd_pi(self.isd_address.name)
+        doc = create_distribution_invoice(
+            purchase_invoice=pi,
+            company_address=self.isd_address.name,
+            party_address=self.recipient_address.name,
+            project=project,
+        )
+        self.assertEqual(doc.project, project)
+
+        recipient = get_auto_recipient_invoice(doc)
+        self.assertIsNone(recipient.project)
+
+        gl_projects = frappe.get_all(
+            "GL Entry",
+            filters={"voucher_type": recipient.doctype, "voucher_no": recipient.name, "is_cancelled": 0},
+            pluck="project",
+        )
+        self.assertNotIn(project, gl_projects)
+
     def test_cost_center_defaults_on_the_document(self):
         """The GL entries need a cost center; defaulting it at GL time would leave the document
         blank and desync it from its row, so a later save would raise UpdateAfterSubmitError."""
