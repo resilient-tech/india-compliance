@@ -142,11 +142,7 @@ class GSTReturnLog(GenerateGSTR1, FileGSTR1, Document):
         return all(getattr(self, file_field) for file_field in file_fields)
 
     def get_return_status(self):
-        from india_compliance.gst_india.utils.gstin_info import (
-            get_fy,
-            get_gstr_1_return_status,
-            update_gstr_returns_info,
-        )
+        from india_compliance.gst_india.utils.gstin_info import get_gstr_1_return_status
 
         status = self.get("filing_status")
         if not status:
@@ -156,10 +152,6 @@ class GSTReturnLog(GenerateGSTR1, FileGSTR1, Document):
                 self.return_period,
             )
             self.db_set("filing_status", status)
-
-        # marked filed by hand: the portal sync this queues adds the ARN
-        elif status == "Filed" and not self.acknowledgement_number:
-            update_gstr_returns_info(self.company, self.gstin, get_fy(self.return_period), throw=False)
 
         return status
 

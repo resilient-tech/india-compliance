@@ -24,7 +24,12 @@ from india_compliance.gst_india.utils import (
     get_period,
     validate_gstin_permission,
 )
-from india_compliance.gst_india.utils.gstin_info import get_gstr_1_return_status
+from india_compliance.gst_india.utils.gstin_info import (
+    get_fy,
+    get_gstr_1_return_status,
+    update_gstr_returns_info,
+)
+from india_compliance.setup_wizard import can_fetch_gstin_info
 
 
 class GSTR1Beta(Document):
@@ -93,6 +98,14 @@ class GSTR1Beta(Document):
             return
 
         settings = frappe.get_cached_doc("GST Settings")
+
+        # marked filed by hand: the portal sync this queues adds the ARN
+        if (
+            gstr1_log.filing_status == "Filed"
+            and not gstr1_log.acknowledgement_number
+            and can_fetch_gstin_info()
+        ):
+            update_gstr_returns_info(self.company, self.company_gstin, get_fy(period), throw=False)
 
         # default
         if not self.get("filing_preference"):
@@ -251,7 +264,7 @@ def mark_as_unfiled(filters: str | dict | frappe._dict, force: bool):
     filters = frappe._dict(frappe.parse_json(filters))
     log_name = f"GSTR1-{get_period(filters.month_or_quarter, filters.year)}-{filters.company_gstin}"
 
-    if frappe.db.get_value("GST Return Log", log_name, "acknowledgement_number"):
+    if frappe.db.get_value("GST Return Log", log_name, "acknowledgement_number", for_update=True):
         frappe.throw(_("This GSTR-1 is filed on the GST Portal and cannot be marked as unfiled."))
 
     force = bool(force)
