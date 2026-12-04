@@ -60,10 +60,7 @@ class GSTR1(Document):
             return {"is_listed_on_portal": False}
 
         frappe.db.set_value(
-            "GST Return Log",
-            f"GSTR1-{period}-{self.company_gstin}",
-            "filing_status",
-            "Filed",
+            "GST Return Log", f"GSTR1-{period}-{self.company_gstin}", "filing_status", "Filed"
         )
 
         return self.generate_gstr1()
