@@ -5,6 +5,9 @@ from functools import reduce
 from operator import add
 
 import frappe
+from erpnext.accounts.doctype.accounting_dimension.accounting_dimension import (
+    get_accounting_dimensions,
+)
 from frappe import _
 from frappe.model.mapper import get_mapped_doc
 from frappe.query_builder.functions import Coalesce, Sum
@@ -560,6 +563,18 @@ def set_missing_values(source, target):
 
     if source.is_against_party:
         apply_against_party_overrides(source, target)
+    else:
+        reset_recipient_dimensions(target)
+
+
+def reset_recipient_dimensions(recipient):
+    # The recipient is a different branch/GSTIN, so the distributor's accounting dimensions
+    # must not carry over to its credit and GL entries.
+    default_cost_center = frappe.get_cached_value("Company", recipient.company, "cost_center")
+    cleared = {field: None for field in (*get_accounting_dimensions(), "project")}
+    recipient.update({**cleared, "cost_center": default_cost_center})
+    for row in recipient.source_items:
+        row.update({**cleared, "cost_center": default_cost_center})
 
 
 @frappe.whitelist()
