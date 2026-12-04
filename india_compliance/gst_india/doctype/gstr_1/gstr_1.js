@@ -2238,6 +2238,7 @@ class FiledTab extends GSTR1_TabManager {
         }
 
         render_empty_state(this.instance.frm);
+        if (r.message) this.instance.frm.doc.__gst_data = r.message;
         this.instance.frm.trigger("load_gstr1_data") && this.instance.show_suggested_jv_dialog();
     }
 
