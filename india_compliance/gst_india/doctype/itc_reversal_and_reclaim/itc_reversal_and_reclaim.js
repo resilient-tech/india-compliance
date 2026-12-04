@@ -138,7 +138,6 @@ async function load_report(frm) {
             method: "india_compliance.gst_india.doctype.itc_reversal_and_reclaim.itc_reversal_and_reclaim.get_report",
             args: { company, company_gstin, month, year },
         });
-
         frm.__report = message;
         frm.doc.__itc_data = message.data || null;
     }

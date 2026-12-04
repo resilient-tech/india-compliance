@@ -244,6 +244,15 @@ class TestJournalEntry(IntegrationTestCase):
         self._submit_itc_entry_linked_to_invoice(create_itc_reclaim_journal_entry, invoice)
         self._submit_itc_entry_linked_to_invoice(create_itc_reversal_journal_entry, invoice)
 
+    def test_reclaim_cannot_be_cancelled_when_reversed_again(self):
+        """Cancelling a reclaim leaves two reversals standing, more than the eligible ITC."""
+        invoice = create_purchase_invoice(is_in_state=1)
+        self._submit_itc_entry_linked_to_invoice(create_itc_reversal_journal_entry, invoice)
+        reclaim = self._submit_itc_entry_linked_to_invoice(create_itc_reclaim_journal_entry, invoice)
+        self._submit_itc_entry_linked_to_invoice(create_itc_reversal_journal_entry, invoice)
+
+        self.assertRaisesRegex(frappe.ValidationError, "cannot be more than its eligible ITC", reclaim.cancel)
+
     def test_itc_limit_check_skips_linked_reverse_charge_row(self):
         """A linked reverse charge row crashes the ITC limit check."""
         invoice = create_purchase_invoice(is_in_state=1)

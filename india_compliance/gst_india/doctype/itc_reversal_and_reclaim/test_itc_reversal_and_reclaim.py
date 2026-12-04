@@ -1,12 +1,12 @@
 import frappe
 import time_machine
 from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+from frappe.core.doctype.file.utils import find_file_by_url
 from frappe.tests import IntegrationTestCase
 
 from india_compliance.gst_india.doctype.itc_reversal_and_reclaim.itc_reversal_and_reclaim import (
     ALREADY_RECLAIMED,
     ALREADY_REVERSED,
-    DOCTYPE,
     RECLAIM_AVAILABLE,
     REVERSAL_REQUIRED,
     create_journal_entry,
@@ -23,6 +23,7 @@ from india_compliance.gst_india.utils.tests import (
 
 COMPANY = "_Test Indian Registered Company"
 CONTRA_ACCOUNT = "GST Expense - _TIRC"
+USER = "itc-reversal-file@example.com"
 
 
 class TestITCReversalAndReclaim(IntegrationTestCase):
@@ -31,10 +32,7 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
 
     def test_reverse_unpaid_itc_and_reclaim_after_payment(self):
         """Unpaid ITC is not reversed in the month of day 181, or not reclaimed once paid."""
-        with time_machine.travel("2025-01-10", tick=False):
-            invoice = create_purchase_invoice(is_in_state=1, bill_date="2025-01-10")
-
-        self.gstin = invoice.company_gstin
+        invoice = self.make_invoice()
         self.pay(invoice, 59, "2025-03-01")
 
         with time_machine.travel("2025-08-05", tick=False):
@@ -43,6 +41,16 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
 
             ignore_invoices(COMPANY, self.gstin, "July", "2025", [invoice.name])
             self.assertEqual(self.summary("July")[REVERSAL_REQUIRED]["total"], 0)
+            self.assertTrue(
+                frappe.db.exists(
+                    "Version",
+                    {
+                        "ref_doctype": "Purchase Invoice",
+                        "docname": invoice.name,
+                        "data": ("like", "%ignore_for_itc_reversal%"),
+                    },
+                )
+            )
             self.assertRaises(
                 frappe.ValidationError, self.post, "July", REVERSAL_REQUIRED, invoice, "2025-07-31"
             )
@@ -63,7 +71,7 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
                 frappe.db.count(
                     "File",
                     {
-                        "attached_to_doctype": DOCTYPE,
+                        "attached_to_doctype": ("is", "not set"),
                         "attached_to_field": get_report_context(COMPANY, self.gstin, "July", "2025").data_key,
                     },
                 ),
@@ -78,8 +86,7 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
         self.assertEqual(invoice.outstanding_amount, 0)
 
         with time_machine.travel("2025-09-05", tick=False):
-            july = self.generate("July")
-            self.assertEqual(july[RECLAIM_AVAILABLE]["total"], 0)
+            self.assertEqual(self.generate("July")[RECLAIM_AVAILABLE]["total"], 0)
             self.assertRaises(
                 frappe.ValidationError, self.post, "July", RECLAIM_AVAILABLE, invoice, "2025-07-31"
             )
@@ -101,6 +108,30 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
             )
             self.assertEqual(get_report(COMPANY, self.gstin, "August", "2025")["filing_status"], "Filed")
             self.assertRaises(frappe.ValidationError, frappe.get_doc("Journal Entry", reclaim).cancel)
+
+    def test_reversal_required_again_when_payment_is_cancelled_after_reclaim(self):
+        """Reclaimed ITC is not asked back when the payment behind the reclaim is cancelled."""
+        invoice = self.make_invoice()
+
+        with time_machine.travel("2025-08-05", tick=False):
+            self.post("July", REVERSAL_REQUIRED, invoice, "2025-07-31")
+
+        payment = self.pay(invoice, 118, "2025-08-10")
+
+        with time_machine.travel("2025-09-05", tick=False):
+            self.post("August", RECLAIM_AVAILABLE, invoice, "2025-08-31")
+            self.assertEqual(self.generate("July")[REVERSAL_REQUIRED]["total"], 0)
+            self.assertEqual(self.generate("August")[REVERSAL_REQUIRED]["total"], 0)
+
+        with time_machine.travel("2025-09-20", tick=False):
+            payment.cancel()
+
+        with time_machine.travel("2025-10-05", tick=False):
+            self.assertEqual(self.generate("July")[REVERSAL_REQUIRED]["total"], 0)
+            self.assertEqual(self.generate("September")[REVERSAL_REQUIRED]["total"], 18)
+
+            self.post("September", REVERSAL_REQUIRED, invoice, "2025-09-30")
+            self.assertEqual(self.generate("September")[REVERSAL_REQUIRED]["total"], 0)
 
     def test_reclaim_after_part_payments_in_paise(self):
         """An invoice paid in paise instalments stays unpaid, so its reversed ITC is never reclaimable."""
@@ -169,35 +200,81 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
         self.assertEqual(frappe.db.count("Journal Entry Account", {"parent": reversal}), 101)
         self.assertEqual(frappe.db.get_value("Journal Entry", reversal, "docstatus"), 1)
 
-    def test_report_file_follows_company_permission(self):
-        """A user restricted to another Company can download this Company's report file."""
-        self.make_invoice()
-        self.generate("July")
-        data_key = get_report_context(COMPANY, self.gstin, "July", "2025").data_key
-        report_file = frappe.get_doc("File", {"attached_to_doctype": DOCTYPE, "attached_to_field": data_key})
+    def test_same_pan_supplier_invoice_is_left_out(self):
+        """An unpaid invoice from the company's own other GSTIN shows as Reversal Required."""
+        invoice = self.make_invoice()
 
-        user = "itc-reversal-file@example.com"
-        if not frappe.db.exists("User", user):
+        with time_machine.travel("2025-08-05", tick=False):
+            self.assertEqual(self.generate("July")[REVERSAL_REQUIRED]["total"], 18)
+
+            frappe.db.set_value(
+                "Purchase Invoice", invoice.name, "supplier_gstin", f"29{self.gstin[2:12]}2Z1"
+            )
+            self.assertEqual(self.generate("July")[REVERSAL_REQUIRED]["total"], 0)
+
+    def test_tds_on_invoice_is_counted_as_paid(self):
+        """TDS cut on the invoice is counted as unpaid, so more ITC is reversed than is due."""
+        category = frappe.get_doc(
+            {
+                "doctype": "Tax Withholding Category",
+                "name": "ITC Reversal TDS",
+                "category_name": "ITC Reversal TDS",
+                "rates": [{"from_date": "2024-04-01", "to_date": "2025-03-31", "tax_withholding_rate": 10}],
+                "accounts": [{"company": COMPANY, "account": "TDS Payable - _TIRC"}],
+            }
+        ).insert(ignore_if_duplicate=True)
+
+        with time_machine.travel("2025-01-10", tick=False):
+            invoice = create_purchase_invoice(is_in_state=1, bill_date="2025-01-10", do_not_submit=True)
+            invoice.apply_tds = 1
+            invoice.tax_withholding_category = category.name
+            invoice.ignore_tax_withholding_threshold = 1
+            for item in invoice.items:
+                item.apply_tds = 1
+                item.tax_withholding_category = category.name
+            invoice.submit()
+
+        self.gstin = invoice.company_gstin
+        self.assertEqual(invoice.base_grand_total, 108)
+
+        with time_machine.travel("2025-08-05", tick=False):
+            self.assertEqual(self.generate("July")[REVERSAL_REQUIRED]["total"], 16.48)
+
+    def test_report_file_is_kept_from_other_users(self):
+        """Another user's file with the report's key is overwritten, or the report file is readable by them."""
+        self.make_invoice()
+        if not frappe.db.exists("User", USER):
             frappe.get_doc(
                 {
                     "doctype": "User",
-                    "email": user,
+                    "email": USER,
                     "first_name": "ITC File",
+                    "send_welcome_email": 0,
                     "roles": [{"role": "Accounts User"}],
                 }
             ).insert(ignore_permissions=True)
 
-        for company, can_read in (("_Test Indian Unregistered Company", False), (COMPANY, True)):
-            frappe.db.delete("User Permission", {"user": user})
-            frappe.get_doc(
-                {"doctype": "User Permission", "user": user, "allow": "Company", "for_value": company}
-            ).insert(ignore_permissions=True)
-            frappe.clear_cache(user=user)
+        data_key = get_report_context(COMPANY, self.gstin, "September", "2025").data_key
+        with self.set_user(USER):
+            planted_file = frappe.get_doc(
+                {
+                    "doctype": "File",
+                    "file_name": "planted.txt",
+                    "attached_to_field": data_key,
+                    "is_private": 1,
+                    "content": "x",
+                }
+            ).insert()
 
-            with self.set_user(user):
-                self.assertEqual(frappe.has_permission("File", "read", doc=report_file), can_read)
+        with time_machine.travel("2025-10-05", tick=False):
+            self.generate("September")
 
-        frappe.db.delete("User Permission", {"user": user})
+        planted_file.reload()
+        self.assertEqual(planted_file.get_content(), "x")
+
+        report_file = frappe.get_doc("File", {"attached_to_field": data_key, "owner": "Administrator"})
+        with self.set_user(USER):
+            self.assertIsNone(find_file_by_url(report_file.file_url))
 
     def make_invoice(self):
         with time_machine.travel("2025-01-10", tick=False):
@@ -212,6 +289,8 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
             payment.reference_no = frappe.generate_hash(length=6)
             payment.reference_date = posting_date
             payment.submit()
+
+        return payment
 
     def generate(self, month):
         generate_report(COMPANY, self.gstin, month, "2025")

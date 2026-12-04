@@ -3,7 +3,7 @@ from collections import defaultdict
 import frappe
 from frappe import _
 from frappe.query_builder.functions import IfNull
-from frappe.utils import flt, formatdate
+from frappe.utils import flt, formatdate, get_link_to_form
 
 from india_compliance.gst_india.constants import GST_TAX_TYPES, ITC_VOUCHER_TYPES
 from india_compliance.gst_india.overrides.transaction import (
@@ -64,12 +64,21 @@ def before_cancel(doc, method=None):
             title=_("GSTR-3B Filed"),
         )
 
+    invoice_names = list(
+        {row.reference_name for row in doc.accounts if is_link_used_as_reference_only(doc, row)}
+    )
+    if not invoice_names:
+        return
+
+    frappe.qb.get_query(
+        "Purchase Invoice", filters={"name": ("in", invoice_names)}, for_update=True, order_by="name asc"
+    ).run()
+
+    totals = get_linked_itc_totals(doc, [], invoice_names)
     if doc.voucher_type == REVERSAL_VOUCHER_TYPE:
-        invoice_names = {
-            row.reference_name for row in doc.accounts if is_link_used_as_reference_only(doc, row)
-        }
-        if invoice_names:
-            validate_reclaimed_within_reversed_itc(get_linked_itc_totals(doc, [], list(invoice_names)))
+        validate_reclaimed_within_reversed_itc(totals)
+    else:
+        validate_reversed_within_eligible_itc(totals, invoice_names)
 
 
 def set_or_validate_company_gstin(doc):
@@ -92,11 +101,13 @@ def validate_invoices_linked_for_itc(doc):
 
     linked_invoices = {
         invoice.name: invoice
-        for invoice in frappe.get_all(
+        for invoice in frappe.qb.get_query(
             "Purchase Invoice",
-            filters={"name": ("in", {row.reference_name for row in invoice_link_rows})},
+            filters={"name": ("in", list({row.reference_name for row in invoice_link_rows}))},
             fields=["name", "docstatus", "company", "company_gstin", "is_return"],
-        )
+            for_update=True,
+            order_by="name asc",
+        ).run(as_dict=True)
     }
 
     for row in invoice_link_rows:
@@ -200,7 +211,7 @@ def validate_reversed_within_eligible_itc(totals, invoice_names):
         if flt(net_reversed - eligible_itc[invoice][tax_type], 2) > 0:
             frappe.throw(
                 _("ITC reversed for {0} ({1}) cannot be more than its eligible ITC").format(
-                    invoice, tax_type.upper()
+                    get_link_to_form("Purchase Invoice", invoice), tax_type.upper()
                 )
             )
 
@@ -210,7 +221,7 @@ def validate_reclaimed_within_reversed_itc(totals):
         if flt(amounts[RECLAIM_VOUCHER_TYPE] - amounts[RECLAIMABLE_REVERSAL], 2) > 0:
             frappe.throw(
                 _("ITC reclaimed for {0} ({1}) cannot be more than the ITC reversed").format(
-                    invoice, tax_type.upper()
+                    get_link_to_form("Purchase Invoice", invoice), tax_type.upper()
                 )
             )
 

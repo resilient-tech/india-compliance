@@ -163,10 +163,6 @@ for _doctypes, _resolver in _VIRTUAL_FIELD_RESOLVERS.items():
     for _doctype in _doctypes:
         ic_virtual_field_resolvers.setdefault(_doctype, []).append(_resolver)
 
-has_permission = {
-    "File": "india_compliance.gst_india.doctype.itc_reversal_and_reclaim.itc_reversal_and_reclaim.has_file_permission",
-}
-
 doc_events = {
     tuple(ic_virtual_field_resolvers): {
         "onload": "india_compliance.gst_india.overrides.virtual_fields.onload",

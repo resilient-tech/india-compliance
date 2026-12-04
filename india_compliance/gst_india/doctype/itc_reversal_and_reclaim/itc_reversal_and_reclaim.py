@@ -11,7 +11,6 @@ from india_compliance.gst_india.constants import GST_TAX_TYPES
 from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
     get_compressed_data,
     get_decompressed_data,
-    get_file_doc,
 )
 from india_compliance.gst_india.overrides.journal_entry import (
     ITC_VOUCHER_TYPES,
@@ -24,11 +23,11 @@ from india_compliance.gst_india.utils import (
     MONTHS,
     get_gst_accounts_by_type,
     get_gstin_list,
-    get_party_for_gstin,
     get_period,
     validate_company_access,
 )
 from india_compliance.gst_india.utils.itc_claim import ITC_CLAIM_PERIOD_DEFERRED, compare_periods
+from india_compliance.utils.change_log_utils import update_docs
 
 DOCTYPE = "ITC Reversal and Reclaim"
 GENERATED_EVENT = "itc_reversal_and_reclaim_generated"
@@ -65,7 +64,7 @@ def get_report(company: str, company_gstin: str, month: str, year: str) -> dict:
 
     if is_job_enqueued(report.job_id):
         result["generation_status"] = "In Process"
-    elif file := get_file_doc(DOCTYPE, DOCTYPE, report.data_key):
+    elif file := get_report_file(report):
         result["data"] = get_decompressed_data(file.get_content(encodings=[]))
 
     return result
@@ -80,7 +79,7 @@ def generate_report(company: str, company_gstin: str, month: str, year: str) -> 
 def enqueue_generation(report):
     frappe.enqueue(
         generate,
-        queue="short",
+        queue="long",
         job_id=report.job_id,
         deduplicate=True,
         enqueue_after_commit=True,
@@ -109,24 +108,38 @@ def generate(report):
     frappe.publish_realtime(GENERATED_EVENT, filters, user=frappe.session.user, after_commit=True)
 
 
+def get_report_file(report):
+    try:
+        return frappe.get_doc(
+            "File",
+            {
+                "attached_to_doctype": ("is", "not set"),
+                "attached_to_field": report.data_key,
+                "owner": "Administrator",
+                "is_private": 1,
+            },
+        )
+    except frappe.DoesNotExistError:
+        frappe.clear_last_message()
+
+
 def save_data(report, data):
     content = get_compressed_data(data)
 
-    if file := get_file_doc(DOCTYPE, DOCTYPE, report.data_key):
+    if file := get_report_file(report):
         file.save_file(content=content, overwrite=True)
+        file.save(ignore_permissions=True)
         return
 
     frappe.get_doc(
         {
             "doctype": "File",
-            "attached_to_doctype": DOCTYPE,
-            "attached_to_name": DOCTYPE,
             "attached_to_field": report.data_key,
             "file_name": f"itc_reversal_{report.data_key}.json.gz",
             "is_private": 1,
             "content": content,
         }
-    ).insert(ignore_permissions=True)
+    ).insert(ignore_permissions=True).db_set("owner", "Administrator")
 
 
 def get_report_context(company, company_gstin, month, year):
@@ -165,21 +178,6 @@ def get_report_context(company, company_gstin, month, year):
         data_key=data_key,
         job_id=f"itc_reversal_and_reclaim:{data_key}",
     )
-
-
-def has_file_permission(doc, user=None):
-    if doc.attached_to_doctype != DOCTYPE or not doc.attached_to_field:
-        return True
-
-    if not frappe.has_permission("Company", "read", user=user):
-        return False
-
-    company = get_party_for_gstin(doc.attached_to_field.rsplit("_", 1)[-1].upper(), "Company")
-    if not company:
-        return False
-
-    reference = frappe.get_doc({"doctype": "Purchase Invoice", "__islocal": 1, "company": company})
-    return frappe.has_permission("Purchase Invoice", "read", doc=reference, user=user)
 
 
 def validate_not_filed(report):
@@ -233,6 +231,8 @@ def get_invoices(report, invoice_names=None, for_update=False):
             pi.ignore_for_itc_reversal,
             pi.base_rounded_total,
             pi.base_grand_total,
+            pi.apply_tds,
+            pi.base_taxes_and_charges_deducted,
         )
         .where(pi.docstatus == 1)
         .where(pi.company == report.company)
@@ -243,6 +243,7 @@ def get_invoices(report, invoice_names=None, for_update=False):
         .where(IfNull(pi.itc_classification, "").notin(IMPORT_CLASSIFICATIONS))
         .where(IfNull(pi.ineligibility_reason, "") != POS_RESTRICTED)
         .where(invoice_date <= add_days(report.month_end, -(PAYMENT_DAYS + 1)))
+        .where(IfNull(pi.supplier_gstin, "").not_like(f"__{report.company_gstin[2:12]}%"))
     )
 
     if invoice_names is not None:
@@ -335,14 +336,19 @@ def get_itc_entries(names, for_update=False):
 
 def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
     invoice_value = flt(invoice.base_rounded_total) or flt(invoice.base_grand_total)
+    if invoice.apply_tds:
+        invoice_value += flt(invoice.base_taxes_and_charges_deducted)
+
     day_180 = add_days(invoice.invoice_date, PAYMENT_DAYS)
 
-    def unpaid_ratio(on_date):
+    def unpaid_ratio(on_date=None):
         unpaid = flt(
             sum(
                 flt(payment.amount)
                 for payment in payments
-                if payment.voucher_no == invoice.name or getdate(payment.posting_date) <= on_date
+                if payment.voucher_no == invoice.name
+                or not on_date
+                or getdate(payment.posting_date) <= on_date
             ),
             2,
         )
@@ -350,8 +356,11 @@ def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
 
     ratio_at_day_180 = unpaid_ratio(getdate(day_180))
     ratio_now = unpaid_ratio(report.month_end)
+    ratio_latest = unpaid_ratio()
 
-    all_reversed_itc = get_itc_totals(itc_entries, REVERSAL_VOUCHER_TYPE)[0]
+    all_reversed_itc, all_reversed_till_month_end = get_itc_totals(
+        itc_entries, REVERSAL_VOUCHER_TYPE, report.month_end
+    )
     reclaimable_entries = [
         entry for entry in itc_entries if entry.ineligibility_reason == RECLAIMABLE_REVERSAL_TYPE
     ]
@@ -372,10 +381,21 @@ def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
         net_reversed = reversed_itc[tax_type] - reclaimed_itc[tax_type]
         net_reversed_till_month_end = reversed_till_month_end[tax_type] - reclaimed_till_month_end[tax_type]
 
+        reclaimed_but_unpaid = min(
+            eligible_itc[tax_type] * ratio_latest - all_reversed_itc[tax_type] + reclaimed_itc[tax_type],
+            eligible_itc[tax_type] * ratio_now
+            - all_reversed_till_month_end[tax_type]
+            + reclaimed_till_month_end[tax_type],
+        )
+
         amounts[REVERSAL_REQUIRED][tax_type] = (
             0
             if invoice.ignore_for_itc_reversal
-            else max(eligible_itc[tax_type] * ratio_at_day_180 - all_reversed_itc[tax_type], 0)
+            else max(
+                eligible_itc[tax_type] * ratio_at_day_180 - all_reversed_itc[tax_type],
+                reclaimed_but_unpaid,
+                0,
+            )
         )
         amounts[ALREADY_REVERSED][tax_type] = (
             reversed_till_month_end[tax_type] - reversed_till_month_start[tax_type]
@@ -462,7 +482,7 @@ def create_journal_entry(
     if not invoices:
         frappe.throw(_("Select at least one invoice"))
 
-    frappe.has_permission(DOCTYPE, "read", throw=True)
+    frappe.has_permission(DOCTYPE, "write", throw=True)
     frappe.has_permission("Journal Entry", "create", throw=True)
     frappe.has_permission("Journal Entry", "write", throw=True)
     report = get_report_context(company, company_gstin, month, year)
@@ -492,7 +512,6 @@ def create_journal_entry(
         frappe.throw(_("Nothing to post for the selected invoices"), title=_("No Amount Due"))
 
     journal_entry = make_journal_entry(report, category, rows, contra_account, posting_date)
-    # show we queue it here or call it in this request only
     enqueue_generation(report)
 
     return journal_entry
@@ -561,22 +580,16 @@ def ignore_invoices(company: str, company_gstin: str, month: str, year: str, inv
     validate_not_filed(report)
 
     invoices = frappe.parse_json(invoices)
-    for invoice in invoices:
-        frappe.has_permission("Purchase Invoice", "write", invoice, throw=True)
-
-    invoices = frappe.get_all(
-        "Purchase Invoice",
-        filters={
-            "name": ("in", invoices),
-            "company_gstin": company_gstin,
-            "docstatus": 1,
-            "ignore_for_itc_reversal": 0,
-        },
-        pluck="name",
-    )
     if not invoices:
         return
 
-    frappe.db.set_value("Purchase Invoice", {"name": ("in", invoices)}, "ignore_for_itc_reversal", 1)
+    for invoice in invoices:
+        frappe.has_permission("Purchase Invoice", "write", invoice, throw=True)
+
+    update_docs(
+        "Purchase Invoice",
+        {invoice: {"ignore_for_itc_reversal": 1} for invoice in invoices},
+        updater_reference={"doctype": DOCTYPE, "docname": DOCTYPE},
+    )
 
     enqueue_generation(report)
