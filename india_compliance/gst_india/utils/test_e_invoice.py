@@ -11,6 +11,7 @@ from frappe.utils import add_to_date, get_datetime, getdate, now_datetime
 from frappe.utils.data import format_date
 from responses import matchers
 
+from india_compliance.exceptions import GSPServerError
 from india_compliance.gst_india.api_classes.base import BASE_URL
 from india_compliance.gst_india.api_classes.nic.e_invoice import EInvoiceAPI
 from india_compliance.gst_india.constants import SHIP_TO_GSTIN_APPLICABLE_DATE
@@ -22,15 +23,20 @@ from india_compliance.gst_india.overrides.test_transaction import (
 from india_compliance.gst_india.utils import clear_server_down, load_doc
 from india_compliance.gst_india.utils.e_invoice import (
     EInvoiceData,
+    auto_cancel_e_invoice_e_waybill,
     cancel_e_invoice,
     generate_e_invoice,
     handle_duplicate_irn_error,
     mark_e_invoice_as_cancelled,
     mark_e_invoice_as_generated,
+    retry_e_invoice_e_waybill_generation,
     validate_e_invoice_applicability,
     validate_if_e_invoice_can_be_cancelled,
 )
-from india_compliance.gst_india.utils.e_waybill import EWaybillData
+from india_compliance.gst_india.utils.e_waybill import EWaybillData, generate_e_waybill
+from india_compliance.gst_india.utils.test_e_waybill import (
+    update_dates_for_test_data as update_dates_for_e_waybill_test_data,
+)
 from india_compliance.gst_india.utils.tests import (
     _append_taxes,
     append_item,
@@ -1575,6 +1581,137 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
             },
         )
 
+    @change_settings(
+        "GST Settings",
+        {
+            "auto_generate_e_invoice": 1,
+            "auto_cancel_e_invoice": 1,
+            "reason_for_e_invoice_cancellation": "Data Entry Mistake",
+        },
+    )
+    @responses.activate
+    def test_rcm_domestic_e_invoice_workflow(self):
+        test_data = self.e_invoice_test_data.rcm_domestic
+        self._mock_e_invoice_response(data=test_data)
+
+        # generated on submit, like Sales Invoice; the mock matches the request data
+        pi = create_purchase_invoice(**test_data.get("kwargs"))
+
+        irn = test_data.get("response_data").get("result").get("Irn")
+        self.assertDocumentEqual(
+            {"irn": irn, "einvoice_status": "Generated"}, frappe.get_doc(pi.doctype, pi.name)
+        )
+        self.assertDocumentEqual(
+            {"reference_doctype": "Purchase Invoice", "reference_name": pi.name},
+            frappe.get_doc("e-Invoice Log", irn),
+        )
+
+        # NIC documents no e-Waybill by IRN for RCM: only the e-Waybill API is mocked
+        e_waybill_test_data = frappe._dict(
+            frappe.get_file_json(
+                frappe.get_app_path("india_compliance", "gst_india", "data", "test_e_waybill.json")
+            )
+        )
+        update_dates_for_e_waybill_test_data(e_waybill_test_data)
+        e_waybill_data = e_waybill_test_data.pi_data_for_unregistered_supplier
+        responses.add(
+            responses.POST,
+            BASE_URL + "/test/ewb/ewayapi/",
+            json=e_waybill_data.get("response_data"),
+            match=[
+                matchers.query_string_matcher(e_waybill_data.get("params")),
+                matchers.json_params_matcher(e_waybill_data.get("request_data")),
+            ],
+        )
+        generate_e_waybill(doctype="Purchase Invoice", docname=pi.name)
+        self.assertEqual(
+            frappe.db.get_value("Purchase Invoice", pi.name, "ewaybill"),
+            str(e_waybill_data.get("response_data").get("result").get("ewayBillNo")),
+        )
+
+        # cancel within 24 hours: the IRN cancel is queued, then run here
+        cancel_e_waybill = e_waybill_test_data.cancel_e_waybill
+        responses.add(
+            responses.POST,
+            BASE_URL + "/test/ewb/ewayapi/",
+            json=cancel_e_waybill.get("response_data"),
+            match=[matchers.query_string_matcher(cancel_e_waybill.get("params"))],
+        )
+        cancel_irn = self.e_invoice_test_data.cancel_e_invoice
+        self._mock_e_invoice_response(
+            data={
+                "request_data": {**cancel_irn.get("request_data"), "Irn": irn},
+                "response_data": cancel_irn.get("response_data"),
+            },
+            api="ei/api/invoice/cancel",
+        )
+
+        pi.reload()
+        with patch("frappe.enqueue") as mock_enqueue:
+            pi.cancel()
+
+        self.assertIn(
+            (auto_cancel_e_invoice_e_waybill, "Purchase Invoice"),
+            [(call.kwargs.get("action"), call.kwargs.get("doctype")) for call in mock_enqueue.call_args_list],
+        )
+
+        auto_cancel_e_invoice_e_waybill(doctype="Purchase Invoice", docname=pi.name)
+        self.assertDocumentEqual(
+            {"irn": "", "einvoice_status": "Cancelled", "ewaybill": ""},
+            frappe.get_doc(pi.doctype, pi.name),
+        )
+
+    @responses.activate
+    def test_rcm_domestic_credit_note(self):
+        test_data = self.e_invoice_test_data.rcm_domestic
+        pi = create_purchase_invoice(**test_data.get("kwargs"))
+        self._mock_e_invoice_response(data=test_data)
+        generate_e_invoice(doctype="Purchase Invoice", docname=pi.name)
+
+        credit_note = make_return_doc("Purchase Invoice", pi.name)
+        credit_note.submit()
+        self.assertEqual(credit_note.einvoice_status, "Pending")
+
+        return_data = self.e_invoice_test_data.rcm_domestic_return
+        return_data["request_data"]["RefDtls"] = {
+            "PrecDocDtls": [{"InvNo": pi.name, "InvDt": format_date(pi.posting_date, "dd/mm/yyyy")}]
+        }
+        self.assertDictEqual(return_data.get("request_data"), EInvoiceData(credit_note).get_data())
+
+        self._mock_e_invoice_response(data=return_data)
+        generate_e_invoice(doctype="Purchase Invoice", docname=credit_note.name)
+        self.assertEqual(
+            frappe.db.get_value("Purchase Invoice", credit_note.name, "irn"),
+            return_data.get("response_data").get("result").get("Irn"),
+        )
+
+    @change_settings("GST Settings", {"auto_cancel_e_invoice": 1})
+    @responses.activate
+    def test_rcm_domestic_inter_state_with_goods_and_services(self):
+        test_data = self.e_invoice_test_data.rcm_domestic_inter_state
+        pi = create_purchase_invoice(**test_data.get("kwargs"), do_not_save=True)
+        append_item(pi, frappe._dict(item_code="_Test Service Item", rate=1000))
+        pi.insert()
+        pi.submit()
+
+        self.assertDictEqual(test_data.get("request_data"), EInvoiceData(pi).get_data())
+
+    @change_settings("GST Settings", {"enable_overseas_transactions": 1})
+    @responses.activate
+    def test_rcm_import_of_services(self):
+        test_data = self.e_invoice_test_data.rcm_import
+        pi = create_purchase_invoice(**test_data.get("kwargs"))
+
+        self.assertEqual(pi.einvoice_status, "Pending")
+        self.assertDictEqual(test_data.get("request_data"), EInvoiceData(pi).get_data())
+
+        self._mock_e_invoice_response(data=test_data)
+        generate_e_invoice(doctype="Purchase Invoice", docname=pi.name)
+        self.assertEqual(
+            frappe.db.get_value("Purchase Invoice", pi.name, "einvoice_status"),
+            "Generated",
+        )
+
     @change_settings("GST Settings", {"enable_overseas_transactions": 1, "sandbox_mode": 0})
     def test_e_invoice_applicability_for_purchase_invoice(self):
         rcm_kwargs = self.e_invoice_test_data.rcm_domestic.get("kwargs")
@@ -1606,6 +1743,17 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
             pi,
         )
         pi.is_opening = "No"
+
+        address = frappe.get_doc("Address", "_Test Unregistered Supplier-Billing")
+        address.pincode = ""
+        address.save()
+        self.addCleanup(frappe.db.set_value, "Address", address.name, "pincode", "380015")
+        pi.reload()
+        self.assertRaisesRegex(
+            frappe.ValidationError,
+            re.compile(r".*Postal Code.* is missing in Address.*"),
+            EInvoiceData(pi).get_data,
+        )
 
         self.assertRaisesRegex(
             frappe.ValidationError,
@@ -1734,6 +1882,44 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         gst_settings.save()
         self.assertEqual(
             str(frappe.db.get_single_value("GST Settings", "e_invoice_from_pi_applicable_from")), "2026-01-01"
+        )
+
+    @responses.activate
+    def test_server_down_retries_purchase_invoice(self):
+        test_data = self.e_invoice_test_data.rcm_domestic
+        pi = create_purchase_invoice(**test_data.get("kwargs"))
+        self.assertEqual(pi.einvoice_status, "Pending")
+        frappe.db.set_single_value("GST Settings", "is_retry_einv_ewb_generation_pending", 0)
+
+        with patch.object(EInvoiceAPI, "generate_irn", side_effect=GSPServerError):
+            generate_e_invoice(doctype="Purchase Invoice", docname=pi.name)
+
+        self.assertEqual(frappe.db.get_value(pi.doctype, pi.name, "einvoice_status"), "Auto-Retry")
+        self.assertTrue(frappe.db.get_single_value("GST Settings", "is_retry_einv_ewb_generation_pending"))
+
+        self._mock_e_invoice_response(data=test_data)
+        retry_e_invoice_e_waybill_generation()
+        self.assertEqual(frappe.db.get_value(pi.doctype, pi.name, "einvoice_status"), "Generated")
+
+    @responses.activate
+    def test_duplicate_irn_for_purchase_invoice(self):
+        test_data = self.e_invoice_test_data.rcm_duplicate_irn
+        pi = create_purchase_invoice(**self.e_invoice_test_data.rcm_domestic.get("kwargs"))
+
+        get_by_irn = test_data.get("get_by_irn")
+        responses.add(
+            responses.GET,
+            BASE_URL + "/test/ei/api/invoice/irn",
+            body=json.dumps(get_by_irn.get("response_data")),
+            match=[matchers.query_string_matcher(get_by_irn.get("request_data"))],
+            status=200,
+        )
+        self._mock_e_invoice_response(data=test_data)
+
+        generate_e_invoice(doctype="Purchase Invoice", docname=pi.name)
+        self.assertEqual(
+            frappe.db.get_value(pi.doctype, pi.name, "irn"),
+            get_by_irn.get("response_data").get("result").get("Irn"),
         )
 
 

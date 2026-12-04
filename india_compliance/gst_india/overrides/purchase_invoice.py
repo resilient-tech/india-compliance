@@ -26,6 +26,7 @@ from india_compliance.gst_india.utils import (
     validate_invoice_number,
 )
 from india_compliance.gst_india.utils.e_invoice import (
+    auto_generate_e_invoice,
     before_invoice_cancel,
     get_e_invoice_info,
     validate_fields_and_set_status_for_e_invoice,
@@ -85,6 +86,12 @@ def validate(doc, method=None):
 
     if doc.is_reverse_charge and not doc.supplier_gstin:
         validate_invoice_number(doc)
+
+
+def on_submit(doc, method=None):
+    gst_settings = frappe.get_cached_doc("GST Settings")
+    if is_api_enabled(gst_settings):
+        auto_generate_e_invoice(doc, gst_settings)
 
 
 def before_cancel(doc, method=None):
