@@ -373,6 +373,16 @@ Object.assign(india_compliance, {
         return india_compliance.is_api_enabled() && gst_settings.enable_e_invoice;
     },
 
+    // is_rcm_self_invoice in gst_india/utils/e_invoice.py, and e-Invoice on
+    is_rcm_self_invoice(doc) {
+        return Boolean(
+            india_compliance.is_e_invoice_enabled() &&
+                doc.is_reverse_charge &&
+                !doc.supplier_gstin &&
+                doc.is_opening !== "Yes",
+        );
+    },
+
     validate_pan(pan) {
         if (!pan) return;
 
