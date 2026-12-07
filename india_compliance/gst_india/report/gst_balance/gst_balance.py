@@ -317,13 +317,6 @@ class GSTBalanceReport:
         return query
 
     def prepare_conditions(self, query):
-<<<<<<< HEAD
-
-        if self.filters.company_gstin:
-            query = query.where(self.gl_entry.company_gstin == self.filters.company_gstin)
-
-=======
->>>>>>> 5e37e17 (fix: check company access in GST Balance and warn on missing company GSTIN)
         query = query.where(
             (self.gl_entry.finance_book.isin([cstr(self.filters.finance_book), ""]))
             | (self.gl_entry.finance_book.isnull())

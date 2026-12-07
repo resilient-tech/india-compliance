@@ -2,7 +2,7 @@
 # For license information, please see license.txt
 
 import frappe
-from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_to_date, flt, getdate
 
 from india_compliance.gst_india.report.gst_balance.gst_balance import execute
@@ -14,7 +14,7 @@ COMPANY_GSTIN = "24AAQCA8719H1ZC"
 SECOND_GSTIN = "24AAQCA8719H3ZA"  # _Test ISD Recipient-Billing, another address of COMPANY
 
 
-class TestGSTBalance(IntegrationTestCase):
+class TestGSTBalance(FrappeTestCase):
     def setUp(self):
         frappe.db.delete("Sales Invoice", filters={"company": COMPANY})
 

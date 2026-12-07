@@ -1,13 +1,12 @@
 from unittest.mock import patch
 
 import frappe
-<<<<<<< HEAD
-from frappe.tests.utils import FrappeTestCase
-=======
+from erpnext.accounts.doctype.payment_reconciliation.test_payment_reconciliation import (
+    create_fiscal_year,
+)
 from erpnext.accounts.utils import get_fiscal_year
-from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import FrappeTestCase
 from frappe.utils import getdate
->>>>>>> 5e37e17 (fix: check company access in GST Balance and warn on missing company GSTIN)
 
 from india_compliance.gst_india.report.gst_balance.gst_balance import (
     execute,
@@ -22,7 +21,6 @@ from india_compliance.gst_india.utils import (
 from india_compliance.gst_india.utils.gstr_utils import authenticate_otp, request_otp
 from india_compliance.gst_india.utils.tests import create_journal_entry, create_sales_invoice
 from india_compliance.patches.post_install.update_company_gstin import toggle_allow_on_submit
-from india_compliance.tests.erpnext_test_utils import create_fiscal_year
 
 OWN_GSTIN = "24AAQCA8719H1ZC"  # _Test Indian Registered Company (user is permitted)
 OTHER_GSTIN = "29AAQCA8719H1Z1"  # another company (user is not permitted)
