@@ -157,17 +157,33 @@ function execute_patch(report) {
                 })
                 .then((r) => {
                     dialog.hide();
-                    if (r.message?.length) {
-                        frappe.msgprint(
-                            __("Skipped, as you are not permitted to update Company GSTIN for: {0}", [
-                                r.message.map((company) => frappe.utils.escape_html(company)).join(", "),
-                            ]),
+                    report.refresh();
+
+                    const { skipped, pending } = r.message;
+                    const messages = [];
+                    if (pending.length) {
+                        messages.push(
+                            __(
+                                "Company GSTIN is still missing in: {0}. Update these transactions and run the patch again.",
+                                [pending.map((doctype) => __(doctype)).join(", ")],
+                            ),
                         );
-                    } else {
-                        frappe.show_alert({ message: __("Patch executed"), indicator: "green" });
                     }
 
-                    report.refresh();
+                    if (skipped.length) {
+                        messages.push(
+                            __("Skipped, as you are not permitted to update Company GSTIN for: {0}", [
+                                skipped.map((company) => frappe.utils.escape_html(company)).join(", "),
+                            ]),
+                        );
+                    }
+
+                    if (!messages.length) {
+                        frappe.show_alert({ message: __("Company GSTIN updated"), indicator: "green" });
+                        return;
+                    }
+
+                    frappe.msgprint(messages.join("<br><br>"));
                 });
         },
     });

@@ -211,6 +211,10 @@ class TestGstinPermission(IntegrationTestCase):
             with self.assertRaises(frappe.PermissionError):
                 update_company_gstin(self.other_company)
 
+        frappe.db.set_value("Sales Invoice", invoice.name, "company_gstin", None)
+        with self.set_user(TEST_USER), patch("frappe.db.commit"):
+            self.assertEqual(update_company_gstin(own_company)["pending"], ["Sales Invoice"])
+
         invoice = frappe.get_doc("Sales Invoice", invoice.name)
         invoice.company_gstin = SECOND_OWN_GSTIN
         invoice.save()
@@ -223,10 +227,11 @@ class TestGstinPermission(IntegrationTestCase):
                 update_company_gstin()
 
         with self.set_user(TEST_USER), patch("frappe.db.commit"):
-            skipped = update_company_gstin()
+            result = update_company_gstin()
 
-        self.assertNotIn(self.other_company, skipped)
-        self.assertNotIn(own_company, skipped)
+        self.assertNotIn(self.other_company, result["skipped"])
+        self.assertNotIn(own_company, result["skipped"])
+        self.assertEqual(result["pending"], [])
         self.assertFalse(
             frappe.db.exists("GL Entry", {"voucher_no": invoice.name, "company_gstin": ("is", "not set")})
         )
@@ -270,8 +275,9 @@ class TestGstinPermission(IntegrationTestCase):
         invoice.save()
 
         with patch("frappe.db.commit"):
-            update_company_gstin(own_company)
+            result = update_company_gstin(own_company)
 
+        self.assertEqual(result["pending"], [])
         self.assertEqual(get_pending_voucher_types(self.other_company)[0], ["Journal Entry"])
         invoice = frappe.get_doc("Sales Invoice", invoice.name)
         invoice.company_gstin = SECOND_OWN_GSTIN

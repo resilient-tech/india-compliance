@@ -19,6 +19,7 @@ from india_compliance.patches.post_install.update_company_gstin import (
     execute as _update_company_gstin,
 )
 from india_compliance.patches.post_install.update_company_gstin import (
+    get_gst_accounts,
     get_indian_companies,
     toggle_allow_on_submit,
 )
@@ -83,7 +84,9 @@ def update_company_gstin(company: str | None = None):
         frappe.throw(_("You are not permitted to update Company GSTIN."), frappe.PermissionError)
 
     _update_company_gstin(allowed)
-    return skipped
+
+    pending = get_voucher_types_missing_gstin(get_gst_accounts(allowed))
+    return {"skipped": skipped, "pending": pending}
 
 
 class GSTBalanceReport:
