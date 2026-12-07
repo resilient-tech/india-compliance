@@ -2,10 +2,9 @@
 # For license information, please see license.txt
 
 import frappe
-from frappe import _
+from frappe import _, scrub
 from frappe.query_builder import Case
 from frappe.query_builder.functions import IfNull
-from frappe.utils import scrub
 
 from india_compliance.gst_india.constants.e_invoice import E_INVOICE_DOCTYPES
 
