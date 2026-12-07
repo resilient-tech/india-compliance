@@ -2227,6 +2227,7 @@ class FiledTab extends GSTR1_TabManager {
     }
 
     async mark_as_filed(force = false) {
+        render_empty_state(this.instance.frm);
         const r = await this.instance.frm.taxpayer_api_call("mark_as_filed", { force });
 
         if (r.message?.is_listed_on_portal === false) {
@@ -2235,11 +2236,11 @@ class FiledTab extends GSTR1_TabManager {
                     "The GST Portal does not list this GSTR-1 as filed yet. It can take up to a day after filing. Mark it as filed anyway?",
                 ),
                 () => this.mark_as_filed(true),
+                () => this.instance.gstr1_action.generate_gstr1_data(),
             );
             return;
         }
 
-        render_empty_state(this.instance.frm);
         if (r.message) this.instance.frm.doc.__gst_data = r.message;
         this.instance.frm.trigger("load_gstr1_data") && this.instance.show_suggested_jv_dialog();
     }
