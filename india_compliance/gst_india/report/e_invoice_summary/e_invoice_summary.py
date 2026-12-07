@@ -108,8 +108,8 @@ def get_invoices(voucher_type, party_type, filters):
     if filters.get("status"):
         query = query.where(invoice.einvoice_status == filters.get("status"))
 
-    # most purchases are not self-invoices, so they show only when that status is asked for
-    elif voucher_type == "Purchase Invoice":
+    # most invoices need no IRN, so they show only when asked for
+    elif not filters.get("show_not_applicable"):
         query = query.where(invoice.einvoice_status != "Not Applicable")
 
     if filters.get(party_field):
