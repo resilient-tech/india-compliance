@@ -27,11 +27,11 @@ from india_compliance.gst_india.utils.gstr_2 import save_gstr_2b
 from india_compliance.gst_india.utils.itc_claim import (
     ITC_CLAIM_PERIOD_DEFERRED,
     format_period,
-    update_gstr3b_filing_status,
 )
 from india_compliance.gst_india.utils.tests import (
     create_purchase_invoice as _create_purchase_invoice,
 )
+from india_compliance.gst_india.utils.tests import gstr_3b_filed_on_portal
 
 IGNORE_TEST_RECORD_DEPENDENCIES = ["Company"]
 
@@ -165,6 +165,67 @@ class TestPurchaseReconciliationTool(IntegrationTestCase):
 
         self.assertIn("return_period_2b", exported_fields)
         self.assertIn("itc_claim_period", exported_fields)
+
+        only_in_books = create_purchase_invoice(
+            bill_no="EXPORT-BOOKS-001", bill_date="2023-12-11", posting_date="2023-12-11", qty=7, rate=1100
+        )
+        only_in_2b = create_gst_inward_supply(
+            company_gstin="27AAQCA8719H1Z6",
+            bill_no="EXPORT-2B-001",
+            place_of_supply="27-Maharashtra",
+            items=[{"taxable_value": 7700, "rate": 18, "igst": 1386}],
+            document_value=9086,
+        )
+        export = BuildExcel(
+            purchase_reconciliation_tool.as_dict(),
+            {
+                "purchases": [matched_row.purchase_invoice_name, only_in_books.name],
+                "inward_supplies": [matched_row.inward_supply_name, only_in_2b.name],
+                "supplier_summary": [
+                    {
+                        "supplier_name": "_Test Registered Supplier",
+                        "supplier_gstin": "24AABCR6898M1ZN",
+                        "inward_supply_count": 2,
+                        "purchase_count": 2,
+                    }
+                ],
+            },
+        )
+        self.assertEqual(export.get_supplier_data()[0]["supplier_gstin"], "24AABCR6898M1ZN")
+
+        invoice_rows = export.get_invoice_data()
+        exported_only_in_2b = next(
+            row for row in invoice_rows if row["inward_supply_name"] == only_in_2b.name
+        )
+        self.assertIsNone(exported_only_in_2b["purchase_supplier_gstin"])
+        self.assertEqual(exported_only_in_2b["inward_supply_supplier_gstin"], "24AABCR6898M1ZN")
+
+        exported_only_in_books = next(
+            row for row in invoice_rows if row["purchase_invoice_name"] == only_in_books.name
+        )
+        self.assertEqual(exported_only_in_books["purchase_bill_no"], "EXPORT-BOOKS-001")
+        self.assertEqual(exported_only_in_books["purchase_supplier_gstin"], "24AABCR6898M1ZN")
+        self.assertIsNone(exported_only_in_books["inward_supply_bill_no"])
+
+        exported_company_gstins = {
+            row["purchase_invoice_name"] or row["inward_supply_name"]: (
+                row["purchase_company_gstin"] or "",
+                row["inward_supply_company_gstin"] or "",
+            )
+            for row in invoice_rows
+        }
+
+        self.assertDictEqual(
+            exported_company_gstins,
+            {
+                matched_row.purchase_invoice_name: (
+                    matched_row.purchase_company_gstin,
+                    matched_row.inward_supply_company_gstin,
+                ),
+                only_in_books.name: ("24AAQCA8719H1ZC", ""),
+                only_in_2b.name: ("", "27AAQCA8719H1Z6"),
+            },
+        )
 
     @classmethod
     def create_test_data(cls):
@@ -638,14 +699,6 @@ class TestPurchaseReconciliationTool(IntegrationTestCase):
         current_period = frappe.db.get_value("Purchase Invoice", pinv.name, "itc_claim_period")
         self.assertEqual(current_period, "082023")
 
-        # File 082023
-        update_gstr3b_filing_status(
-            company_gstin="24AAQCA8719H1ZC",
-            month_or_quarter="August",
-            year=2023,
-            status="Filed",
-        )
-
         create_gst_inward_supply(
             bill_no="ITC-REC-007",
             bill_date="2023-08-15",
@@ -662,19 +715,13 @@ class TestPurchaseReconciliationTool(IntegrationTestCase):
                 "gst_return": "GSTR 2B",
             }
         )
-        prt.reconcile_and_generate_data()
+
+        with gstr_3b_filed_on_portal("24AAQCA8719H1ZC", "082023"):
+            prt.reconcile_and_generate_data()
 
         # Period should remain unchanged (filed)
         itc_claim_period = frappe.db.get_value("Purchase Invoice", pinv.name, "itc_claim_period")
         self.assertEqual(itc_claim_period, "082023")
-
-        # cleanup
-        update_gstr3b_filing_status(
-            company_gstin="24AAQCA8719H1ZC",
-            month_or_quarter="August",
-            year=2023,
-            status="Not Filed",
-        )
 
     def test_get_invoice_details_with_none_inward_supply_name(self):
         """
@@ -1369,6 +1416,10 @@ class TestPurchaseReconciliationTool(IntegrationTestCase):
         self.assertEqual(details.purchase_invoice_name, pinv.name)
         self.assertEqual(details.inward_supply_name, gst_is.name)
         self.assertEqual(details._purchase_invoice.company_gstin, "27AAQCA8719H1Z6")
+
+        exported_fields = {column["fieldname"] for column in BuildExcel(prt, {}).invoice_header}
+        self.assertNotIn("purchase_company_gstin", exported_fields)
+        self.assertNotIn("inward_supply_company_gstin", exported_fields)
 
     @change_settings("GST Settings", {"enable_overseas_transactions": 1})
     def test_linked_bill_of_entry_on_another_company_gstin_is_shown(self):

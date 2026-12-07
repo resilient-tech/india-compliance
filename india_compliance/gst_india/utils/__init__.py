@@ -295,17 +295,20 @@ def get_party_for_gstin(gstin: str, party_type: str = "Supplier"):
         return party[0][0]
 
 
-def validate_company_access(company, doctype="GST Inward Supply", perm="read"):
-    """Throw unless the user may read doctype data for company."""
+def validate_company_access(company, doctype="GST Inward Supply", perm="read", throw=True):
+    """Throw (or return False with throw=False) unless the user has perm on doctype data for company."""
     if not company:
-        return
+        return True
 
     reference = frappe.get_doc({"doctype": doctype, "__islocal": 1, "company": company})
-    if not frappe.has_permission(doctype, perm, doc=reference):
+    has_access = frappe.has_permission(doctype, perm, doc=reference)
+    if not has_access and throw:
         frappe.throw(
             _("You are not permitted to access data for Company {0}.").format(company),
             frappe.PermissionError,
         )
+
+    return has_access
 
 
 def validate_company_gstin_access(company_gstin, doctype="GST Inward Supply"):
@@ -1362,11 +1365,9 @@ def handle_server_errors(settings, doc, document_type, error):
     if frappe.message_log and frappe.message_log[-1].get("raise_exception"):
         frappe.clear_last_message()
 
-    # only Sales Invoice has the status field the retry job scans
-    is_sales_invoice = doc.doctype == "Sales Invoice"
-
+    # the retry job scans e-Invoices of every doctype, e-Waybills of Sales Invoice only
     can_retry = (
-        is_sales_invoice
+        (document_type == "e-Invoice" or doc.doctype == "Sales Invoice")
         and settings.enable_retry_einv_ewb_generation
         and (not settings.sandbox_mode or frappe.flags.in_test)
     )
@@ -1381,8 +1382,8 @@ def handle_server_errors(settings, doc, document_type, error):
     else:
         error_message += _("Please try again after some time.")
 
-    if is_sales_invoice:
-        status_field = "einvoice_status" if document_type == "e-Invoice" else "e_waybill_status"
+    status_field = "einvoice_status" if document_type == "e-Invoice" else "e_waybill_status"
+    if doc.meta.has_field(status_field):
         doc.db_set({status_field: "Auto-Retry" if can_retry else "Failed"})
         doc.save_version()
 
@@ -1450,9 +1451,7 @@ def update_dashboard_with_gst_logs(doctype, data, *log_doctypes):
 
     Shared by every doctype that can carry an e-Waybill / e-Invoice.
     """
-    if not is_api_enabled():
-        return data
-
+    # a form cached while the API was on still asks for these counts
     data.setdefault("non_standard_fieldnames", {}).update(
         {
             "e-Waybill Log": "reference_name",
@@ -1466,6 +1465,9 @@ def update_dashboard_with_gst_logs(doctype, data, *log_doctypes):
         reference_docname=[doctype, "reference_doctype"],
         reference_name=[doctype, "reference_doctype"],
     )
+
+    if not is_api_enabled():
+        return data
 
     transactions = data.setdefault("transactions", [])
 
@@ -1716,7 +1718,7 @@ def _rollback_and_set_status(doc, fieldname, status):
     if not frappe.flags.in_test:
         frappe.db.rollback()
 
-    if doc.doctype != "Sales Invoice":
+    if not doc.meta.has_field(fieldname):
         return
 
     # if response is pending, other viewers refetch on doc_update;

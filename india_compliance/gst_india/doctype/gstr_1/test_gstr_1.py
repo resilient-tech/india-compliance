@@ -1,11 +1,15 @@
 # Copyright (c) 2024, Resilient Tech and Contributors
 # See license.txt
 
+from unittest.mock import patch
+
 import frappe
 from frappe.tests import IntegrationTestCase, change_settings
 from frappe.utils import getdate
 
 from india_compliance.gst_india.api_classes.taxpayer_returns import GSTR1API
+from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import GSTReturnLog, get_gst_return_log
+from india_compliance.gst_india.doctype.gstr_1.gstr_1 import GSTR1, mark_as_unfiled
 from india_compliance.gst_india.doctype.gstr_1.gstr_1_export import (
     GovExcel,
     _filter_data_by_sections,
@@ -73,6 +77,70 @@ class TestGSTR1(IntegrationTestCase):
 
         books = frappe.get_doc("GST Return Log", log_name).get_json_for("books")
         self.assertIn(invoice.name, frappe.as_json(books))
+
+    @patch(
+        "india_compliance.gst_india.doctype.gstr_1.gstr_1.get_gstr_1_return_status",
+        return_value="Not Filed",
+    )
+    def test_mark_as_filed_before_portal_lists_the_return(self, _):
+        """The portal lists a filed GSTR-1 up to a day late, and Mark as Filed refused until then."""
+        gstr1 = frappe.get_doc("GSTR-1")
+        gstr1.update(
+            {
+                "company": self.company,
+                "company_gstin": self.company_gstin,
+                "month_or_quarter": self.month_or_quarter,
+                "year": self.year,
+            }
+        )
+        log = get_gst_return_log(
+            f"GSTR1-{get_period(self.month_or_quarter, self.year)}-{self.company_gstin}",
+            filing_status="Not Filed",
+        )
+
+        with patch.object(GSTR1, "generate_gstr1") as generate_gstr1:
+            self.assertEqual(gstr1.mark_as_filed(), {"is_listed_on_portal": False})
+            self.assertEqual(log.reload().filing_status, "Not Filed")
+            generate_gstr1.assert_not_called()
+
+            gstr1.mark_as_filed(force=True)
+            self.assertEqual(log.reload().filing_status, "Filed")
+            generate_gstr1.assert_called_once()
+
+        # opening the return asks the portal again until the sync adds the ARN, even from cache
+        with (
+            patch("india_compliance.gst_india.doctype.gstr_1.gstr_1.can_fetch_gstin_info", return_value=True),
+            patch("india_compliance.gst_india.doctype.gstr_1.gstr_1.update_gstr_returns_info") as lookup,
+            patch.object(GSTReturnLog, "has_all_files", return_value=True),
+            patch.object(GSTReturnLog, "get_gstr1_data", return_value={"status": "Filed"}),
+        ):
+            self.assertEqual(gstr1.generate_gstr1(), {"status": "Filed"})
+            lookup.assert_called_once()
+
+            log.db_set("acknowledgement_number", "AA2401260000001")
+            gstr1.generate_gstr1()
+            lookup.assert_called_once()
+
+        # a filing the portal confirmed (ARN) cannot be undone; one marked by hand can
+        filters = {
+            "company_gstin": self.company_gstin,
+            "month_or_quarter": self.month_or_quarter,
+            "year": self.year,
+        }
+        self.assertRaises(frappe.ValidationError, mark_as_unfiled, filters, force=False)
+        self.assertEqual(log.reload().filing_status, "Filed")
+
+        # undo drops the data compared against the filed return, so the next upload starts fresh
+        log.db_set("acknowledgement_number", None)
+        log.update_json_for("filed", {"b2b": []})
+        log.update_json_for("unfiled", {"b2b": []})
+        log.db_set("is_latest_data", 1)
+
+        mark_as_unfiled(filters, force=False)
+        log.reload()
+        self.assertDocumentEqual(
+            {"filing_status": "Not Filed", "is_latest_data": 0, "filed": None, "unfiled": None}, log
+        )
 
 
 class TestGSTR1APIErrorHandling(IntegrationTestCase):

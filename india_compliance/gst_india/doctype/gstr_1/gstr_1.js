@@ -521,7 +521,7 @@ class GSTR1 {
         }
 
         if (this.status === "Ready to File") {
-            this.frm.add_custom_button(__("Mark as Unfiled"), () => {
+            this.frm.add_custom_button(__("Back to Upload"), () => {
                 this.gstr1_action.mark_as_unfiled();
             });
         }
@@ -2066,9 +2066,13 @@ class FiledTab extends GSTR1_TabManager {
 
         if (!is_gstr1_api_enabled()) return;
 
-        if (this.status === "Filed")
+        if (this.status === "Filed") {
             this.add_tab_custom_button("Sync with GSTN", () => this.sync_with_gstn("filed"));
-        else {
+
+            // no ARN yet: marked filed by hand, so it can be undone
+            if (!this.instance.frm.doc.__gst_data?.acknowledgement_number)
+                this.add_tab_custom_button("Mark as Unfiled", () => this.mark_as_unfiled());
+        } else {
             this.add_tab_custom_button("Mark as Filed", () => this.mark_as_filed());
         }
     }
@@ -2220,14 +2224,33 @@ class FiledTab extends GSTR1_TabManager {
         dialog.show();
     }
 
-    mark_as_filed() {
+    async mark_as_filed(force = false) {
+        const reload = () => this.instance.gstr1_action.generate_gstr1_data();
+
         render_empty_state(this.instance.frm);
-        this.instance.frm
-            .taxpayer_api_call("mark_as_filed")
-            .then(
-                () =>
-                    this.instance.frm.trigger("load_gstr1_data") && this.instance.show_suggested_jv_dialog(),
+        const r = await this.instance.frm.taxpayer_api_call("mark_as_filed", { force }).catch(reload);
+        if (!r) return;
+
+        if (r.message?.is_listed_on_portal === false) {
+            frappe.confirm(
+                __(
+                    "The GST Portal does not list this GSTR-1 as filed yet. It can take up to a day after filing. Mark it as filed anyway?",
+                ),
+                () => this.mark_as_filed(true),
+                reload,
             );
+            return;
+        }
+
+        if (r.message) this.instance.frm.doc.__gst_data = r.message;
+        this.instance.frm.trigger("load_gstr1_data") && this.instance.show_suggested_jv_dialog();
+    }
+
+    mark_as_unfiled() {
+        frappe.confirm(
+            __("The GST Portal has not confirmed this GSTR-1 as filed yet. Mark it as not filed?"),
+            () => this.instance.gstr1_action.mark_as_unfiled(),
+        );
     }
 
     // COLUMNS
@@ -2875,7 +2898,7 @@ class GSTR1Action extends FileGSTR1Dialog {
     }
 
     async mark_as_unfiled() {
-        if (await this.is_request_in_progress("Mark as Unfiled")) return;
+        if (await this.is_request_in_progress("Back to Upload")) return;
 
         const { company, company_gstin, month_or_quarter, year } = this.frm.doc;
         const filters = {
@@ -2889,9 +2912,8 @@ class GSTR1Action extends FileGSTR1Dialog {
             method: "india_compliance.gst_india.doctype.gstr_1.gstr_1.mark_as_unfiled",
             args: { filters: filters, force: this.frm.__action_performed == undefined },
             callback: () => {
-                this.frm.gstr1.status = "Not Filed";
-                this.frm.refresh();
-                this.frm.gstr1.refresh_data();
+                render_empty_state(this.frm);
+                this.generate_gstr1_data();
             },
         });
     }
@@ -3072,7 +3094,7 @@ class GSTR1Action extends FileGSTR1Dialog {
     }
 
     toggle_actions(show, action) {
-        const actions = ["Upload", "Reset", "File", "Mark%20as%20Unfiled"];
+        const actions = ["Upload", "Reset", "File", "Back%20to%20Upload"];
         const btns = $(actions.map((action) => `[data-label="${action}"]`).join(","));
 
         if (show) {

@@ -2,9 +2,13 @@
 # For license information, please see license.txt
 
 import frappe
-from frappe import _
+from frappe import _, scrub
 from frappe.query_builder import Case
 from frappe.query_builder.functions import IfNull
+
+from india_compliance.gst_india.constants.e_invoice import E_INVOICE_DOCTYPES
+
+PARTY_TYPES = {"Sales Invoice": "Customer", "Purchase Invoice": "Supplier"}
 
 
 def execute(filters=None):
@@ -38,44 +42,140 @@ def validate_filters(filters=None):
     if filters.from_date > filters.to_date:
         frappe.throw(_("From Date must be before To Date"), title=_("Invalid Filter"))
 
+    if filters.voucher_type and filters.voucher_type not in E_INVOICE_DOCTYPES:
+        frappe.throw(
+            _("Voucher Type must be one of {0}").format(
+                ", ".join(_(doctype) for doctype in E_INVOICE_DOCTYPES)
+            ),
+            title=_("Invalid Filter"),
+        )
+
 
 def get_data(filters=None):
-    sales_invoice = frappe.qb.DocType("Sales Invoice")
-    e_invoice_log = frappe.qb.DocType("e-Invoice Log")
+    # a party filter shows only that party's invoices, so the other voucher type has no rows
+    party_filters = {party_type for party_type in PARTY_TYPES.values() if filters.get(scrub(party_type))}
+    data = []
+
+    for voucher_type in E_INVOICE_DOCTYPES:
+        party_type = PARTY_TYPES[voucher_type]
+
+        if filters.get("voucher_type") not in (None, "", voucher_type):
+            continue
+
+        if party_filters and party_type not in party_filters:
+            continue
+
+        if not frappe.has_permission(voucher_type, "report", throw=bool(filters.get("voucher_type"))):
+            continue
+
+        data.extend(get_invoices(voucher_type, party_type, filters))
+
+    return sorted(data, key=lambda row: row.posting_date)
+
+
+def get_invoices(voucher_type, party_type, filters):
+    invoice = frappe.qb.DocType(voucher_type)
+    party_field = scrub(party_type)
 
     query = (
-        frappe.qb.from_(sales_invoice)
-        .left_join(e_invoice_log)
-        .on(sales_invoice.irn == e_invoice_log.irn)
-        .select(
-            sales_invoice.posting_date,
-            sales_invoice.einvoice_status,
-            sales_invoice.customer,
-            Case().when(sales_invoice.is_return == 1, "Y").else_("N").as_("is_return"),
-            sales_invoice.base_grand_total,
-            sales_invoice.name.as_("sales_invoice"),
-            sales_invoice.irn,
-            sales_invoice.company,
-            e_invoice_log.acknowledgement_number,
-            e_invoice_log.acknowledged_on,
-            Case().when(sales_invoice.docstatus == 1, "Submitted").else_("Cancelled").as_("docstatus"),
+        frappe.qb.get_query(
+            voucher_type,
+            fields=[
+                "name",
+                "posting_date",
+                "einvoice_status",
+                party_field,
+                "base_grand_total",
+                "irn",
+                "company",
+            ],
+            ignore_permissions=False,
         )
-        .where(sales_invoice.posting_date[filters.get("from_date") : filters.get("to_date")])
-        .where(IfNull(sales_invoice.einvoice_status, "") != "")
-        .where(sales_invoice.docstatus != 0)
-        .where(sales_invoice.is_opening != "Yes")
+        .select(
+            Case().when(invoice.is_return == 1, "Y").else_("N").as_("is_return"),
+            Case().when(invoice.docstatus == 1, "Submitted").else_("Cancelled").as_("docstatus"),
+        )
+        .where(invoice.posting_date[filters.get("from_date") : filters.get("to_date")])
+        .where(IfNull(invoice.einvoice_status, "") != "")
+        .where(invoice.docstatus != 0)
+        .where(invoice.is_opening != "Yes")
     )
 
     if filters.get("company"):
-        query = query.where(sales_invoice.company == filters.get("company"))
+        query = query.where(invoice.company == filters.get("company"))
 
     if filters.get("status"):
-        query = query.where(sales_invoice.einvoice_status == filters.get("status"))
+        query = query.where(invoice.einvoice_status == filters.get("status"))
 
-    if filters.get("customer"):
-        query = query.where(sales_invoice.customer == filters.get("customer"))
+    # most invoices need no IRN, so they show only when asked for
+    elif not filters.get("show_not_applicable"):
+        query = query.where(invoice.einvoice_status != "Not Applicable")
 
-    return query.run(as_dict=True)
+    if filters.get(party_field):
+        query = query.where(invoice[party_field] == filters.get(party_field))
+
+    rows = query.run(as_dict=True)
+
+    # not joined: permission conditions may name columns the log also has
+    logs = {}
+    if irns := [row.irn for row in rows if row.irn]:
+        logs = {
+            log.name: log
+            for log in frappe.get_all(
+                "e-Invoice Log",
+                filters={"name": ("in", irns)},
+                fields=["name", "acknowledgement_number", "acknowledged_on"],
+            )
+        }
+
+    for row in rows:
+        log = logs.get(row.irn) or {}
+        # copied after the run, so a masked party stays masked
+        row.update(
+            {
+                scrub(voucher_type): row.name,
+                "invoice": row.pop("name"),
+                "voucher_type": voucher_type,
+                "party": row.get(party_field),
+                "party_type": party_type,
+                "acknowledgement_number": log.get("acknowledgement_number"),
+                "acknowledged_on": log.get("acknowledged_on"),
+            }
+        )
+
+    return rows
+
+
+@frappe.whitelist()
+def get_e_invoice_count(filters: str | dict | None = None):
+    filters = frappe.parse_json(filters) or {}
+    results = [
+        frappe.get_list(
+            voucher_type,
+            filters=filters,
+            fields=[
+                {"COUNT": "*", "as": "count"},
+                {"MIN": "posting_date", "as": "from_date"},
+                {"MAX": "posting_date", "as": "to_date"},
+            ],
+            order_by=None,
+        )[0]
+        for voucher_type in E_INVOICE_DOCTYPES
+        if frappe.has_permission(voucher_type, "report")
+    ]
+
+    # dates of the counted invoices, so the report lists every invoice the card counts
+    route_options = {"status": filters.get("einvoice_status")}
+    if counted := [result for result in results if result.count]:
+        route_options["from_date"] = min(result.from_date for result in counted)
+        route_options["to_date"] = max(result.to_date for result in counted)
+
+    return {
+        "value": sum(result.count for result in results),
+        "fieldtype": "Int",
+        "route": ["query-report", "e-Invoice Summary"],
+        "route_options": route_options,
+    }
 
 
 def get_columns(filters=None):
@@ -85,6 +185,48 @@ def get_columns(filters=None):
     else:
         company_currency = "Company:company:default_currency"
 
+    if voucher_type := filters.get("voucher_type"):
+        party_type = PARTY_TYPES[voucher_type]
+        invoice_columns = [
+            {
+                "fieldtype": "Link",
+                "fieldname": scrub(voucher_type),
+                "label": _(voucher_type),
+                "options": voucher_type,
+                "width": 130,
+            }
+        ]
+        party_column = {
+            "fieldtype": "Link",
+            "fieldname": scrub(party_type),
+            "options": party_type,
+            "label": _(party_type),
+        }
+
+    else:
+        invoice_columns = [
+            {
+                "fieldtype": "Link",
+                "fieldname": "voucher_type",
+                "label": _("Voucher Type"),
+                "options": "DocType",
+                "width": 130,
+            },
+            {
+                "fieldtype": "Dynamic Link",
+                "fieldname": "invoice",
+                "label": _("Invoice"),
+                "options": "voucher_type",
+                "width": 130,
+            },
+        ]
+        party_column = {
+            "fieldtype": "Dynamic Link",
+            "fieldname": "party",
+            "options": "party_type",
+            "label": _("Party"),
+        }
+
     columns = [
         {
             "fieldtype": "Date",
@@ -92,25 +234,14 @@ def get_columns(filters=None):
             "label": _("Posting Date"),
             "width": 0,
         },
-        {
-            "fieldtype": "Link",
-            "fieldname": "sales_invoice",
-            "label": _("Sales Invoice"),
-            "options": "Sales Invoice",
-            "width": 130,
-        },
+        *invoice_columns,
         {
             "fieldtype": "Data",
             "fieldname": "einvoice_status",
             "label": _("e-Invoice Status"),
             "width": 130,
         },
-        {
-            "fieldtype": "Link",
-            "fieldname": "customer",
-            "options": "Customer",
-            "label": _("Customer"),
-        },
+        party_column,
         {
             "fieldtype": "Data",
             "fieldname": "is_return",
