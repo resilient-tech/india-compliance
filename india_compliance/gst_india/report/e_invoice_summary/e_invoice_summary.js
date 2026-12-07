@@ -17,10 +17,24 @@ frappe.query_reports["e-Invoice Summary"] = {
             },
         },
         {
+            fieldtype: "Select",
+            fieldname: "voucher_type",
+            label: __("Voucher Type"),
+            options: ["", "Sales Invoice", "Purchase Invoice"],
+        },
+        {
             fieldtype: "Link",
             options: "Customer",
             fieldname: "customer",
             label: __("Customer"),
+            depends_on: 'eval: doc.voucher_type == "Sales Invoice"',
+        },
+        {
+            fieldtype: "Link",
+            options: "Supplier",
+            fieldname: "supplier",
+            label: __("Supplier"),
+            depends_on: 'eval: doc.voucher_type == "Purchase Invoice"',
         },
         {
             fieldtype: "Date",
@@ -41,6 +55,12 @@ frappe.query_reports["e-Invoice Summary"] = {
             fieldname: "status",
             label: __("e-Invoice Status"),
             options: "\nPending\nGenerated\nCancelled\nFailed\nNot Applicable\nPending Cancellation",
+        },
+        {
+            fieldtype: "Check",
+            fieldname: "show_not_applicable",
+            label: __("Show Not Applicable"),
+            depends_on: "eval: !doc.status",
         },
     ],
 
