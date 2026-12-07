@@ -295,17 +295,20 @@ def get_party_for_gstin(gstin: str, party_type: str = "Supplier"):
         return party[0][0]
 
 
-def validate_company_access(company, doctype="GST Inward Supply", perm="read"):
-    """Throw unless the user may read doctype data for company."""
+def validate_company_access(company, doctype="GST Inward Supply", perm="read", throw=True):
+    """Throw (or return False with throw=False) unless the user has perm on doctype data for company."""
     if not company:
-        return
+        return True
 
     reference = frappe.get_doc({"doctype": doctype, "__islocal": 1, "company": company})
-    if not frappe.has_permission(doctype, perm, doc=reference):
+    has_access = frappe.has_permission(doctype, perm, doc=reference)
+    if not has_access and throw:
         frappe.throw(
             _("You are not permitted to access data for Company {0}.").format(company),
             frappe.PermissionError,
         )
+
+    return has_access
 
 
 def validate_company_gstin_access(company_gstin, doctype="GST Inward Supply"):
