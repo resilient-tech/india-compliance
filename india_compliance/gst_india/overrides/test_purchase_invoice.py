@@ -217,6 +217,18 @@ class TestPurchaseInvoice(FrappeTestCase):
             [frappe.parse_json(message).get("message") for message in frappe.message_log],
         )
 
+    def test_bill_no_required_on_submit_of_generated_draft(self):
+        """Supplier Subscriptions fail to create their invoice, or submit one without a Bill No."""
+        pinv = create_purchase_invoice(bill_no="", do_not_save=True)
+        pinv.flags.ignore_mandatory = True
+        pinv.save()
+
+        self.assertRaisesRegex(
+            frappe.exceptions.ValidationError,
+            re.compile(r"^(As per your GST Settings, Bill No is mandatory.*)"),
+            pinv.submit,
+        )
+
     @change_settings("GST Settings", {"enable_overseas_transactions": 1})
     @change_settings("GST Settings", {"validate_hsn_code": 0})
     def test_validate_hsn_code_for_overseas(self):
