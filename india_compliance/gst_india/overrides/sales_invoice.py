@@ -209,9 +209,7 @@ def get_dashboard_data(data):
 
 
 def update_dashboard_with_gst_logs(doctype, data, *log_doctypes):
-    if not is_api_enabled():
-        return data
-
+    # a form cached while the API was on still asks for these counts
     data.setdefault("non_standard_fieldnames", {}).update(
         {
             "e-Waybill Log": "reference_name",
@@ -225,6 +223,9 @@ def update_dashboard_with_gst_logs(doctype, data, *log_doctypes):
         reference_docname=[doctype, "reference_doctype"],
         reference_name=[doctype, "reference_doctype"],
     )
+
+    if not is_api_enabled():
+        return data
 
     transactions = data.setdefault("transactions", [])
 

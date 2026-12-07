@@ -6,12 +6,8 @@ import frappe
 import responses
 import time_machine
 from erpnext.controllers.sales_and_purchase_return import make_return_doc
-<<<<<<< HEAD
-from frappe.tests.utils import FrappeTestCase, change_settings
-=======
 from frappe.desk.notifications import get_open_count
-from frappe.tests import IntegrationTestCase, change_settings
->>>>>>> 12820fb (fix: count GST logs in Connections after the API is turned off)
+from frappe.tests.utils import FrappeTestCase, change_settings
 from frappe.utils import add_to_date, get_datetime, getdate, now_datetime
 from frappe.utils.data import format_date
 from responses import matchers
