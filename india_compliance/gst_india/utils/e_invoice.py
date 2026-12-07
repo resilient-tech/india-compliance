@@ -50,6 +50,7 @@ from india_compliance.gst_india.doctype.gst_settings.gst_settings import (
     get_e_invoice_applicability_date,
 )
 from india_compliance.gst_india.overrides.transaction import (
+    ADDRESS_DEPENDENT_FIELDS,
     _validate_hsn_codes,
     ignore_gst_validations,
     validate_mandatory_fields,
@@ -59,8 +60,10 @@ from india_compliance.gst_india.utils import (
     clear_server_down,
     commit,
     enqueue_portal_action,
+    get_changed_fields,
     get_validated_country_code,
     handle_server_errors,
+    has_changed,
     is_api_enabled,
     is_foreign_doc,
     is_overseas_doc,
@@ -615,6 +618,28 @@ def validate_fields_and_set_status_for_e_invoice(doc, gst_settings=None):
 
     if doc.docstatus == 1 and not doc.irn:
         doc.einvoice_status = "Pending"
+
+
+def set_e_invoice_status_after_submit(doc, method=None):
+    # the party address can change after submit: decide the status again, as a save does
+    if ignore_gst_validations(doc) or doc.irn:
+        return
+
+    # a cancelled IRN stays on record
+    if doc.einvoice_status in ("Cancelled", "Manually Cancelled"):
+        return
+
+    if not (get_changed_fields(doc, ADDRESS_DEPENDENT_FIELDS) or has_changed(doc, "place_of_supply")):
+        return
+
+    previous_status = doc.einvoice_status
+    validate_fields_and_set_status_for_e_invoice(doc)
+
+    # Failed and Auto-Retry stay while the invoice still needs an e-Invoice
+    if doc.einvoice_status == "Pending" and previous_status in ("Failed", "Auto-Retry"):
+        doc.einvoice_status = previous_status
+
+    doc.db_set("einvoice_status", doc.einvoice_status)
 
 
 def before_invoice_cancel(doc):
