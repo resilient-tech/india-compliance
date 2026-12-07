@@ -236,9 +236,10 @@ doc_events = {
             "india_compliance.gst_india.overrides.transaction.validate_transporter_fields_after_submit",
             "india_compliance.gst_india.overrides.transaction.sync_address_dependent_fields_after_submit",
         ],
-        "on_update_after_submit": (
-            "india_compliance.gst_india.overrides.sales_invoice.on_update_after_submit"
-        ),
+        "on_update_after_submit": [
+            "india_compliance.gst_india.overrides.sales_invoice.on_update_after_submit",
+            "india_compliance.gst_india.utils.e_invoice.set_e_invoice_status_after_submit",
+        ],
         "before_insert": "india_compliance.gst_india.overrides.transaction.clear_e_invoice_e_waybill_on_amend",
         "before_cancel": ["india_compliance.gst_india.overrides.sales_invoice.before_cancel"],
         "after_mapping": "india_compliance.gst_india.overrides.transaction.after_mapping",
