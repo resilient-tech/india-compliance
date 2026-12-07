@@ -189,14 +189,9 @@ def _generate_e_waybill(doc, throw=True):
         # a self-invoice IRN carries no ship-to / dispatch-from details:
         # the plain API reads the Purchase Invoice's addresses
         with_irn = (
-<<<<<<< HEAD
-            doc.get("irn")
-            and all(item.gst_treatment in TAXABLE_GST_TREATMENTS for item in doc.items)
-=======
             doc.doctype == "Sales Invoice"
             and doc.get("irn")
-            and all(item.gst_treatment in TAXABLE_GST_TREATMENTS for item in get_items(doc))
->>>>>>> 7bddb5e (fix(e-waybill): keep Purchase Invoice e-Waybill off the IRN route)
+            and all(item.gst_treatment in TAXABLE_GST_TREATMENTS for item in doc.items)
             and not (doc.is_return or doc.get("is_debit_note") or is_foreign_doc(doc))
         )
 
