@@ -24,8 +24,8 @@ from india_compliance.gst_india.utils import (
     validate_invoice_number,
 )
 from india_compliance.gst_india.utils.e_invoice import (
+    auto_generate_e_invoice,
     before_invoice_cancel,
-    generate_e_invoice,
     get_e_invoice_info,
     validate_fields_and_set_status_for_e_invoice,
 )
@@ -127,11 +127,7 @@ def on_submit(doc, method=None):
     if not is_api_enabled(gst_settings):
         return
 
-    # applicability is settled in validate: the status says what is still pending
-    if gst_settings.auto_generate_e_invoice and doc.einvoice_status == "Pending":
-        run_after_response_or_enqueue(
-            generate_e_invoice, doc, _("e-Invoice generation failed"), docname=doc.name, throw=False
-        )
+    if auto_generate_e_invoice(doc, gst_settings):
         return
 
     if (

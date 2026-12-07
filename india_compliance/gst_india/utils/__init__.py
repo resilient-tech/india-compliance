@@ -1361,9 +1361,9 @@ def handle_server_errors(settings, doc, document_type, error):
     if frappe.message_log and frappe.message_log[-1].get("raise_exception"):
         frappe.clear_last_message()
 
-    # the retry job scans Sales Invoice only
+    # the retry job scans e-Invoices of every doctype, e-Waybills of Sales Invoice only
     can_retry = (
-        doc.doctype == "Sales Invoice"
+        (document_type == "e-Invoice" or doc.doctype == "Sales Invoice")
         and settings.enable_retry_einv_ewb_generation
         and (not settings.sandbox_mode or frappe.flags.in_test)
     )
