@@ -40,7 +40,7 @@ from india_compliance.gst_india.utils.tests import (
 )
 
 
-class TestEInvoice(FrappeTestCase):
+class EInvoiceTestMixin:
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -72,6 +72,31 @@ class TestEInvoice(FrappeTestCase):
         # server error in one test shouldn't fail fast the next
         clear_server_down("e-Invoice", "e-Waybill")
 
+    def _mock_e_invoice_response(self, data, api="ei/api/invoice"):
+        """Mock response for e-Invoice API"""
+        url = BASE_URL + "/test/" + api
+
+        responses.add(
+            responses.POST,
+            url,
+            body=json.dumps(data.get("response_data")),
+            match=[matchers.json_params_matcher(data.get("request_data"))],
+            status=200,
+        )
+
+        # Mock get e_invoice by IRN response
+        data = self.e_invoice_test_data.get("get_e_invoice_by_irn")
+
+        responses.add(
+            responses.GET,
+            url + "/irn",
+            body=json.dumps(data.get("response_data")),
+            match=[matchers.query_string_matcher(data.get("request_data"))],
+            status=200,
+        )
+
+
+class TestEInvoice(EInvoiceTestMixin, FrappeTestCase):
     def test_request_data_for_different_shipping_dispatch_address(self):
         test_data = self.e_invoice_test_data.goods_item_with_ewaybill
         si = create_sales_invoice(
@@ -1582,31 +1607,8 @@ class TestEInvoice(FrappeTestCase):
 
         return cancelled
 
-    def _mock_e_invoice_response(self, data, api="ei/api/invoice"):
-        """Mock response for e-Invoice API"""
-        url = BASE_URL + "/test/" + api
 
-        responses.add(
-            responses.POST,
-            url,
-            body=json.dumps(data.get("response_data")),
-            match=[matchers.json_params_matcher(data.get("request_data"))],
-            status=200,
-        )
-
-        # Mock get e_invoice by IRN response
-        data = self.e_invoice_test_data.get("get_e_invoice_by_irn")
-
-        responses.add(
-            responses.GET,
-            url + "/irn",
-            body=json.dumps(data.get("response_data")),
-            match=[matchers.query_string_matcher(data.get("request_data"))],
-            status=200,
-        )
-
-
-class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
+class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, FrappeTestCase):
     """Breaks if a reverse charge self-invoice (RCMDOM / RCMIMP) can't get its IRN from a Purchase Invoice"""
 
     @classmethod
