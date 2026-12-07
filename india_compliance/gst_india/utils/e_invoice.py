@@ -958,7 +958,8 @@ class EInvoiceData(GSTTransactionData):
         threshold = _get_e_waybill_threshold(self.doc, self.settings)
 
         if (
-            # NIC documents no e-Waybill by IRN for reverse charge self-invoices
+            # a self-invoice IRN carries no ship-to / dispatch-from details:
+            # its e-Waybill goes by the plain API, which reads the Purchase Invoice's addresses
             self.is_self_invoice
             # e-waybill is not applicable for intrastate
             or threshold is None
