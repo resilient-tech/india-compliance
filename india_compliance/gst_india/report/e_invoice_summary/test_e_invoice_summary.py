@@ -3,7 +3,7 @@
 
 import frappe
 import responses
-from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import FrappeTestCase
 from frappe.utils import getdate
 
 from india_compliance.gst_india.report.e_invoice_summary.e_invoice_summary import execute
@@ -12,7 +12,7 @@ from india_compliance.gst_india.utils.test_e_invoice import EInvoiceTestMixin
 from india_compliance.gst_india.utils.tests import create_purchase_invoice, create_sales_invoice
 
 
-class TestEInvoiceSummary(EInvoiceTestMixin, IntegrationTestCase):
+class TestEInvoiceSummary(EInvoiceTestMixin, FrappeTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()

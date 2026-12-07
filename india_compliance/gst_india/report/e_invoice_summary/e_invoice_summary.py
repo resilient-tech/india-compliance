@@ -2,10 +2,7 @@
 # For license information, please see license.txt
 
 import frappe
-from frappe import _
-from frappe.query_builder import Case
-from frappe.query_builder.functions import IfNull
-from frappe.utils import scrub
+from frappe import _, scrub
 
 from india_compliance.gst_india.constants.e_invoice import E_INVOICE_DOCTYPES
 
@@ -75,47 +72,42 @@ def get_data(filters=None):
 
 
 def get_invoices(voucher_type, party_type, filters):
-    invoice = frappe.qb.DocType(voucher_type)
     party_field = scrub(party_type)
-
-    query = (
-        frappe.qb.get_query(
-            voucher_type,
-            fields=[
-                "name",
-                "posting_date",
-                "einvoice_status",
-                party_field,
-                "base_grand_total",
-                "irn",
-                "company",
-            ],
-            ignore_permissions=False,
-        )
-        .select(
-            Case().when(invoice.is_return == 1, "Y").else_("N").as_("is_return"),
-            Case().when(invoice.docstatus == 1, "Submitted").else_("Cancelled").as_("docstatus"),
-        )
-        .where(invoice.posting_date[filters.get("from_date") : filters.get("to_date")])
-        .where(IfNull(invoice.einvoice_status, "") != "")
-        .where(invoice.docstatus != 0)
-        .where(invoice.is_opening != "Yes")
-    )
+    query_filters = [
+        ["posting_date", "between", [filters.get("from_date"), filters.get("to_date")]],
+        ["einvoice_status", "is", "set"],
+        ["docstatus", "!=", 0],
+        ["is_opening", "!=", "Yes"],
+    ]
 
     if filters.get("company"):
-        query = query.where(invoice.company == filters.get("company"))
+        query_filters.append(["company", "=", filters.get("company")])
 
     if filters.get("status"):
-        query = query.where(invoice.einvoice_status == filters.get("status"))
+        query_filters.append(["einvoice_status", "=", filters.get("status")])
 
     # most invoices need no IRN, so they show only when asked for
     elif not filters.get("show_not_applicable"):
-        query = query.where(invoice.einvoice_status != "Not Applicable")
+        query_filters.append(["einvoice_status", "!=", "Not Applicable"])
 
     if filters.get(party_field):
-        query = query.where(invoice[party_field] == filters.get(party_field))
+        query_filters.append([party_field, "=", filters.get(party_field)])
 
-    rows = query.run(as_dict=True)
+    rows = frappe.get_list(
+        voucher_type,
+        filters=query_filters,
+        fields=[
+            "name",
+            "posting_date",
+            "einvoice_status",
+            party_field,
+            "base_grand_total",
+            "irn",
+            "company",
+            "is_return",
+            "docstatus",
+        ],
+    )
 
     # not joined: permission conditions may name columns the log also has
     logs = {}
@@ -141,6 +133,8 @@ def get_invoices(voucher_type, party_type, filters):
                 "party_type": party_type,
                 "acknowledgement_number": log.get("acknowledgement_number"),
                 "acknowledged_on": log.get("acknowledged_on"),
+                "is_return": "Y" if row.is_return else "N",
+                "docstatus": "Submitted" if row.docstatus == 1 else "Cancelled",
             }
         )
 
@@ -154,11 +148,7 @@ def get_e_invoice_count(filters: str | dict | None = None):
         frappe.get_list(
             voucher_type,
             filters=filters,
-            fields=[
-                {"COUNT": "*", "as": "count"},
-                {"MIN": "posting_date", "as": "from_date"},
-                {"MAX": "posting_date", "as": "to_date"},
-            ],
+            fields=["count(*) as count", "min(posting_date) as from_date", "max(posting_date) as to_date"],
             order_by=None,
         )[0]
         for voucher_type in E_INVOICE_DOCTYPES
