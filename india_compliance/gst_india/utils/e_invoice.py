@@ -625,14 +625,20 @@ def set_e_invoice_status_after_submit(doc, method=None):
     if ignore_gst_validations(doc) or doc.irn:
         return
 
-    # Failed, Auto-Retry and Cancelled keep their status, as in update_e_invoice_status
-    if doc.einvoice_status not in (None, "", "Pending", "Not Applicable"):
+    # a cancelled IRN stays on record
+    if doc.einvoice_status in ("Cancelled", "Manually Cancelled"):
         return
 
     if not (get_changed_fields(doc, ADDRESS_DEPENDENT_FIELDS) or has_changed(doc, "place_of_supply")):
         return
 
+    previous_status = doc.einvoice_status
     validate_fields_and_set_status_for_e_invoice(doc)
+
+    # Failed and Auto-Retry stay while the invoice still needs an e-Invoice
+    if doc.einvoice_status == "Pending" and previous_status in ("Failed", "Auto-Retry"):
+        doc.einvoice_status = previous_status
+
     doc.db_set("einvoice_status", doc.einvoice_status)
 
 
