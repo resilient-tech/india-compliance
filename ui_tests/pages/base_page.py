@@ -8,14 +8,16 @@ DESK_SETTLED = """() => {
     return document.body.dataset.ajaxState !== "triggered";
 }"""
 
-DESK_TIMEOUT = 15_000
+TIMEOUT = 15_000
+SAVE_METHOD = "frappe.desk.form.save.savedocs"
 
 
 class BasePage:
     def __init__(self, page: Page):
         self.page = page
 
-    def wait_for_load(self, timeout: int = DESK_TIMEOUT) -> None:
+    def wait_for_load(self, timeout: int = TIMEOUT) -> None:
+        # how long wait_for_load can wait for api replies
         self.page.wait_for_function(DESK_SETTLED, timeout=timeout, polling=100)
         self.page.locator(".layout-main-section:visible > *:visible").first.wait_for(timeout=timeout)
 

@@ -13,44 +13,47 @@ install a browser — pip ships the driver, not the binary. Download it once:
 
 ```bash
 bench setup requirements --dev
-playwright install chromium
+./env/bin/playwright install chromium
 ```
 
 ## One-time setup
 
-Run the tests against a dedicated test site, populated with test data:
+Use a throwaway test site; the tests create and delete invoices on it.
 
 ```bash
-bench --site <site_name> execute india_compliance.tests.before_tests
+bench --site <site> set-config allow_tests true
+bench --site <site> execute india_compliance.tests.before_tests
 ```
 
 ## Configure
-
-Copy the example file, and set `SITE` and `SITE_PORT` to match the server you
-just started. `conftest.py` loads `.env` directly:
 
 ```bash
 cp .env.example .env
 ```
 
-Edit the configuration in `.env` to match your setup.
+Set `SITE` and `SITE_PORT` in `.env`. It wins over the same variables in your shell.
 
 ## Run
 
-With the server up:
+Keep `bench start` running (for redis), and serve the test site on its own port in another terminal:
 
 ```bash
-cd <bench>/apps/india_compliance/ui_tests
-source <bench>/env/bin/activate
+bench --site <site> serve --port <port>
+```
+
+Then, from `apps/india_compliance`:
+
+```bash
+source ../../env/bin/activate
 
 # everything
 pytest
 
 # a single file
-pytest tests/test_purchase_invoice.py
+pytest ui_tests/tests/test_purchase_invoice.py
 
 # a single test
-pytest tests/test_purchase_invoice.py::TestPurchaseInvoice::test_in_state_supplier_gets_cgst_and_sgst
+pytest ui_tests/tests/test_purchase_invoice.py::TestPurchaseInvoice::test_in_state_supplier_gets_cgst_and_sgst
 ```
 
 ### Run with a visible browser (headed mode)
@@ -63,7 +66,7 @@ visible window:
 pytest --headed
 
 # one file, slowed down enough to follow
-pytest --headed --slowmo 1000 tests/test_purchase_invoice.py --timeout=0
+pytest --headed --slowmo 1000 ui_tests/tests/test_purchase_invoice.py --timeout=0
 ```
 
 `--slowmo` takes a delay in milliseconds, applied before every action. To
@@ -89,21 +92,24 @@ pytest --tracing=on --video=on --screenshot=on
 Wrappers around Playwright locators live in `pages/base_page.py` (`BasePage`,
 the Desk) and `pages/form_page.py` (`FormPage`, one open form).
 
-The `form_page` fixture is autouse, so `self.form_page("Purchase Invoice")`
-gives you an open form on a logged-in desk.
+Every test class inherits `UITest` (`ui_tests/base.py`), which gives it
+`self.open_form("Purchase Invoice")`: the form, open on a logged-in desk.
 
 ```python
-class TestPurchaseInvoice:
-    @pytest.fixture(scope="class", autouse=True)
-    @staticmethod
-    def setup(request, site):
-        request.cls.supplier = frappe.get_doc(
-            "Supplier", "_Test Registered Supplier"
-        )
-        request.cls.item = frappe.get_doc("Item", "_Test Trading Goods 1")
+import frappe
+
+from ui_tests.base import UITest
+from ui_tests.utils.transaction import fill_items_table
+
+
+class TestPurchaseInvoice(UITest):
+    @classmethod
+    def setup_class(cls):
+        cls.supplier = frappe.get_doc("Supplier", "_Test Registered Supplier")
+        cls.item = frappe.get_doc("Item", "_Test Trading Goods 1")
 
     def test_something(self):
-        form = self.form_page("Purchase Invoice")
+        form = self.open_form("Purchase Invoice")
         form.fill_fields(
             {"supplier": self.supplier.name, "bill_no": "UI-TEST-001"}
         )
@@ -113,7 +119,8 @@ class TestPurchaseInvoice:
         form.save()
 ```
 
-Read records with `frappe.get_doc` in the class-scoped `setup` fixture.
+Read records with `frappe.get_doc` in `setup_class`; pytest calls it once per
+class, after the database is connected.
 **CI has only what `india_compliance.tests.before_tests` seeds from
 `tests/test_records.json`** — a record you created by hand locally does not
 exist there, and the test fails with `DoesNotExistError`.
@@ -122,16 +129,10 @@ Assert anything a client script computes **before** the save. Move it after,
 and a server hook setting the same field will make a broken client script
 look fine.
 
-The `doc` fixture reads a document the browser committed and deletes it when
-the test ends, cancelling it first if submitted. `form.save()` registers its
-own saves; pass anything else through it yourself. Cleanup errors are ignored,
-so a submitted invoice with linked GL Entries can survive — a known limitation.
-
-```python
-def test_something(self, doc):
-    ...
-    doc("Purchase Invoice", name)    # read it, and delete it at test end
-```
+`UITest` also cleans up: it records every document the browser saves and,
+after the last test of the class, cancels it if submitted and deletes it.
+Tests in one class see each other's documents, like the server tests. A class
+that defines its own `teardown_class` must call `super().teardown_class()`.
 
 ## Recording with codegen
 
@@ -148,7 +149,7 @@ to that file:
 
 ```bash
 playwright codegen --save-storage=.auth/admin.json \
-  "http://<site_name>:8000/login?redirect-to=/app"
+  "http://<site>:<port>/login?redirect-to=/desk"
 ```
 
 **Every time after** — load that session, and the recorder opens straight on
@@ -156,7 +157,7 @@ an authenticated desk:
 
 ```bash
 playwright codegen --load-storage=.auth/admin.json \
-  "http://<site_name>:8000/app"
+  "http://<site>:<port>/desk"
 ```
 
 What comes out is a draft, not a test — a flat script of raw locators.

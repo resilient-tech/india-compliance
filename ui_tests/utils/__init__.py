@@ -1,17 +1,17 @@
 from playwright.sync_api import Locator, Page, expect
 
-from ui_tests.pages.base_page import DESK_TIMEOUT
+from ui_tests.pages.base_page import TIMEOUT
 
 
-def wait_for_input_value(locator: Locator, value: str, timeout: int = DESK_TIMEOUT) -> None:
+def wait_for_input_value(locator: Locator, value: str, timeout: int = TIMEOUT) -> None:
     expect(locator).to_have_value(value, timeout=timeout)
 
 
-def wait_for_network_idle(page: Page, timeout: int = DESK_TIMEOUT) -> None:
+def wait_for_network_idle(page: Page, timeout: int = TIMEOUT) -> None:
     page.wait_for_load_state("networkidle", timeout=timeout)
 
 
-def dismiss_modals(form, timeout: int = DESK_TIMEOUT) -> list[str]:
+def dismiss_modals(form, timeout: int = TIMEOUT) -> list[str]:
     modals = form.get_modals()
     closed: list[str] = []
 
