@@ -199,6 +199,7 @@ doc_events = {
         "before_cancel": "india_compliance.gst_india.overrides.purchase_invoice.before_cancel",
         "after_mapping": "india_compliance.gst_india.overrides.transaction.after_mapping",
         "on_cancel": "india_compliance.gst_india.overrides.purchase_invoice.on_cancel",
+        "on_update_after_submit": "india_compliance.gst_india.utils.e_invoice.set_e_invoice_status_after_submit",
     },
     "Purchase Order": {
         "before_validate": [
