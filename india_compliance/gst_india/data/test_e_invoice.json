@@ -1056,6 +1056,11 @@
                 "No": "test_invoice_no",
                 "Dt": "30/11/2026"
             },
+            "PayDtls": {
+                "CrDay": 0,
+                "PaidAmt": 0,
+                "PaymtDue": 100000.0
+            },
             "SellerDtls": {
                 "Gstin": "URP",
                 "LglNm": "_Test Unregistered Supplier",
@@ -1139,6 +1144,11 @@
                 "Typ": "CRN",
                 "No": "test_invoice_no",
                 "Dt": "30/11/2026"
+            },
+            "PayDtls": {
+                "CrDay": 0,
+                "PaidAmt": 0,
+                "PaymtDue": 100000.0
             },
             "SellerDtls": {
                 "Gstin": "URP",
@@ -1239,6 +1249,11 @@
                 "Typ": "INV",
                 "No": "test_invoice_no",
                 "Dt": "30/11/2026"
+            },
+            "PayDtls": {
+                "CrDay": 0,
+                "PaidAmt": 0,
+                "PaymtDue": 1500.0
             },
             "SellerDtls": {
                 "Gstin": "URP",
@@ -1354,6 +1369,11 @@
                 "No": "test_invoice_no",
                 "Dt": "30/11/2026"
             },
+            "PayDtls": {
+                "CrDay": 0,
+                "PaidAmt": 0,
+                "PaymtDue": 1000.0
+            },
             "SellerDtls": {
                 "Gstin": "URP",
                 "LglNm": "_Test Registered Supplier",
@@ -1438,6 +1458,11 @@
                 "Typ": "INV",
                 "No": "test_invoice_no",
                 "Dt": "30/11/2026"
+            },
+            "PayDtls": {
+                "CrDay": 0,
+                "PaidAmt": 0,
+                "PaymtDue": 100000.0
             },
             "SellerDtls": {
                 "Gstin": "URP",
