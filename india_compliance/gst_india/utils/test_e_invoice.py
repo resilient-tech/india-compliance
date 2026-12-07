@@ -6,7 +6,12 @@ import frappe
 import responses
 import time_machine
 from erpnext.controllers.sales_and_purchase_return import make_return_doc
+<<<<<<< HEAD
 from frappe.tests.utils import FrappeTestCase, change_settings
+=======
+from frappe.desk.notifications import get_open_count
+from frappe.tests import IntegrationTestCase, change_settings
+>>>>>>> 12820fb (fix: count GST logs in Connections after the API is turned off)
 from frappe.utils import add_to_date, get_datetime, getdate, now_datetime
 from frappe.utils.data import format_date
 from responses import matchers
@@ -443,6 +448,13 @@ class TestEInvoice(FrappeTestCase):
             {"name": test_data.get("response_data").get("result").get("EwbNo")},
             frappe.get_doc("e-Waybill Log", {"reference_name": si.name}),
         )
+
+        # a form cached while the API was on still asks for the GST log counts
+        gst_logs = ["e-Invoice Log", "e-Waybill Log", "Integration Request"]
+        with change_settings("GST Settings", {"enable_api": 0}):
+            counts = get_open_count("Sales Invoice", si.name, gst_logs)["count"]["external_links_found"]
+
+        self.assertEqual({row["doctype"]: row["count"] for row in counts}, dict.fromkeys(gst_logs, 1))
 
     @responses.activate
     def test_generate_e_invoice_with_service_item(self):
