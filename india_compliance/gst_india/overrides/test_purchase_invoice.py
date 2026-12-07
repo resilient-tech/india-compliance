@@ -4,6 +4,9 @@ import frappe
 from frappe.tests import IntegrationTestCase, change_settings
 from frappe.utils import add_months, formatdate, getdate
 
+from india_compliance.gst_india.overrides.purchase_invoice import (
+    validate_supplier_invoice_number,
+)
 from india_compliance.gst_india.utils.itc_claim import (
     ITC_CLAIM_PERIOD_DEFERRED,
     format_period,
@@ -17,6 +20,19 @@ from india_compliance.tests.erpnext_test_utils import create_account
 
 
 class TestPurchaseInvoice(IntegrationTestCase):
+    @change_settings("GST Settings", {"require_supplier_invoice_no": 1})
+    def test_subscription_draft_skips_mandatory_bill_no(self):
+        pinv = create_purchase_invoice(
+            supplier="_Test Registered Supplier",
+            bill_no="",
+            do_not_save=1,
+        )
+
+        self.assertRaises(frappe.ValidationError, validate_supplier_invoice_number, pinv)
+
+        pinv.subscription = "_Test Subscription"
+        validate_supplier_invoice_number(pinv)
+
     @change_settings("GST Settings", {"enable_overseas_transactions": 1})
     def test_boe_applicability_auto_set_without_gst_taxes(self):
         """Import Of Goods without GST taxes → is_boe_applicable auto-set to 1."""
