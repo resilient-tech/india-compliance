@@ -107,6 +107,7 @@ class GSTR1Query:
                 self.si.is_return,
                 self.si.is_debit_note,
                 self.si.return_against,
+                returned_si.posting_date.as_("returned_invoice_date"),
                 self.si.is_export_with_gst,
                 self.si.port_code.as_("shipping_port_code"),
                 self.si.shipping_bill_number,
@@ -262,6 +263,7 @@ class GSTR1Conditions:
 
         return invoice.company_gstin[:2] != invoice.place_of_supply[:2]
 
+    # Law: FORM GSTR-1 Table 7 is net of its notes, 9B holds notes of Table 5 invoices; a note follows its invoice
     @cache_invoice_condition
     def is_b2cl_cn_dn(self, invoice):
         invoice_total = (
@@ -269,8 +271,9 @@ class GSTR1Conditions:
             if invoice.return_against
             else invoice.invoice_total
         )
+        limit = get_b2c_limit(invoice.returned_invoice_date or invoice.posting_date)
 
-        return (abs(invoice_total) > get_b2c_limit(invoice.posting_date)) and self.is_inter_state(invoice)
+        return (abs(invoice_total) > limit) and self.is_inter_state(invoice)
 
     @cache_invoice_condition
     def is_b2cl_inv(self, invoice):

@@ -28,6 +28,7 @@ from india_compliance.gst_india.utils.tests import (
     append_item,
     create_sales_invoice,
 )
+from india_compliance.tests.erpnext_test_utils import create_fiscal_year
 
 today = getdate()
 month = today.strftime("%B")
@@ -918,6 +919,40 @@ class TestGSTR1BooksData(IntegrationTestCase):
         b2cs = data.get(SubCategory.B2CS.value, {})
         b2cs_docs = {row["document_number"] for rows in b2cs.values() for row in rows}
         self.assertNotIn(dn.name, b2cs_docs)
+
+    def test_credit_note_takes_b2cl_limit_of_its_invoice_date(self):
+        """Breaks if an Aug 2024 note of a Jul 2024 B2CS invoice moves to CDNUR under the new limit."""
+        create_fiscal_year(FILTERS.company, "2024-04-01", "2025-03-31")
+        si = create_sales_invoice(
+            customer="_Test Unregistered Customer",
+            place_of_supply="27-Maharashtra",
+            is_out_state=True,
+            qty=10,
+            rate=15000,  # 1,77,000: B2CS under Jul 2024's 2.5 lakh limit, B2CL under 1 lakh
+            posting_date=getdate("2024-07-15"),
+            set_posting_time=1,
+        )
+
+        cn = make_sales_return(si.name)
+        cn.items[0].qty = -1
+        cn.update({"posting_date": getdate("2024-08-16"), "set_posting_time": 1})
+        cn.save()
+        cn.submit()
+
+        filters = frappe._dict(
+            {
+                **FILTERS,
+                "year": 2024,
+                "month_or_quarter": "August",
+                "from_date": getdate("2024-08-01"),
+                "to_date": getdate("2024-08-31"),
+            }
+        )
+        data = GSTR1BooksData(filters=filters).prepare_mapped_data()
+
+        b2cs_rows = data.get(SubCategory.B2CS.value, {}).get("27-Maharashtra - 18.0", [])
+        self.assertIn(cn.name, {row["document_number"] for row in b2cs_rows})
+        self.assertNotIn(cn.name, data.get(SubCategory.CDNUR.value, {}))
 
     @change_settings("GST Settings", {"enable_overseas_transactions": 1})
     def test_cdnur_export_credit_note_without_tax(self):
