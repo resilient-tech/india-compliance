@@ -213,6 +213,8 @@ def validate_supplier_invoice_number(doc):
     if (
         doc.bill_no
         or doc.gst_category == "Unregistered"
+        # drafts made by code, like a supplier Subscription, get the bill no later
+        or (doc.docstatus == 0 and doc.flags.ignore_mandatory)
         or not frappe.get_cached_value("GST Settings", "GST Settings", "require_supplier_invoice_no")
     ):
         return
