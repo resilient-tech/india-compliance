@@ -1032,5 +1032,500 @@
             "ErrCd": "",
             "ErrMsg": ""
         }
+    },
+    "rcm_domestic": {
+        "kwargs": {
+            "supplier": "_Test Unregistered Supplier",
+            "qty": 1000,
+            "distance": 10,
+            "mode_of_transport": "Road",
+            "vehicle_no": "GJ05DL9009",
+            "is_reverse_charge": 1,
+            "is_in_state_rcm": 1,
+            "billing_address": "_Test Indian Registered Company-Billing"
+        },
+        "request_data": {
+            "Version": "1.1",
+            "TranDtls": {
+                "TaxSch": "GST",
+                "SupTyp": "RCMDOM",
+                "RegRev": "Y"
+            },
+            "DocDtls": {
+                "Typ": "INV",
+                "No": "test_invoice_no",
+                "Dt": "30/11/2026"
+            },
+            "SellerDtls": {
+                "Gstin": "URP",
+                "LglNm": "_Test Unregistered Supplier",
+                "TrdNm": "_Test Unregistered Supplier",
+                "Loc": "Test City",
+                "Pin": 171302,
+                "Stcd": "02",
+                "Addr1": "Test Address - 10"
+            },
+            "BuyerDtls": {
+                "Gstin": "02AMBPG7773M002",
+                "LglNm": "_Test Indian Registered Company",
+                "TrdNm": "_Test Indian Registered Company",
+                "Addr1": "Test Address - 1",
+                "Loc": "Test City",
+                "Pin": 171302,
+                "Stcd": "02",
+                "Pos": "02"
+            },
+            "ItemList": [
+                {
+                    "SlNo": "1",
+                    "PrdDesc": "Test Trading Goods 1",
+                    "IsServc": "N",
+                    "HsnCd": "61149090",
+                    "Unit": "NOS",
+                    "Qty": 1000.0,
+                    "UnitPrice": 100.0,
+                    "TotAmt": 100000.0,
+                    "Discount": 0,
+                    "AssAmt": 100000.0,
+                    "GstRt": 18.0,
+                    "IgstAmt": 0.0,
+                    "CgstAmt": 9000.0,
+                    "SgstAmt": 9000.0,
+                    "CesRt": 0.0,
+                    "CesAmt": 0.0,
+                    "CesNonAdvlAmt": 0.0,
+                    "OthChrg": 0,
+                    "TotItemVal": 100000.0
+                }
+            ],
+            "ValDtls": {
+                "AssVal": 100000.0,
+                "CgstVal": 9000.0,
+                "SgstVal": 9000.0,
+                "IgstVal": 0.0,
+                "CesVal": 0.0,
+                "Discount": 0.0,
+                "RndOffAmt": 0.0,
+                "OthChrg": 0,
+                "TotInvVal": 100000.0
+            }
+        },
+        "response_data": {
+            "success": true,
+            "message": "IRN generated successfully",
+            "result": {
+                "AckNo": 232210036700001,
+                "AckDt": "2026-11-30 12:00:00",
+                "Irn": "67fe73d101487d79deb225a531edfaba73fce90157d1f7128f3708437cb607c1",
+                "SignedInvoice": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkYXRhIjoie1wiVmVyc2lvblwiOiBcIjEuMVwiLCBcIlRyYW5EdGxzXCI6IHtcIlRheFNjaFwiOiBcIkdTVFwiLCBcIlN1cFR5cFwiOiBcIlJDTURPTVwiLCBcIlJlZ1JldlwiOiBcIllcIn0sIFwiRG9jRHRsc1wiOiB7XCJUeXBcIjogXCJJTlZcIiwgXCJOb1wiOiBcInRlc3RfaW52b2ljZV9ub1wiLCBcIkR0XCI6IFwiMzAvMTEvMjAyNlwifSwgXCJTZWxsZXJEdGxzXCI6IHtcIkdzdGluXCI6IFwiVVJQXCIsIFwiTGdsTm1cIjogXCJfVGVzdCBVbnJlZ2lzdGVyZWQgU3VwcGxpZXJcIiwgXCJUcmRObVwiOiBcIl9UZXN0IFVucmVnaXN0ZXJlZCBTdXBwbGllclwiLCBcIkxvY1wiOiBcIlRlc3QgQ2l0eVwiLCBcIlBpblwiOiAxNzEzMDIsIFwiU3RjZFwiOiBcIjAyXCIsIFwiQWRkcjFcIjogXCJUZXN0IEFkZHJlc3MgLSAxMFwifSwgXCJCdXllckR0bHNcIjoge1wiR3N0aW5cIjogXCIwMkFNQlBHNzc3M00wMDJcIiwgXCJMZ2xObVwiOiBcIl9UZXN0IEluZGlhbiBSZWdpc3RlcmVkIENvbXBhbnlcIiwgXCJUcmRObVwiOiBcIl9UZXN0IEluZGlhbiBSZWdpc3RlcmVkIENvbXBhbnlcIiwgXCJBZGRyMVwiOiBcIlRlc3QgQWRkcmVzcyAtIDFcIiwgXCJMb2NcIjogXCJUZXN0IENpdHlcIiwgXCJQaW5cIjogMTcxMzAyLCBcIlN0Y2RcIjogXCIwMlwiLCBcIlBvc1wiOiBcIjAyXCJ9LCBcIkl0ZW1MaXN0XCI6IFt7XCJTbE5vXCI6IFwiMVwiLCBcIlByZERlc2NcIjogXCJUZXN0IFRyYWRpbmcgR29vZHMgMVwiLCBcIklzU2VydmNcIjogXCJOXCIsIFwiSHNuQ2RcIjogXCI2MTE0OTA5MFwiLCBcIlVuaXRcIjogXCJOT1NcIiwgXCJRdHlcIjogMTAwMC4wLCBcIlVuaXRQcmljZVwiOiAxMDAuMCwgXCJUb3RBbXRcIjogMTAwMDAwLjAsIFwiRGlzY291bnRcIjogMCwgXCJBc3NBbXRcIjogMTAwMDAwLjAsIFwiR3N0UnRcIjogMTguMCwgXCJJZ3N0QW10XCI6IDAuMCwgXCJDZ3N0QW10XCI6IDkwMDAuMCwgXCJTZ3N0QW10XCI6IDkwMDAuMCwgXCJDZXNSdFwiOiAwLjAsIFwiQ2VzQW10XCI6IDAuMCwgXCJDZXNOb25BZHZsQW10XCI6IDAuMCwgXCJPdGhDaHJnXCI6IDAsIFwiVG90SXRlbVZhbFwiOiAxMDAwMDAuMH1dLCBcIlZhbER0bHNcIjoge1wiQXNzVmFsXCI6IDEwMDAwMC4wLCBcIkNnc3RWYWxcIjogOTAwMC4wLCBcIlNnc3RWYWxcIjogOTAwMC4wLCBcIklnc3RWYWxcIjogMC4wLCBcIkNlc1ZhbFwiOiAwLjAsIFwiRGlzY291bnRcIjogMC4wLCBcIlJuZE9mZkFtdFwiOiAwLjAsIFwiT3RoQ2hyZ1wiOiAwLCBcIlRvdEludlZhbFwiOiAxMDAwMDAuMH0sIFwiSXJuXCI6IFwiNjdmZTczZDEwMTQ4N2Q3OWRlYjIyNWE1MzFlZGZhYmE3M2ZjZTkwMTU3ZDFmNzEyOGYzNzA4NDM3Y2I2MDdjMVwifSJ9.C_lOH8DZlT_ppR-JTpTtOcOwq9UWSJ7IAjXiWv4W6HA",
+                "SignedQRCode": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkYXRhIjoie1wiU2VsbGVyR3N0aW5cIjogXCJVUlBcIiwgXCJCdXllckdzdGluXCI6IFwiMDJBTUJQRzc3NzNNMDAyXCIsIFwiSXJuXCI6IFwiNjdmZTczZDEwMTQ4N2Q3OWRlYjIyNWE1MzFlZGZhYmE3M2ZjZTkwMTU3ZDFmNzEyOGYzNzA4NDM3Y2I2MDdjMVwifSJ9.RN7x9LBquCos_kLe3w38FS-j9rejjppd2bph8CmGkQM",
+                "Status": "ACT",
+                "EwbNo": null,
+                "EwbDt": null,
+                "EwbValidTill": null,
+                "Remarks": null
+            }
+        }
+    },
+    "rcm_domestic_return": {
+        "request_data": {
+            "Version": "1.1",
+            "TranDtls": {
+                "TaxSch": "GST",
+                "SupTyp": "RCMDOM",
+                "RegRev": "Y"
+            },
+            "DocDtls": {
+                "Typ": "CRN",
+                "No": "test_invoice_no",
+                "Dt": "30/11/2026"
+            },
+            "SellerDtls": {
+                "Gstin": "URP",
+                "LglNm": "_Test Unregistered Supplier",
+                "TrdNm": "_Test Unregistered Supplier",
+                "Loc": "Test City",
+                "Pin": 171302,
+                "Stcd": "02",
+                "Addr1": "Test Address - 10"
+            },
+            "BuyerDtls": {
+                "Gstin": "02AMBPG7773M002",
+                "LglNm": "_Test Indian Registered Company",
+                "TrdNm": "_Test Indian Registered Company",
+                "Addr1": "Test Address - 1",
+                "Loc": "Test City",
+                "Pin": 171302,
+                "Stcd": "02",
+                "Pos": "02"
+            },
+            "ItemList": [
+                {
+                    "SlNo": "1",
+                    "PrdDesc": "Test Trading Goods 1",
+                    "IsServc": "N",
+                    "HsnCd": "61149090",
+                    "Unit": "NOS",
+                    "Qty": 1000.0,
+                    "UnitPrice": 100.0,
+                    "TotAmt": 100000.0,
+                    "Discount": 0,
+                    "AssAmt": 100000.0,
+                    "GstRt": 18.0,
+                    "IgstAmt": 0.0,
+                    "CgstAmt": 9000.0,
+                    "SgstAmt": 9000.0,
+                    "CesRt": 0.0,
+                    "CesAmt": 0.0,
+                    "CesNonAdvlAmt": 0.0,
+                    "OthChrg": 0,
+                    "TotItemVal": 100000.0
+                }
+            ],
+            "ValDtls": {
+                "AssVal": 100000.0,
+                "CgstVal": 9000.0,
+                "SgstVal": 9000.0,
+                "IgstVal": 0.0,
+                "CesVal": 0.0,
+                "Discount": 0.0,
+                "RndOffAmt": -0.0,
+                "OthChrg": 0,
+                "TotInvVal": 100000.0
+            },
+            "RefDtls": {
+                "PrecDocDtls": [
+                    {
+                        "InvNo": "PINV-26-00146",
+                        "InvDt": "30/11/2026"
+                    }
+                ]
+            }
+        },
+        "response_data": {
+            "success": true,
+            "message": "IRN generated successfully",
+            "result": {
+                "AckNo": 232210036700001,
+                "AckDt": "2026-11-30 12:00:00",
+                "Irn": "efc7504c775ed5efb1d9083faf1fd4ef18552fdd5c8a6567132f2c4ab1f902dc",
+                "SignedInvoice": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkYXRhIjoie1wiVmVyc2lvblwiOiBcIjEuMVwiLCBcIlRyYW5EdGxzXCI6IHtcIlRheFNjaFwiOiBcIkdTVFwiLCBcIlN1cFR5cFwiOiBcIlJDTURPTVwiLCBcIlJlZ1JldlwiOiBcIllcIn0sIFwiRG9jRHRsc1wiOiB7XCJUeXBcIjogXCJDUk5cIiwgXCJOb1wiOiBcInRlc3RfaW52b2ljZV9ub1wiLCBcIkR0XCI6IFwiMzAvMTEvMjAyNlwifSwgXCJTZWxsZXJEdGxzXCI6IHtcIkdzdGluXCI6IFwiVVJQXCIsIFwiTGdsTm1cIjogXCJfVGVzdCBVbnJlZ2lzdGVyZWQgU3VwcGxpZXJcIiwgXCJUcmRObVwiOiBcIl9UZXN0IFVucmVnaXN0ZXJlZCBTdXBwbGllclwiLCBcIkxvY1wiOiBcIlRlc3QgQ2l0eVwiLCBcIlBpblwiOiAxNzEzMDIsIFwiU3RjZFwiOiBcIjAyXCIsIFwiQWRkcjFcIjogXCJUZXN0IEFkZHJlc3MgLSAxMFwifSwgXCJCdXllckR0bHNcIjoge1wiR3N0aW5cIjogXCIwMkFNQlBHNzc3M00wMDJcIiwgXCJMZ2xObVwiOiBcIl9UZXN0IEluZGlhbiBSZWdpc3RlcmVkIENvbXBhbnlcIiwgXCJUcmRObVwiOiBcIl9UZXN0IEluZGlhbiBSZWdpc3RlcmVkIENvbXBhbnlcIiwgXCJBZGRyMVwiOiBcIlRlc3QgQWRkcmVzcyAtIDFcIiwgXCJMb2NcIjogXCJUZXN0IENpdHlcIiwgXCJQaW5cIjogMTcxMzAyLCBcIlN0Y2RcIjogXCIwMlwiLCBcIlBvc1wiOiBcIjAyXCJ9LCBcIkl0ZW1MaXN0XCI6IFt7XCJTbE5vXCI6IFwiMVwiLCBcIlByZERlc2NcIjogXCJUZXN0IFRyYWRpbmcgR29vZHMgMVwiLCBcIklzU2VydmNcIjogXCJOXCIsIFwiSHNuQ2RcIjogXCI2MTE0OTA5MFwiLCBcIlVuaXRcIjogXCJOT1NcIiwgXCJRdHlcIjogMTAwMC4wLCBcIlVuaXRQcmljZVwiOiAxMDAuMCwgXCJUb3RBbXRcIjogMTAwMDAwLjAsIFwiRGlzY291bnRcIjogMCwgXCJBc3NBbXRcIjogMTAwMDAwLjAsIFwiR3N0UnRcIjogMTguMCwgXCJJZ3N0QW10XCI6IDAuMCwgXCJDZ3N0QW10XCI6IDkwMDAuMCwgXCJTZ3N0QW10XCI6IDkwMDAuMCwgXCJDZXNSdFwiOiAwLjAsIFwiQ2VzQW10XCI6IDAuMCwgXCJDZXNOb25BZHZsQW10XCI6IDAuMCwgXCJPdGhDaHJnXCI6IDAsIFwiVG90SXRlbVZhbFwiOiAxMDAwMDAuMH1dLCBcIlZhbER0bHNcIjoge1wiQXNzVmFsXCI6IDEwMDAwMC4wLCBcIkNnc3RWYWxcIjogOTAwMC4wLCBcIlNnc3RWYWxcIjogOTAwMC4wLCBcIklnc3RWYWxcIjogMC4wLCBcIkNlc1ZhbFwiOiAwLjAsIFwiRGlzY291bnRcIjogMC4wLCBcIlJuZE9mZkFtdFwiOiAtMC4wLCBcIk90aENocmdcIjogMCwgXCJUb3RJbnZWYWxcIjogMTAwMDAwLjB9LCBcIlJlZkR0bHNcIjoge1wiUHJlY0RvY0R0bHNcIjogW3tcIkludk5vXCI6IFwiUElOVi0yNi0wMDE0NlwiLCBcIkludkR0XCI6IFwiMzAvMTEvMjAyNlwifV19LCBcIklyblwiOiBcImVmYzc1MDRjNzc1ZWQ1ZWZiMWQ5MDgzZmFmMWZkNGVmMTg1NTJmZGQ1YzhhNjU2NzEzMmYyYzRhYjFmOTAyZGNcIn0ifQ.mEOddJ2ZQRSC95oytV83o6fXmgdmMbiKZPhmd66DHBY",
+                "SignedQRCode": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkYXRhIjoie1wiU2VsbGVyR3N0aW5cIjogXCJVUlBcIiwgXCJCdXllckdzdGluXCI6IFwiMDJBTUJQRzc3NzNNMDAyXCIsIFwiSXJuXCI6IFwiZWZjNzUwNGM3NzVlZDVlZmIxZDkwODNmYWYxZmQ0ZWYxODU1MmZkZDVjOGE2NTY3MTMyZjJjNGFiMWY5MDJkY1wifSJ9.A5ZdP-o4LeesLV3ilGYLsx8P1KSmeGrYcx5GPrcN8jA",
+                "Status": "ACT",
+                "EwbNo": null,
+                "EwbDt": null,
+                "EwbValidTill": null,
+                "Remarks": null
+            }
+        }
+    },
+    "rcm_domestic_inter_state": {
+        "kwargs": {
+            "supplier": "_Test Unregistered Supplier",
+            "supplier_address": "_Test Unregistered Supplier KA-Billing",
+            "is_reverse_charge": 1,
+            "is_out_state_rcm": 1,
+            "rate": 500,
+            "billing_address": "_Test Indian Registered Company-Billing"
+        },
+        "request_data": {
+            "Version": "1.1",
+            "TranDtls": {
+                "TaxSch": "GST",
+                "SupTyp": "RCMDOM",
+                "RegRev": "Y"
+            },
+            "DocDtls": {
+                "Typ": "INV",
+                "No": "test_invoice_no",
+                "Dt": "30/11/2026"
+            },
+            "SellerDtls": {
+                "Gstin": "URP",
+                "LglNm": "_Test Unregistered Supplier",
+                "TrdNm": "_Test Unregistered Supplier",
+                "Loc": "Test City",
+                "Pin": 500055,
+                "Stcd": "36",
+                "Addr1": "Test Address - 11"
+            },
+            "BuyerDtls": {
+                "Gstin": "02AMBPG7773M002",
+                "LglNm": "_Test Indian Registered Company",
+                "TrdNm": "_Test Indian Registered Company",
+                "Addr1": "Test Address - 1",
+                "Loc": "Test City",
+                "Pin": 171302,
+                "Stcd": "02",
+                "Pos": "02"
+            },
+            "ItemList": [
+                {
+                    "SlNo": "1",
+                    "PrdDesc": "Test Trading Goods 1",
+                    "IsServc": "N",
+                    "HsnCd": "61149090",
+                    "Unit": "NOS",
+                    "Qty": 1.0,
+                    "UnitPrice": 500.0,
+                    "TotAmt": 500.0,
+                    "Discount": 0,
+                    "AssAmt": 500.0,
+                    "GstRt": 18.0,
+                    "IgstAmt": 90.0,
+                    "CgstAmt": 0.0,
+                    "SgstAmt": 0.0,
+                    "CesRt": 0.0,
+                    "CesAmt": 0.0,
+                    "CesNonAdvlAmt": 0.0,
+                    "OthChrg": 0,
+                    "TotItemVal": 500.0
+                },
+                {
+                    "SlNo": "2",
+                    "PrdDesc": "Test Service Item",
+                    "IsServc": "Y",
+                    "HsnCd": "999900",
+                    "Unit": "NOS",
+                    "Qty": 1.0,
+                    "UnitPrice": 1000.0,
+                    "TotAmt": 1000.0,
+                    "Discount": 0,
+                    "AssAmt": 1000.0,
+                    "GstRt": 18.0,
+                    "IgstAmt": 180.0,
+                    "CgstAmt": 0.0,
+                    "SgstAmt": 0.0,
+                    "CesRt": 0.0,
+                    "CesAmt": 0.0,
+                    "CesNonAdvlAmt": 0.0,
+                    "OthChrg": 0,
+                    "TotItemVal": 1000.0
+                }
+            ],
+            "ValDtls": {
+                "AssVal": 1500.0,
+                "CgstVal": 0.0,
+                "SgstVal": 0.0,
+                "IgstVal": 270.0,
+                "CesVal": 0.0,
+                "Discount": 0.0,
+                "RndOffAmt": 0.0,
+                "OthChrg": 0,
+                "TotInvVal": 1500.0
+            }
+        },
+        "response_data": {
+            "success": true,
+            "message": "IRN generated successfully",
+            "result": {
+                "AckNo": 232210036700001,
+                "AckDt": "2026-11-30 12:00:00",
+                "Irn": "37bfafab5aa7f40073b98f5ea9961e648ce1ce1ca7954c5c7619df72668ffe91",
+                "SignedInvoice": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkYXRhIjoie1wiVmVyc2lvblwiOiBcIjEuMVwiLCBcIlRyYW5EdGxzXCI6IHtcIlRheFNjaFwiOiBcIkdTVFwiLCBcIlN1cFR5cFwiOiBcIlJDTURPTVwiLCBcIlJlZ1JldlwiOiBcIllcIn0sIFwiRG9jRHRsc1wiOiB7XCJUeXBcIjogXCJJTlZcIiwgXCJOb1wiOiBcInRlc3RfaW52b2ljZV9ub1wiLCBcIkR0XCI6IFwiMzAvMTEvMjAyNlwifSwgXCJTZWxsZXJEdGxzXCI6IHtcIkdzdGluXCI6IFwiVVJQXCIsIFwiTGdsTm1cIjogXCJfVGVzdCBVbnJlZ2lzdGVyZWQgU3VwcGxpZXJcIiwgXCJUcmRObVwiOiBcIl9UZXN0IFVucmVnaXN0ZXJlZCBTdXBwbGllclwiLCBcIkxvY1wiOiBcIlRlc3QgQ2l0eVwiLCBcIlBpblwiOiA1MDAwNTUsIFwiU3RjZFwiOiBcIjM2XCIsIFwiQWRkcjFcIjogXCJUZXN0IEFkZHJlc3MgLSAxMVwifSwgXCJCdXllckR0bHNcIjoge1wiR3N0aW5cIjogXCIwMkFNQlBHNzc3M00wMDJcIiwgXCJMZ2xObVwiOiBcIl9UZXN0IEluZGlhbiBSZWdpc3RlcmVkIENvbXBhbnlcIiwgXCJUcmRObVwiOiBcIl9UZXN0IEluZGlhbiBSZWdpc3RlcmVkIENvbXBhbnlcIiwgXCJBZGRyMVwiOiBcIlRlc3QgQWRkcmVzcyAtIDFcIiwgXCJMb2NcIjogXCJUZXN0IENpdHlcIiwgXCJQaW5cIjogMTcxMzAyLCBcIlN0Y2RcIjogXCIwMlwiLCBcIlBvc1wiOiBcIjAyXCJ9LCBcIkl0ZW1MaXN0XCI6IFt7XCJTbE5vXCI6IFwiMVwiLCBcIlByZERlc2NcIjogXCJUZXN0IFRyYWRpbmcgR29vZHMgMVwiLCBcIklzU2VydmNcIjogXCJOXCIsIFwiSHNuQ2RcIjogXCI2MTE0OTA5MFwiLCBcIlVuaXRcIjogXCJOT1NcIiwgXCJRdHlcIjogMS4wLCBcIlVuaXRQcmljZVwiOiA1MDAuMCwgXCJUb3RBbXRcIjogNTAwLjAsIFwiRGlzY291bnRcIjogMCwgXCJBc3NBbXRcIjogNTAwLjAsIFwiR3N0UnRcIjogMTguMCwgXCJJZ3N0QW10XCI6IDkwLjAsIFwiQ2dzdEFtdFwiOiAwLjAsIFwiU2dzdEFtdFwiOiAwLjAsIFwiQ2VzUnRcIjogMC4wLCBcIkNlc0FtdFwiOiAwLjAsIFwiQ2VzTm9uQWR2bEFtdFwiOiAwLjAsIFwiT3RoQ2hyZ1wiOiAwLCBcIlRvdEl0ZW1WYWxcIjogNTAwLjB9LCB7XCJTbE5vXCI6IFwiMlwiLCBcIlByZERlc2NcIjogXCJUZXN0IFNlcnZpY2UgSXRlbVwiLCBcIklzU2VydmNcIjogXCJZXCIsIFwiSHNuQ2RcIjogXCI5OTk5MDBcIiwgXCJVbml0XCI6IFwiTk9TXCIsIFwiUXR5XCI6IDEuMCwgXCJVbml0UHJpY2VcIjogMTAwMC4wLCBcIlRvdEFtdFwiOiAxMDAwLjAsIFwiRGlzY291bnRcIjogMCwgXCJBc3NBbXRcIjogMTAwMC4wLCBcIkdzdFJ0XCI6IDE4LjAsIFwiSWdzdEFtdFwiOiAxODAuMCwgXCJDZ3N0QW10XCI6IDAuMCwgXCJTZ3N0QW10XCI6IDAuMCwgXCJDZXNSdFwiOiAwLjAsIFwiQ2VzQW10XCI6IDAuMCwgXCJDZXNOb25BZHZsQW10XCI6IDAuMCwgXCJPdGhDaHJnXCI6IDAsIFwiVG90SXRlbVZhbFwiOiAxMDAwLjB9XSwgXCJWYWxEdGxzXCI6IHtcIkFzc1ZhbFwiOiAxNTAwLjAsIFwiQ2dzdFZhbFwiOiAwLjAsIFwiU2dzdFZhbFwiOiAwLjAsIFwiSWdzdFZhbFwiOiAyNzAuMCwgXCJDZXNWYWxcIjogMC4wLCBcIkRpc2NvdW50XCI6IDAuMCwgXCJSbmRPZmZBbXRcIjogMC4wLCBcIk90aENocmdcIjogMCwgXCJUb3RJbnZWYWxcIjogMTUwMC4wfSwgXCJJcm5cIjogXCIzN2JmYWZhYjVhYTdmNDAwNzNiOThmNWVhOTk2MWU2NDhjZTFjZTFjYTc5NTRjNWM3NjE5ZGY3MjY2OGZmZTkxXCJ9In0.jQ_zPX9hzJy8CK_niaPDN3taopsyhQnIAnbkM5bhIVM",
+                "SignedQRCode": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkYXRhIjoie1wiU2VsbGVyR3N0aW5cIjogXCJVUlBcIiwgXCJCdXllckdzdGluXCI6IFwiMDJBTUJQRzc3NzNNMDAyXCIsIFwiSXJuXCI6IFwiMzdiZmFmYWI1YWE3ZjQwMDczYjk4ZjVlYTk5NjFlNjQ4Y2UxY2UxY2E3OTU0YzVjNzYxOWRmNzI2NjhmZmU5MVwifSJ9.z3hgZFLorQfwdKccYyhMmiyxNuXH1VrJKS_lpjPGxj4",
+                "Status": "ACT",
+                "EwbNo": null,
+                "EwbDt": null,
+                "EwbValidTill": null,
+                "Remarks": null
+            }
+        }
+    },
+    "rcm_import": {
+        "kwargs": {
+            "supplier": "_Test Registered Supplier",
+            "supplier_address": "_Test Registered Supplier-Billing-1",
+            "item_code": "_Test Service Item",
+            "is_reverse_charge": 1,
+            "is_out_state_rcm": 1,
+            "rate": 1000,
+            "billing_address": "_Test Indian Registered Company-Billing"
+        },
+        "request_data": {
+            "Version": "1.1",
+            "TranDtls": {
+                "TaxSch": "GST",
+                "SupTyp": "RCMIMP",
+                "RegRev": "Y"
+            },
+            "DocDtls": {
+                "Typ": "INV",
+                "No": "test_invoice_no",
+                "Dt": "30/11/2026"
+            },
+            "SellerDtls": {
+                "Gstin": "URP",
+                "LglNm": "_Test Registered Supplier",
+                "TrdNm": "_Test Registered Supplier",
+                "Loc": "Test City",
+                "Pin": 999999,
+                "Stcd": "96",
+                "Addr1": "Test Address - 7"
+            },
+            "BuyerDtls": {
+                "Gstin": "02AMBPG7773M002",
+                "LglNm": "_Test Indian Registered Company",
+                "TrdNm": "_Test Indian Registered Company",
+                "Addr1": "Test Address - 1",
+                "Loc": "Test City",
+                "Pin": 171302,
+                "Stcd": "02",
+                "Pos": "02"
+            },
+            "ItemList": [
+                {
+                    "SlNo": "1",
+                    "PrdDesc": "Test Service Item",
+                    "IsServc": "Y",
+                    "HsnCd": "999900",
+                    "Unit": "NOS",
+                    "Qty": 1.0,
+                    "UnitPrice": 1000.0,
+                    "TotAmt": 1000.0,
+                    "Discount": 0,
+                    "AssAmt": 1000.0,
+                    "GstRt": 18.0,
+                    "IgstAmt": 180.0,
+                    "CgstAmt": 0.0,
+                    "SgstAmt": 0.0,
+                    "CesRt": 0.0,
+                    "CesAmt": 0.0,
+                    "CesNonAdvlAmt": 0.0,
+                    "OthChrg": 0,
+                    "TotItemVal": 1000.0,
+                    "OrgCntry": "US"
+                }
+            ],
+            "ValDtls": {
+                "AssVal": 1000.0,
+                "CgstVal": 0.0,
+                "SgstVal": 0.0,
+                "IgstVal": 180.0,
+                "CesVal": 0.0,
+                "Discount": 0.0,
+                "RndOffAmt": 0.0,
+                "OthChrg": 0,
+                "TotInvVal": 1000.0
+            }
+        },
+        "response_data": {
+            "success": true,
+            "message": "IRN generated successfully",
+            "result": {
+                "AckNo": 232210036700001,
+                "AckDt": "2026-11-30 12:00:00",
+                "Irn": "bef0e16afa5320ab474f22cda7afc0107c5ac197307d9242d9aa9108749a6226",
+                "SignedInvoice": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkYXRhIjoie1wiVmVyc2lvblwiOiBcIjEuMVwiLCBcIlRyYW5EdGxzXCI6IHtcIlRheFNjaFwiOiBcIkdTVFwiLCBcIlN1cFR5cFwiOiBcIlJDTUlNUFwiLCBcIlJlZ1JldlwiOiBcIllcIn0sIFwiRG9jRHRsc1wiOiB7XCJUeXBcIjogXCJJTlZcIiwgXCJOb1wiOiBcInRlc3RfaW52b2ljZV9ub1wiLCBcIkR0XCI6IFwiMzAvMTEvMjAyNlwifSwgXCJTZWxsZXJEdGxzXCI6IHtcIkdzdGluXCI6IFwiVVJQXCIsIFwiTGdsTm1cIjogXCJfVGVzdCBSZWdpc3RlcmVkIFN1cHBsaWVyXCIsIFwiVHJkTm1cIjogXCJfVGVzdCBSZWdpc3RlcmVkIFN1cHBsaWVyXCIsIFwiTG9jXCI6IFwiVGVzdCBDaXR5XCIsIFwiUGluXCI6IDk5OTk5OSwgXCJTdGNkXCI6IFwiOTZcIiwgXCJBZGRyMVwiOiBcIlRlc3QgQWRkcmVzcyAtIDdcIn0sIFwiQnV5ZXJEdGxzXCI6IHtcIkdzdGluXCI6IFwiMDJBTUJQRzc3NzNNMDAyXCIsIFwiTGdsTm1cIjogXCJfVGVzdCBJbmRpYW4gUmVnaXN0ZXJlZCBDb21wYW55XCIsIFwiVHJkTm1cIjogXCJfVGVzdCBJbmRpYW4gUmVnaXN0ZXJlZCBDb21wYW55XCIsIFwiQWRkcjFcIjogXCJUZXN0IEFkZHJlc3MgLSAxXCIsIFwiTG9jXCI6IFwiVGVzdCBDaXR5XCIsIFwiUGluXCI6IDE3MTMwMiwgXCJTdGNkXCI6IFwiMDJcIiwgXCJQb3NcIjogXCIwMlwifSwgXCJJdGVtTGlzdFwiOiBbe1wiU2xOb1wiOiBcIjFcIiwgXCJQcmREZXNjXCI6IFwiVGVzdCBTZXJ2aWNlIEl0ZW1cIiwgXCJJc1NlcnZjXCI6IFwiWVwiLCBcIkhzbkNkXCI6IFwiOTk5OTAwXCIsIFwiVW5pdFwiOiBcIk5PU1wiLCBcIlF0eVwiOiAxLjAsIFwiVW5pdFByaWNlXCI6IDEwMDAuMCwgXCJUb3RBbXRcIjogMTAwMC4wLCBcIkRpc2NvdW50XCI6IDAsIFwiQXNzQW10XCI6IDEwMDAuMCwgXCJHc3RSdFwiOiAxOC4wLCBcIklnc3RBbXRcIjogMTgwLjAsIFwiQ2dzdEFtdFwiOiAwLjAsIFwiU2dzdEFtdFwiOiAwLjAsIFwiQ2VzUnRcIjogMC4wLCBcIkNlc0FtdFwiOiAwLjAsIFwiQ2VzTm9uQWR2bEFtdFwiOiAwLjAsIFwiT3RoQ2hyZ1wiOiAwLCBcIlRvdEl0ZW1WYWxcIjogMTAwMC4wLCBcIk9yZ0NudHJ5XCI6IFwiVVNcIn1dLCBcIlZhbER0bHNcIjoge1wiQXNzVmFsXCI6IDEwMDAuMCwgXCJDZ3N0VmFsXCI6IDAuMCwgXCJTZ3N0VmFsXCI6IDAuMCwgXCJJZ3N0VmFsXCI6IDE4MC4wLCBcIkNlc1ZhbFwiOiAwLjAsIFwiRGlzY291bnRcIjogMC4wLCBcIlJuZE9mZkFtdFwiOiAwLjAsIFwiT3RoQ2hyZ1wiOiAwLCBcIlRvdEludlZhbFwiOiAxMDAwLjB9LCBcIklyblwiOiBcImJlZjBlMTZhZmE1MzIwYWI0NzRmMjJjZGE3YWZjMDEwN2M1YWMxOTczMDdkOTI0MmQ5YWE5MTA4NzQ5YTYyMjZcIn0ifQ.I-IIhfZRDWJRU6iYgY9VfgGFlv3FHoN6ssEiRRHK9bs",
+                "SignedQRCode": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkYXRhIjoie1wiU2VsbGVyR3N0aW5cIjogXCJVUlBcIiwgXCJCdXllckdzdGluXCI6IFwiMDJBTUJQRzc3NzNNMDAyXCIsIFwiSXJuXCI6IFwiYmVmMGUxNmFmYTUzMjBhYjQ3NGYyMmNkYTdhZmMwMTA3YzVhYzE5NzMwN2Q5MjQyZDlhYTkxMDg3NDlhNjIyNlwifSJ9.-rnvFeFmpPi0emUfyFTpI2PivBYcEb5ludOa1YEhnJE",
+                "Status": "ACT",
+                "EwbNo": null,
+                "EwbDt": null,
+                "EwbValidTill": null,
+                "Remarks": null
+            }
+        }
+    },
+    "rcm_duplicate_irn": {
+        "request_data": {
+            "Version": "1.1",
+            "TranDtls": {
+                "TaxSch": "GST",
+                "SupTyp": "RCMDOM",
+                "RegRev": "Y"
+            },
+            "DocDtls": {
+                "Typ": "INV",
+                "No": "test_invoice_no",
+                "Dt": "30/11/2026"
+            },
+            "SellerDtls": {
+                "Gstin": "URP",
+                "LglNm": "_Test Unregistered Supplier",
+                "TrdNm": "_Test Unregistered Supplier",
+                "Loc": "Test City",
+                "Pin": 171302,
+                "Stcd": "02",
+                "Addr1": "Test Address - 10"
+            },
+            "BuyerDtls": {
+                "Gstin": "02AMBPG7773M002",
+                "LglNm": "_Test Indian Registered Company",
+                "TrdNm": "_Test Indian Registered Company",
+                "Addr1": "Test Address - 1",
+                "Loc": "Test City",
+                "Pin": 171302,
+                "Stcd": "02",
+                "Pos": "02"
+            },
+            "ItemList": [
+                {
+                    "SlNo": "1",
+                    "PrdDesc": "Test Trading Goods 1",
+                    "IsServc": "N",
+                    "HsnCd": "61149090",
+                    "Unit": "NOS",
+                    "Qty": 1000.0,
+                    "UnitPrice": 100.0,
+                    "TotAmt": 100000.0,
+                    "Discount": 0,
+                    "AssAmt": 100000.0,
+                    "GstRt": 18.0,
+                    "IgstAmt": 0.0,
+                    "CgstAmt": 9000.0,
+                    "SgstAmt": 9000.0,
+                    "CesRt": 0.0,
+                    "CesAmt": 0.0,
+                    "CesNonAdvlAmt": 0.0,
+                    "OthChrg": 0,
+                    "TotItemVal": 100000.0
+                }
+            ],
+            "ValDtls": {
+                "AssVal": 100000.0,
+                "CgstVal": 9000.0,
+                "SgstVal": 9000.0,
+                "IgstVal": 0.0,
+                "CesVal": 0.0,
+                "Discount": 0.0,
+                "RndOffAmt": 0.0,
+                "OthChrg": 0,
+                "TotInvVal": 100000.0
+            }
+        },
+        "response_data": {
+            "success": false,
+            "error_code": "2150",
+            "message": "2150 : Duplicate IRN",
+            "result": [
+                {
+                    "InfCd": "DUPIRN",
+                    "Desc": {
+                        "AckNo": 232210036700001,
+                        "AckDt": "2026-11-30 12:00:00",
+                        "Irn": "67fe73d101487d79deb225a531edfaba73fce90157d1f7128f3708437cb607c1"
+                    }
+                }
+            ]
+        },
+        "get_by_irn": {
+            "request_data": "irn=67fe73d101487d79deb225a531edfaba73fce90157d1f7128f3708437cb607c1",
+            "response_data": {
+                "success": true,
+                "message": "E-Invoice fetched successfully",
+                "result": {
+                    "AckNo": 232210036700001,
+                    "AckDt": "2026-11-30 12:00:00",
+                    "Irn": "67fe73d101487d79deb225a531edfaba73fce90157d1f7128f3708437cb607c1",
+                    "SignedInvoice": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkYXRhIjoie1wiVmVyc2lvblwiOiBcIjEuMVwiLCBcIlRyYW5EdGxzXCI6IHtcIlRheFNjaFwiOiBcIkdTVFwiLCBcIlN1cFR5cFwiOiBcIlJDTURPTVwiLCBcIlJlZ1JldlwiOiBcIllcIn0sIFwiRG9jRHRsc1wiOiB7XCJUeXBcIjogXCJJTlZcIiwgXCJOb1wiOiBcInRlc3RfaW52b2ljZV9ub1wiLCBcIkR0XCI6IFwiMzAvMTEvMjAyNlwifSwgXCJTZWxsZXJEdGxzXCI6IHtcIkdzdGluXCI6IFwiVVJQXCIsIFwiTGdsTm1cIjogXCJfVGVzdCBVbnJlZ2lzdGVyZWQgU3VwcGxpZXJcIiwgXCJUcmRObVwiOiBcIl9UZXN0IFVucmVnaXN0ZXJlZCBTdXBwbGllclwiLCBcIkxvY1wiOiBcIlRlc3QgQ2l0eVwiLCBcIlBpblwiOiAxNzEzMDIsIFwiU3RjZFwiOiBcIjAyXCIsIFwiQWRkcjFcIjogXCJUZXN0IEFkZHJlc3MgLSAxMFwifSwgXCJCdXllckR0bHNcIjoge1wiR3N0aW5cIjogXCIwMkFNQlBHNzc3M00wMDJcIiwgXCJMZ2xObVwiOiBcIl9UZXN0IEluZGlhbiBSZWdpc3RlcmVkIENvbXBhbnlcIiwgXCJUcmRObVwiOiBcIl9UZXN0IEluZGlhbiBSZWdpc3RlcmVkIENvbXBhbnlcIiwgXCJBZGRyMVwiOiBcIlRlc3QgQWRkcmVzcyAtIDFcIiwgXCJMb2NcIjogXCJUZXN0IENpdHlcIiwgXCJQaW5cIjogMTcxMzAyLCBcIlN0Y2RcIjogXCIwMlwiLCBcIlBvc1wiOiBcIjAyXCJ9LCBcIkl0ZW1MaXN0XCI6IFt7XCJTbE5vXCI6IFwiMVwiLCBcIlByZERlc2NcIjogXCJUZXN0IFRyYWRpbmcgR29vZHMgMVwiLCBcIklzU2VydmNcIjogXCJOXCIsIFwiSHNuQ2RcIjogXCI2MTE0OTA5MFwiLCBcIlVuaXRcIjogXCJOT1NcIiwgXCJRdHlcIjogMTAwMC4wLCBcIlVuaXRQcmljZVwiOiAxMDAuMCwgXCJUb3RBbXRcIjogMTAwMDAwLjAsIFwiRGlzY291bnRcIjogMCwgXCJBc3NBbXRcIjogMTAwMDAwLjAsIFwiR3N0UnRcIjogMTguMCwgXCJJZ3N0QW10XCI6IDAuMCwgXCJDZ3N0QW10XCI6IDkwMDAuMCwgXCJTZ3N0QW10XCI6IDkwMDAuMCwgXCJDZXNSdFwiOiAwLjAsIFwiQ2VzQW10XCI6IDAuMCwgXCJDZXNOb25BZHZsQW10XCI6IDAuMCwgXCJPdGhDaHJnXCI6IDAsIFwiVG90SXRlbVZhbFwiOiAxMDAwMDAuMH1dLCBcIlZhbER0bHNcIjoge1wiQXNzVmFsXCI6IDEwMDAwMC4wLCBcIkNnc3RWYWxcIjogOTAwMC4wLCBcIlNnc3RWYWxcIjogOTAwMC4wLCBcIklnc3RWYWxcIjogMC4wLCBcIkNlc1ZhbFwiOiAwLjAsIFwiRGlzY291bnRcIjogMC4wLCBcIlJuZE9mZkFtdFwiOiAwLjAsIFwiT3RoQ2hyZ1wiOiAwLCBcIlRvdEludlZhbFwiOiAxMDAwMDAuMH0sIFwiSXJuXCI6IFwiNjdmZTczZDEwMTQ4N2Q3OWRlYjIyNWE1MzFlZGZhYmE3M2ZjZTkwMTU3ZDFmNzEyOGYzNzA4NDM3Y2I2MDdjMVwifSJ9.C_lOH8DZlT_ppR-JTpTtOcOwq9UWSJ7IAjXiWv4W6HA",
+                    "SignedQRCode": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkYXRhIjoie1wiU2VsbGVyR3N0aW5cIjogXCJVUlBcIiwgXCJCdXllckdzdGluXCI6IFwiMDJBTUJQRzc3NzNNMDAyXCIsIFwiSXJuXCI6IFwiNjdmZTczZDEwMTQ4N2Q3OWRlYjIyNWE1MzFlZGZhYmE3M2ZjZTkwMTU3ZDFmNzEyOGYzNzA4NDM3Y2I2MDdjMVwifSJ9.RN7x9LBquCos_kLe3w38FS-j9rejjppd2bph8CmGkQM",
+                    "Status": "ACT",
+                    "EwbNo": null,
+                    "EwbDt": null,
+                    "EwbValidTill": null,
+                    "Remarks": null
+                }
+            }
+        }
     }
 }

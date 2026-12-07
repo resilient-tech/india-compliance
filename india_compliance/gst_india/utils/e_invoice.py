@@ -78,6 +78,7 @@ from india_compliance.gst_india.utils import (
     run_or_report_failure,
     throw_server_down,
     update_onload,
+    validate_invoice_number,
 )
 from india_compliance.gst_india.utils.e_waybill import (
     _cancel_e_waybill,
@@ -532,6 +533,22 @@ def validate_e_invoice_doctype(doctype):
         )
 
 
+# Law: Rule 48(4) CGST Rules; Notfn 04/2026-CT dt 26.10.2026, w.e.f. 01.01.2027
+def is_rcm_self_invoice(doc):
+    return bool(
+        doc.doctype == "Purchase Invoice"
+        and doc.is_reverse_charge
+        and not doc.supplier_gstin
+        and doc.is_opening != "Yes"
+    )
+
+
+def get_party_address_field(doc):
+    # customer address on a Sales Invoice; the supplier (the seller) on a self-invoice.
+    # The company address needs no e-Invoice check: every GST invoice already requires it.
+    return ADDRESS_FIELDS[doc.doctype]["bill_from" if is_rcm_self_invoice(doc) else "bill_to"]
+
+
 def validate_e_invoice_applicability(doc, gst_settings=None, throw=True):
     def _throw(error, exc=NotApplicableError):
         if throw:
@@ -545,14 +562,23 @@ def validate_e_invoice_applicability(doc, gst_settings=None, throw=True):
             exc=AlreadyGeneratedError,
         )
 
-    if doc.company_gstin == doc.billing_address_gstin:
-        return _throw(_("e-Invoice is not applicable for invoices with same company and billing GSTIN"))
-
-    if not (doc.place_of_supply == "96-Other Countries" or doc.billing_address_gstin):
-        return _throw(_("e-Invoice is not applicable for B2C invoices"))
-
     if not gst_settings:
         gst_settings = frappe.get_cached_doc("GST Settings")
+
+    if doc.doctype == "Purchase Invoice":
+        if not is_rcm_self_invoice(doc):
+            return _throw(
+                _(
+                    "e-Invoice is applicable only for reverse charge Purchase Invoices"
+                    " from unregistered suppliers or for import of services"
+                )
+            )
+
+    elif doc.company_gstin == doc.billing_address_gstin:
+        return _throw(_("e-Invoice is not applicable for invoices with same company and billing GSTIN"))
+
+    elif not (doc.place_of_supply == "96-Other Countries" or doc.billing_address_gstin):
+        return _throw(_("e-Invoice is not applicable for B2C invoices"))
 
     if not gst_settings.enable_e_invoice:
         return _throw(_("e-Invoice is not enabled in GST Settings"))
@@ -568,10 +594,14 @@ def validate_e_invoice_applicability(doc, gst_settings=None, throw=True):
             exc=NotApplicableError,
         )
 
-    applicability_date = get_e_invoice_applicability_date(doc.company, gst_settings, throw)
+    applicability_date = get_e_invoice_applicability_date(doc.company, gst_settings, throw, doc.doctype)
 
     if not applicability_date:
         return _throw(_("e-Invoice is not applicable for company {0}").format(doc.company))
+
+    # NIC sandbox gives a self-invoice an IRN for any date
+    if gst_settings.sandbox_mode and doc.doctype == "Purchase Invoice":
+        return True
 
     if getdate(applicability_date) > getdate(doc.posting_date):
         return _throw(
@@ -599,9 +629,21 @@ def validate_fields_and_set_status_for_e_invoice(doc, gst_settings=None):
         doc.einvoice_status = "Not Applicable"
         return
 
+    is_self_invoice = is_rcm_self_invoice(doc)
+    party_address_field = get_party_address_field(doc)
+
+    if is_self_invoice and not validate_invoice_number(doc, throw=False):
+        frappe.throw(
+            _(
+                "Transaction Name must be 16 characters or fewer, start with a letter or digit and"
+                " contain only letters, digits, dash (-) and slash (/) to generate an e-Invoice"
+            ),
+            title=_("Invalid GST Transaction Name"),
+        )
+
     validate_mandatory_fields(
         doc,
-        "customer_address",
+        party_address_field,
         _("{0} is a mandatory field for generating e-Invoices"),
     )
 
@@ -612,8 +654,9 @@ def validate_fields_and_set_status_for_e_invoice(doc, gst_settings=None):
         message=_("Since HSN/SAC Code is mandatory for generating e-Invoices.<br>"),
     )
 
-    if is_foreign_doc(doc):
-        country = frappe.db.get_value("Address", doc.customer_address, "country")
+    # RCMIMP sends the supplier's country on every item
+    if is_foreign_doc(doc) or (is_self_invoice and doc.gst_category == "Overseas"):
+        country = frappe.db.get_value("Address", doc.get(party_address_field), "country")
         get_validated_country_code(country)
 
     if doc.docstatus == 1 and not doc.irn:
@@ -744,6 +787,7 @@ class EInvoiceData(GSTTransactionData):
     def __init__(self, doc):
         super().__init__(doc)
         validate_e_invoice_doctype(doc.doctype)
+        self.is_self_invoice = is_rcm_self_invoice(doc)
 
     def get_data(self):
         self.validate_transaction()
@@ -759,7 +803,7 @@ class EInvoiceData(GSTTransactionData):
 
         validate_mandatory_fields(
             self.doc,
-            "customer_address",
+            get_party_address_field(self.doc),
             _("{0} is a mandatory field for generating e-Invoices"),
         )
 

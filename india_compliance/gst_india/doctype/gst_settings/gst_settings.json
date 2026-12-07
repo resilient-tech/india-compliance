@@ -57,6 +57,7 @@
   "apply_e_invoice_only_for_selected_companies",
   "e_invoice_applicable_from",
   "e_invoice_applicable_companies",
+  "e_invoice_from_pi_applicable_from",
   "gstr_1_section_break",
   "enable_gstr_1_api",
   "compare_unfiled_data",
@@ -329,6 +330,13 @@
    "fieldtype": "Table",
    "label": "e-Invoice Applicable Companies",
    "options": "e-Invoice Applicable Company"
+  },
+  {
+   "depends_on": "eval: doc.enable_e_invoice",
+   "description": "Reverse charge self-invoices dated on or after this date need an e-Invoice",
+   "fieldname": "e_invoice_from_pi_applicable_from",
+   "fieldtype": "Date",
+   "label": "e-Invoice from Purchase Invoice Applicable From"
   },
   {
    "fieldname": "gst_uom_map",
@@ -685,7 +693,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-10-02 18:17:58.186726",
+ "modified": "2026-12-01 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "GST India",
  "name": "GST Settings",
