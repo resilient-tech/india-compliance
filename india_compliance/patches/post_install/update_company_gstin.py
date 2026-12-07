@@ -1,5 +1,6 @@
 import click
 import frappe
+from frappe.utils import cint
 
 from india_compliance.gst_india.utils import get_all_gst_accounts, get_gstin_list
 
@@ -169,17 +170,7 @@ def get_pending_voucher_types(gst_accounts):
 
 
 def toggle_allow_on_submit(allow=True, voucher_types=None):
-<<<<<<< HEAD
-    custom_field = frappe.qb.DocType("Custom Field")
-    query = (
-        frappe.qb.update(custom_field)
-        .set(custom_field.allow_on_submit, bool(allow))
-        .where(custom_field.fieldname == "company_gstin")
-    )
-
-=======
     filters = {"fieldname": "company_gstin", "allow_on_submit": cint(not allow)}
->>>>>>> 5e37e17 (fix: check company access in GST Balance and warn on missing company GSTIN)
     if voucher_types:
         filters["dt"] = ("in", voucher_types)
 
