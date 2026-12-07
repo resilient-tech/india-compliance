@@ -42,7 +42,6 @@ class GSTTransactionData:
         self.transaction_details = frappe._dict()
 
         self.party_name_field = "customer_name"
-        self.is_purchase_rcm = False
 
         if self.doc.doctype in (
             "Purchase Invoice",
@@ -51,9 +50,6 @@ class GSTTransactionData:
             "Stock Entry",
         ):
             self.party_name_field = "supplier_name"
-            if self.doc.get("is_reverse_charge") == 1:
-                # for with reverse charge in purchase, do not compute taxes
-                self.is_purchase_rcm = True
 
         self.party_name = self.doc.get(self.party_name_field)
 
@@ -80,9 +76,6 @@ class GSTTransactionData:
 
             if row.gst_treatment in TAXABLE_GST_TREATMENTS:
                 total_taxable_value += taxable_value
-
-            if self.is_purchase_rcm:
-                continue
 
             # eg: Skip reverse charge tax for e-Waybill
             if self.doc.get("is_reverse_charge") and getattr(self, "exclude_reverse_charge_tax", False):

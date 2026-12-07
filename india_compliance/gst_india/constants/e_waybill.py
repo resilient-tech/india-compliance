@@ -7,6 +7,19 @@ SANDBOX_SHIP_TO = {
     "pincode": 171302,
 }
 
+# e-Invoice sandbox: the GSTIN we log in as, and the other party of the invoice
+SANDBOX_USER = {
+    "gstin": "02AMBPG7773M002",
+    "state_number": "02",
+    "pincode": 171302,
+}
+
+SANDBOX_OTHER_PARTY = {
+    "gstin": "36AMBPG7773M002",
+    "state_number": "36",
+    "pincode": 500055,
+}
+
 selling_address = {
     "bill_from": "company_address",
     "bill_to": "customer_address",
