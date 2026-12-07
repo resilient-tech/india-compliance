@@ -831,7 +831,7 @@ class BuildExcel:
         return frappe._dict(
             {
                 "2A / 2B": ["inward_supply_bill_no", "inward_supply_cess"],
-                "Purchase Data": ["bill_no", "cess"],
+                "Purchase Data": ["purchase_bill_no", "purchase_cess"],
             }
         )
 
@@ -867,15 +867,10 @@ class BuildExcel:
 
         out = []
         fields = [d.get("fieldname") for d in column_list]
-        purchase_fields = [field.get("fieldname") for field in self.pr_columns]
         for row in data:
             new_row = {}
             for field in fields:
                 if field not in row:
-                    row[field] = None
-
-                # pur data in row (for invoice_summary) is polluted for Only in 2A/2B
-                if field in purchase_fields and not row.get("name"):
                     row[field] = None
 
                 self.assign_value(field, row, new_row)
@@ -1044,7 +1039,7 @@ class BuildExcel:
         self.pr_columns = [
             {
                 "label": "Bill No",
-                "fieldname": "bill_no",
+                "fieldname": "purchase_bill_no",
                 "compare_with": "inward_supply_bill_no",
                 "data_format": {
                     "horizontal": "left",
@@ -1057,7 +1052,7 @@ class BuildExcel:
             },
             {
                 "label": "Bill Date",
-                "fieldname": "bill_date",
+                "fieldname": "purchase_bill_date",
                 "compare_with": "inward_supply_bill_date",
                 "data_format": {
                     "horizontal": "center",
@@ -1069,8 +1064,8 @@ class BuildExcel:
                 },
             },
             {
-                "label": "GSTIN",
-                "fieldname": "supplier_gstin",
+                "label": "Supplier GSTIN",
+                "fieldname": "purchase_supplier_gstin",
                 "compare_with": "inward_supply_supplier_gstin",
                 "data_format": {
                     "horizontal": "left",
@@ -1083,7 +1078,7 @@ class BuildExcel:
             },
             {
                 "label": "Place of Supply",
-                "fieldname": "place_of_supply",
+                "fieldname": "purchase_place_of_supply",
                 "compare_with": "inward_supply_place_of_supply",
                 "data_format": {
                     "horizontal": "left",
@@ -1096,7 +1091,7 @@ class BuildExcel:
             },
             {
                 "label": "Reverse Charge",
-                "fieldname": "is_reverse_charge",
+                "fieldname": "purchase_is_reverse_charge",
                 "compare_with": "inward_supply_is_reverse_charge",
                 "data_format": {
                     "horizontal": "center",
@@ -1109,7 +1104,7 @@ class BuildExcel:
             },
             {
                 "label": "Taxable Value",
-                "fieldname": "taxable_value",
+                "fieldname": "purchase_taxable_value",
                 "compare_with": "inward_supply_taxable_value",
                 "fieldtype": "Float",
                 "data_format": {
@@ -1123,7 +1118,7 @@ class BuildExcel:
             },
             {
                 "label": "CGST",
-                "fieldname": "cgst",
+                "fieldname": "purchase_cgst",
                 "compare_with": "inward_supply_cgst",
                 "fieldtype": "Float",
                 "data_format": {
@@ -1137,7 +1132,7 @@ class BuildExcel:
             },
             {
                 "label": "SGST",
-                "fieldname": "sgst",
+                "fieldname": "purchase_sgst",
                 "compare_with": "inward_supply_sgst",
                 "fieldtype": "Float",
                 "data_format": {
@@ -1151,7 +1146,7 @@ class BuildExcel:
             },
             {
                 "label": "IGST",
-                "fieldname": "igst",
+                "fieldname": "purchase_igst",
                 "compare_with": "inward_supply_igst",
                 "fieldtype": "Float",
                 "data_format": {
@@ -1165,7 +1160,7 @@ class BuildExcel:
             },
             {
                 "label": "CESS",
-                "fieldname": "cess",
+                "fieldname": "purchase_cess",
                 "compare_with": "inward_supply_cess",
                 "fieldtype": "Float",
                 "data_format": {
@@ -1183,7 +1178,7 @@ class BuildExcel:
             {
                 "label": "Bill No",
                 "fieldname": "inward_supply_bill_no",
-                "compare_with": "bill_no",
+                "compare_with": "purchase_bill_no",
                 "data_format": {
                     "horizontal": "left",
                     "bg_color": self.COLOR_PALLATE.light_blue,
@@ -1196,7 +1191,7 @@ class BuildExcel:
             {
                 "label": "Bill Date",
                 "fieldname": "inward_supply_bill_date",
-                "compare_with": "bill_date",
+                "compare_with": "purchase_bill_date",
                 "data_format": {
                     "horizontal": "center",
                     "bg_color": self.COLOR_PALLATE.light_blue,
@@ -1207,9 +1202,9 @@ class BuildExcel:
                 },
             },
             {
-                "label": "GSTIN",
+                "label": "Supplier GSTIN",
                 "fieldname": "inward_supply_supplier_gstin",
-                "compare_with": "supplier_gstin",
+                "compare_with": "purchase_supplier_gstin",
                 "data_format": {
                     "horizontal": "left",
                     "bg_color": self.COLOR_PALLATE.light_blue,
@@ -1222,7 +1217,7 @@ class BuildExcel:
             {
                 "label": "Place of Supply",
                 "fieldname": "inward_supply_place_of_supply",
-                "compare_with": "place_of_supply",
+                "compare_with": "purchase_place_of_supply",
                 "data_format": {
                     "horizontal": "left",
                     "bg_color": self.COLOR_PALLATE.light_blue,
@@ -1235,7 +1230,7 @@ class BuildExcel:
             {
                 "label": "Reverse Charge",
                 "fieldname": "inward_supply_is_reverse_charge",
-                "compare_with": "is_reverse_charge",
+                "compare_with": "purchase_is_reverse_charge",
                 "data_format": {
                     "horizontal": "center",
                     "bg_color": self.COLOR_PALLATE.light_blue,
@@ -1248,7 +1243,7 @@ class BuildExcel:
             {
                 "label": "Taxable Value",
                 "fieldname": "inward_supply_taxable_value",
-                "compare_with": "taxable_value",
+                "compare_with": "purchase_taxable_value",
                 "fieldtype": "Float",
                 "data_format": {
                     "number_format": "0.00",
@@ -1262,7 +1257,7 @@ class BuildExcel:
             {
                 "label": "CGST",
                 "fieldname": "inward_supply_cgst",
-                "compare_with": "cgst",
+                "compare_with": "purchase_cgst",
                 "fieldtype": "Float",
                 "data_format": {
                     "number_format": "0.00",
@@ -1276,7 +1271,7 @@ class BuildExcel:
             {
                 "label": "SGST",
                 "fieldname": "inward_supply_sgst",
-                "compare_with": "sgst",
+                "compare_with": "purchase_sgst",
                 "fieldtype": "Float",
                 "data_format": {
                     "number_format": "0.00",
@@ -1290,7 +1285,7 @@ class BuildExcel:
             {
                 "label": "IGST",
                 "fieldname": "inward_supply_igst",
-                "compare_with": "igst",
+                "compare_with": "purchase_igst",
                 "fieldtype": "Float",
                 "data_format": {
                     "number_format": "0.00",
@@ -1304,7 +1299,7 @@ class BuildExcel:
             {
                 "label": "CESS",
                 "fieldname": "inward_supply_cess",
-                "compare_with": "cess",
+                "compare_with": "purchase_cess",
                 "fieldtype": "Float",
                 "data_format": {
                     "number_format": "0.00",
@@ -1457,6 +1452,40 @@ class BuildExcel:
                 "header_format": {"width": 15},
             },
         ]
+
+        if self.doc.company_gstin == "All":
+            self.inward_supply_columns.insert(
+                3,
+                {
+                    "label": "Company GSTIN",
+                    "fieldname": "inward_supply_company_gstin",
+                    "compare_with": "purchase_company_gstin",
+                    "data_format": {
+                        "horizontal": "left",
+                        "bg_color": self.COLOR_PALLATE.light_blue,
+                    },
+                    "header_format": {
+                        "bg_color": self.COLOR_PALLATE.sky_blue,
+                        "width": 15,
+                    },
+                },
+            )
+            self.pr_columns.insert(
+                3,
+                {
+                    "label": "Company GSTIN",
+                    "fieldname": "purchase_company_gstin",
+                    "compare_with": "inward_supply_company_gstin",
+                    "data_format": {
+                        "horizontal": "left",
+                        "bg_color": self.COLOR_PALLATE.light_green,
+                    },
+                    "header_format": {
+                        "bg_color": self.COLOR_PALLATE.green,
+                        "width": 15,
+                    },
+                },
+            )
 
         inv_columns.extend(self.inward_supply_columns)
         inv_columns.extend(self.pr_columns)

@@ -612,6 +612,54 @@ class TestGSTR2b(TestGSTRMixin, FrappeTestCase):
             ["MULTI-FILE-1", "MULTI-FILE-2"],
         )
 
+    @patch("india_compliance.gst_india.utils.gstr_2.can_fetch_gstin_info", return_value=True)
+    @patch("india_compliance.gst_india.utils.gstr_2.update_gstr_returns_info")
+    @patch("india_compliance.gst_india.utils.gstr_2.GSTR2bAPI")
+    def test_not_generated_period_with_3b_filed_is_not_regenerated(self, gstr_2b_api, returns_info, _):
+        """GSTN refuses to regenerate 2B once 3B is filed (IMS2B007), and later periods went undownloaded."""
+        filed_in_log, filed_on_portal, unfiled, generated = "042020", "052020", "062020", "072020"
+        frappe.get_doc(
+            doctype="GST Return Log",
+            company=self.company,
+            gstin=self.gstin,
+            return_type="GSTR3B",
+            return_period=filed_in_log,
+            filing_status="Filed",
+            acknowledgement_number="AA0104200000001",
+        ).insert(ignore_if_duplicate=True)
+        returns_info.return_value = [{"rtntype": "GSTR3B", "ret_prd": filed_on_portal, "status": "Filed"}]
+
+        supplier = self.test_data["data"]["docdata"]["b2b"][0]
+        data = frappe._dict(
+            gstin=self.gstin,
+            gendt=self.test_data["data"]["gendt"],
+            docdata={"b2b": [{**supplier, "inv": [{**supplier["inv"][0], "inum": "AFTER-NOT-GENERATED"}]}]},
+        )
+        gstr_2b_api.return_value.get_data.side_effect = lambda return_period, file_num=None: (
+            frappe._dict(data=data)
+            if return_period == generated
+            else frappe._dict(error_type="not_generated")
+        )
+
+        with patch("frappe.publish_realtime") as publish:
+            download_gstr_2b(self.gstin, [filed_in_log, filed_on_portal, unfiled, generated])
+
+        for period in (filed_in_log, filed_on_portal):
+            self.assertDocumentEqual(
+                {"data_not_found": 1, "dont_redownload": 1},
+                frappe.get_doc(
+                    self.log_doctype,
+                    {"gstin": self.gstin, "return_type": ReturnType.GSTR2B.value, "return_period": period},
+                ),
+            )
+
+        regenerate = [call.args[1] for call in publish.call_args_list if call.args[0] == "regenerate_gstr_2b"]
+        self.assertEqual(regenerate, [{"gstin": self.gstin, "return_period": unfiled}])
+        self.assertEqual(
+            frappe.db.get_value(self.doctype, {"bill_no": "AFTER-NOT-GENERATED"}, "return_period_2b"),
+            generated,
+        )
+
     def test_same_bill_number_of_another_financial_year_is_settled_on_its_own(self):
         period = "082020"
         supplier = self.test_data["data"]["docdata"]["b2b"][0]

@@ -25,7 +25,6 @@ from india_compliance.gst_india.doctype.isd_distribution_invoice.test_isd_distri
     make_source_item,
     setup_isd_fixtures,
 )
-from india_compliance.gst_india.overrides.test_purchase_invoice import _gstr3b_filed
 from india_compliance.gst_india.utils.isd import (
     get_input_gst_accounts,
     sum_row_tax_by_type,
@@ -34,6 +33,7 @@ from india_compliance.gst_india.utils.itc_claim import (
     ITC_CLAIM_PERIOD_DEFERRED,
     format_period,
 )
+from india_compliance.gst_india.utils.tests import gstr_3b_filed_on_portal
 
 # The recipient shares the distribution invoice's link chain (ISD Source Item -> Purchase Invoice
 # Item -> Item Tax Template ...); those records already exist, so keep them out of dependency loading.
@@ -504,7 +504,7 @@ class IntegrationTestISDRecipientInvoice(FrappeTestCase):
         doc = self.create_receipent_doc()
         next_date = getdate(add_months(doc.posting_date, 1))
 
-        with _gstr3b_filed(doc.company_gstin, next_date):
+        with gstr_3b_filed_on_portal(doc.company_gstin, format_period(next_date)):
             doc.itc_claim_period = format_period(next_date)
             frappe.local.message_log = []
             doc.save()

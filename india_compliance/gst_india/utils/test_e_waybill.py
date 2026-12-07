@@ -24,10 +24,7 @@ from india_compliance.gst_india.constants import (
     SHIP_TO_GSTIN_APPLICABLE_DATE,
 )
 from india_compliance.gst_india.doctype.e_waybill_log.e_waybill_log import fetch_latest_data
-from india_compliance.gst_india.overrides.sales_invoice import (
-    cancel_e_waybill_e_invoice,
-    is_e_waybill_applicable,
-)
+from india_compliance.gst_india.overrides.sales_invoice import is_e_waybill_applicable
 from india_compliance.gst_india.overrides.test_subcontracting_transaction import (
     create_subcontracting_data,
 )
@@ -42,6 +39,7 @@ from india_compliance.gst_india.utils import (
 )
 from india_compliance.gst_india.utils.e_invoice import (
     auto_cancel_e_invoice_e_waybill,
+    cancel_e_waybill_e_invoice,
     retry_e_invoice_e_waybill_generation,
 )
 from india_compliance.gst_india.utils.e_waybill import (

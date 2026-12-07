@@ -21,9 +21,11 @@ from india_compliance.gst_india.utils import (
     merge_dicts,
     validate_gstin_permission,
 )
+from india_compliance.gst_india.utils.gstin_info import get_fy, update_gstr_returns_info
 from india_compliance.gst_india.utils.gstr_2 import gstr_2a, gstr_2b, ims
 from india_compliance.gst_india.utils.gstr_utils import ReturnType
 from india_compliance.gst_returns.fields.gstr2 import Category as GSTRCategory
+from india_compliance.setup_wizard import can_fetch_gstin_info
 
 GSTR_2A_ACTIONS = {
     "B2B": GSTRCategory.B2B,
@@ -173,9 +175,19 @@ def download_gstr_2b(gstin, return_periods):
         response = api.get_data(return_period)
 
         if response.error_type == "not_generated":
-            regeneration_period = return_period
-            # since current period is not generated, future periods will be non-downloadable
-            break
+            # GSTN cannot generate 2B once 3B for the period is filed
+            if is_gstr_3b_filed_on_portal(gstin, return_period):
+                create_import_log(
+                    gstin,
+                    ReturnType.GSTR2B.value,
+                    return_period,
+                    data_not_found=True,
+                    dont_redownload=True,
+                )
+            elif not regeneration_period:
+                regeneration_period = return_period
+
+            continue
 
         if response.error_type == "no_docs_found":
             create_import_log(gstin, ReturnType.GSTR2B.value, return_period, data_not_found=True)
@@ -241,6 +253,28 @@ def download_gstr_2b(gstin, return_periods):
             },
             user=frappe.session.user,
         )
+
+
+def is_gstr_3b_filed_on_portal(gstin, return_period):
+    # only the portal sync stores an ARN
+    if frappe.db.get_value(
+        "GST Return Log",
+        {"name": f"GSTR3B-{return_period}-{gstin}", "filing_status": "Filed"},
+        "acknowledgement_number",
+    ):
+        return True
+
+    if not can_fetch_gstin_info():
+        return False
+
+    # unknown status counts as unfiled: GEN2B then answers for the portal
+    company = get_party_for_gstin(gstin, "Company")
+    e_filed_list = update_gstr_returns_info(company, gstin, get_fy(return_period), throw=False) or []
+
+    return any(
+        info["rtntype"] == "GSTR3B" and info["ret_prd"] == return_period and info["status"] == "Filed"
+        for info in e_filed_list
+    )
 
 
 def download_ims_invoices(gstin, for_upload=False):
