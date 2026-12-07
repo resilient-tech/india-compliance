@@ -246,6 +246,16 @@ frappe.ui.form.on(DOCTYPE, {
         const data = frm.doc.__gst_data;
         if (!data?.status) return;
 
+        // a slow response for a GSTIN or period the user has since left
+        const { company_gstin, month_or_quarter, year } = frm.doc;
+        if (
+            data.return_log !==
+            `GSTR1-${india_compliance.get_period(month_or_quarter, year)}-${company_gstin}`
+        ) {
+            frm.doc.__gst_data = null;
+            return;
+        }
+
         frm.doc.file_nil_gstr1 = data.is_nil;
 
         // Toggle HTML fields

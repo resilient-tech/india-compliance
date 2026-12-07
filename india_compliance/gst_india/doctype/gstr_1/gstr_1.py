@@ -125,6 +125,7 @@ class GSTR1(Document):
         # failed while downloading gov data
         if only_books_data:
             data = gstr1_log.load_data("books", "books_summary")
+            data["return_log"] = gstr1_log.name
             data["status"] = gstr1_log.filing_status or "Not Filed"
             return data
 

@@ -570,6 +570,7 @@ class GenerateGSTR1(SummarizeGSTR1, ReconcileGSTR1, AggregateInvoices):
             return
 
         data = data
+        data["return_log"] = self.name
         data["status"] = self.filing_status or "Not Filed"
         data["acknowledgement_number"] = self.acknowledgement_number
         data["is_nil"] = self.is_nil

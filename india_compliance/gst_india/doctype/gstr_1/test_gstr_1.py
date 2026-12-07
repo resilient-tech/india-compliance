@@ -145,6 +145,9 @@ class TestGSTR1(IntegrationTestCase):
         books = frappe.get_doc("GST Return Log", log_name).get_json_for("books")
         self.assertIn(invoice.name, frappe.as_json(books))
 
+        # the form drops data whose return log is not the selected GSTIN and period
+        self.assertEqual(gstr1.generate_gstr1()["return_log"], log_name)
+
     @patch(
         "india_compliance.gst_india.doctype.gstr_1.gstr_1.get_gstr_1_return_status",
         return_value="Not Filed",
