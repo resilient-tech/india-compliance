@@ -1671,6 +1671,18 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         # only the error, no warning before it
         self.assertEqual(sum("Transaction Name" in str(message) for message in frappe.message_log), 1)
 
+        # a supplier address change after submit re-checks the e-Invoice status, as a save does
+        pi = create_purchase_invoice(**rcm_kwargs)
+        self.assertEqual(pi.einvoice_status, "Pending")
+
+        for supplier_address, expected_status in (
+            ("_Test Registered Supplier-Billing", "Not Applicable"),
+            ("_Test Unregistered Supplier-Billing", "Pending"),
+        ):
+            pi.supplier_address = supplier_address
+            pi.save()
+            self.assertEqual(frappe.db.get_value(pi.doctype, pi.name, "einvoice_status"), expected_status)
+
         # Purchase Invoices follow their own start date; Sales Invoices keep theirs
         frappe.db.set_single_value("GST Settings", "e_invoice_from_pi_applicable_from", "2045-05-18")
         pi = create_purchase_invoice(**rcm_kwargs)
