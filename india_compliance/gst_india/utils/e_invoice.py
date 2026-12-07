@@ -154,8 +154,10 @@ def generate_e_invoice(docname: str, throw: bool = True, doctype: str = "Sales I
                 exc=AlreadyGeneratedError,
             )
 
-        if settings.e_invoice_reporting_time_limit_days and getdate() > add_to_date(
-            doc.posting_date, days=settings.e_invoice_reporting_time_limit_days
+        if (
+            settings.e_invoice_reporting_time_limit_days
+            and not (settings.sandbox_mode and doc.doctype == "Purchase Invoice")
+            and getdate() > add_to_date(doc.posting_date, days=settings.e_invoice_reporting_time_limit_days)
         ):
             frappe.throw(
                 _(
