@@ -1242,6 +1242,20 @@ class TestEInvoice(IntegrationTestCase):
             " This could result in mismatch of item details in e-Waybill/e-Invoice with print format.",
         )
 
+        # a party address change re-checks the e-Invoice status, as a save does
+        si = create_sales_invoice(is_in_state=True)
+        self.assertEqual(si.einvoice_status, "Pending")
+
+        for customer_address, expected_status in (
+            ("_Test Unregistered Consignee-Shipping", "Not Applicable"),
+            ("_Test Registered Customer-Billing", "Pending"),
+        ):
+            si.customer_address = customer_address
+            si.save()
+            self.assertEqual(
+                frappe.db.get_value("Sales Invoice", si.name, "einvoice_status"), expected_status
+            )
+
     @responses.activate
     def test_e_invoice_for_duplicate_irn(self):
         test_data = self.e_invoice_test_data.get("goods_item_with_ewaybill")
@@ -1321,6 +1335,11 @@ class TestEInvoice(IntegrationTestCase):
         gst_settings.e_invoice_applicable_from = getdate("2021-01-02")
         gst_settings.save()
 
+        self.assertEqual(frappe.db.get_value("Sales Invoice", si.name, "einvoice_status"), "Failed")
+
+        # so does an address change after submit
+        si.customer_address = "_Test Unregistered Consignee-Shipping"
+        si.save()
         self.assertEqual(frappe.db.get_value("Sales Invoice", si.name, "einvoice_status"), "Failed")
 
         frappe.db.set_single_value("GST Settings", "e_invoice_applicable_from", e_invoice_applicable_from)
