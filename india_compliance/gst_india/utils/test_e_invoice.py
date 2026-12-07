@@ -1222,6 +1222,7 @@ class TestEInvoice(FrappeTestCase):
             )
 
     @responses.activate
+    @change_settings("GST Settings", {"enable_overseas_transactions": 1})
     def test_invoice_update_after_submit(self):
         frappe.db.set_single_value("GST Settings", {"auto_cancel_e_waybill": 0, "fetch_e_waybill_data": 0})
 
@@ -1241,6 +1242,35 @@ class TestEInvoice(FrappeTestCase):
             "You have already generated e-Waybill/e-Invoice for this document."
             " This could result in mismatch of item details in e-Waybill/e-Invoice with print format.",
         )
+
+        # a party address change re-checks the e-Invoice status, as a save does
+        si = create_sales_invoice(is_in_state=True)
+        self.assertEqual(si.einvoice_status, "Pending")
+
+        for customer_address, expected_status in (
+            ("_Test Unregistered Consignee-Shipping", "Not Applicable"),
+            ("_Test Registered Customer-Billing", "Pending"),
+        ):
+            si.customer_address = customer_address
+            si.save()
+            self.assertEqual(
+                frappe.db.get_value("Sales Invoice", si.name, "einvoice_status"), expected_status
+            )
+
+        # a Place of Supply change alone can turn an export into B2C: an overseas customer shipped to in India
+        si = create_sales_invoice(
+            customer="_Test Foreign Customer-1",
+            customer_address="_Test Foreign Customer-1-Billing",
+            shipping_address_name="_Test Foreign Customer-1-Shipping",
+            place_of_supply="96-Other Countries",
+            is_export_with_gst=1,
+            is_out_state=True,
+        )
+        self.assertEqual(si.einvoice_status, "Pending")
+
+        si.place_of_supply = "27-Maharashtra"
+        si.save()
+        self.assertEqual(frappe.db.get_value("Sales Invoice", si.name, "einvoice_status"), "Not Applicable")
 
     @responses.activate
     def test_e_invoice_for_duplicate_irn(self):
@@ -1322,6 +1352,16 @@ class TestEInvoice(FrappeTestCase):
         gst_settings.save()
 
         self.assertEqual(frappe.db.get_value("Sales Invoice", si.name, "einvoice_status"), "Failed")
+
+        # so does an address change after submit, while the invoice still needs an e-Invoice
+        si.customer_address = "_Test Registered Customer Warehouse-Shipping"
+        si.save()
+        self.assertEqual(frappe.db.get_value("Sales Invoice", si.name, "einvoice_status"), "Failed")
+
+        # once it doesn't, the failure no longer applies
+        si.customer_address = "_Test Unregistered Consignee-Shipping"
+        si.save()
+        self.assertEqual(frappe.db.get_value("Sales Invoice", si.name, "einvoice_status"), "Not Applicable")
 
         frappe.db.set_single_value("GST Settings", "e_invoice_applicable_from", e_invoice_applicable_from)
 
