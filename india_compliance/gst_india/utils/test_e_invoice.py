@@ -1760,6 +1760,27 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, FrappeTestCase):
             "Generated",
         )
 
+    @change_settings("GST Settings", {"sandbox_mode": 1, "e_invoice_reporting_time_limit_days": 30})
+    @responses.activate
+    def test_sandbox_self_invoice_skips_reporting_time_limit(self):
+        self_invoice = create_purchase_invoice(**self.e_invoice_test_data.rcm_domestic.get("kwargs"))
+        si = create_sales_invoice(customer_address="_Test Registered Customer-Billing", is_in_state=True)
+        self._mock_e_invoice_response(data=self.e_invoice_test_data.rcm_domestic)
+
+        # NIC sandbox gives a self-invoice an IRN for any date; a Sales Invoice keeps the limit
+        with time_machine.travel(add_to_date(now_datetime(), days=31), tick=False):
+            generate_e_invoice(self_invoice.name, doctype="Purchase Invoice")
+            self.assertRaisesRegex(
+                frappe.ValidationError,
+                re.compile(r"^(e-Invoice cannot be generated because the posting date exceeds.*)$"),
+                generate_e_invoice,
+                si.name,
+            )
+
+        self.assertEqual(
+            frappe.db.get_value(self_invoice.doctype, self_invoice.name, "einvoice_status"), "Generated"
+        )
+
     @change_settings("GST Settings", {"enable_overseas_transactions": 1, "sandbox_mode": 0})
     def test_e_invoice_applicability_for_purchase_invoice(self):
         rcm_kwargs = self.e_invoice_test_data.rcm_domestic.get("kwargs")
