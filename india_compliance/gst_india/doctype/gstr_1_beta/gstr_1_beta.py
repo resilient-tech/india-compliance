@@ -24,7 +24,12 @@ from india_compliance.gst_india.utils import (
     get_period,
     validate_gstin_permission,
 )
-from india_compliance.gst_india.utils.gstin_info import get_gstr_1_return_status
+from india_compliance.gst_india.utils.gstin_info import (
+    get_fy,
+    get_gstr_1_return_status,
+    update_gstr_returns_info,
+)
+from india_compliance.setup_wizard import can_fetch_gstin_info
 
 
 class GSTR1Beta(Document):
@@ -43,23 +48,20 @@ class GSTR1Beta(Document):
         return self.generate_gstr1(sync_for=sync_for, recompute_books=True)
 
     @frappe.whitelist()
-    def mark_as_filed(self):
+    def mark_as_filed(self, force: bool = False):
         """
         Permission check not required as user has access to doc.
         """
         period = get_period(self.month_or_quarter, self.year)
         return_status = get_gstr_1_return_status(self.company, self.company_gstin, period)
 
-        if return_status != "Filed":
-            frappe.msgprint(_("GSTR-1 is not yet filed on the GST Portal"), indicator="red")
+        # portal lists a filed return up to a day late; the next sync adds the ARN
+        if return_status != "Filed" and not force:
+            return {"is_listed_on_portal": False}
 
-        else:
-            frappe.db.set_value(
-                "GST Return Log",
-                f"GSTR1-{period}-{self.company_gstin}",
-                "filing_status",
-                return_status,
-            )
+        frappe.db.set_value(
+            "GST Return Log", f"GSTR1-{period}-{self.company_gstin}", "filing_status", "Filed"
+        )
 
         return self.generate_gstr1()
 
@@ -93,6 +95,14 @@ class GSTR1Beta(Document):
             return
 
         settings = frappe.get_cached_doc("GST Settings")
+
+        # marked filed by hand: the portal sync this queues adds the ARN
+        if (
+            gstr1_log.filing_status == "Filed"
+            and not gstr1_log.acknowledgement_number
+            and can_fetch_gstin_info()
+        ):
+            update_gstr_returns_info(self.company, self.company_gstin, get_fy(period), throw=False)
 
         # default
         if not self.get("filing_preference"):
@@ -251,12 +261,20 @@ def mark_as_unfiled(filters: str | dict | frappe._dict, force: bool):
     filters = frappe._dict(frappe.parse_json(filters))
     log_name = f"GSTR1-{get_period(filters.month_or_quarter, filters.year)}-{filters.company_gstin}"
 
+    return_log = frappe.get_doc("GST Return Log", log_name, for_update=True)
+    if return_log.acknowledgement_number:
+        frappe.throw(_("This GSTR-1 is filed on the GST Portal and cannot be marked as unfiled."))
+
     force = bool(force)
     if force:
-        return_log = frappe.get_doc("GST Return Log", log_name)
         verify_request_in_progress(return_log, force)
 
-    frappe.db.set_value("GST Return Log", log_name, "filing_status", "Not Filed")
+    # comparing with filed data stripped the upload status from books; rebuild from the portal
+    if return_log.filing_status == "Filed":
+        return_log.remove_json_for("filed")
+        return_log.db_set("is_latest_data", 0)
+
+    return_log.db_set("filing_status", "Not Filed")
 
 
 @frappe.whitelist()
