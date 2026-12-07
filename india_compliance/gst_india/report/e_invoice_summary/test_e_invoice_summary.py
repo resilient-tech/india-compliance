@@ -112,11 +112,17 @@ class TestEInvoiceSummary(EInvoiceTestMixin, IntegrationTestCase):
 
         self.assertRaises(frappe.ValidationError, self.run_report, voucher_type="Journal Entry")
 
-        # ordinary purchases show only when their status is asked for
+        # invoices that need no IRN show only when their status or all invoices are asked for
         purchase_invoice = create_purchase_invoice()
-        self.assertNotIn(purchase_invoice.name, {row.invoice for row in self.run_report()})
-        self.assertIn(
-            purchase_invoice.name, {row.invoice for row in self.run_report(status="Not Applicable")}
+        b2c_invoice = create_sales_invoice(customer="_Test Unregistered Customer")
+        not_applicable = {purchase_invoice.name, b2c_invoice.name}
+        self.assertFalse(not_applicable & {row.invoice for row in self.run_report()})
+        self.assertLessEqual(
+            not_applicable, {row.invoice for row in self.run_report(status="Not Applicable")}
+        )
+        self.assertLessEqual(
+            not_applicable | {sales_invoice.name, self_invoice.name},
+            {row.invoice for row in self.run_report(show_not_applicable=1)},
         )
 
         # rows follow the user's permissions: this user may see only the registered supplier
