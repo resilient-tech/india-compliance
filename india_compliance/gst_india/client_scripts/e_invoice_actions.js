@@ -1,5 +1,13 @@
 const E_INVOICE_FORM_EVENTS = {
     refresh(frm) {
+        // a Purchase Invoice gets e-Invoice actions only as a self-invoice, or to cancel an IRN it has
+        if (
+            frm.doctype === "Purchase Invoice" &&
+            !frm.doc.irn &&
+            !india_compliance.is_rcm_self_invoice(frm.doc)
+        )
+            return;
+
         if (frm.doc.__onload?.e_invoice_info?.is_generated_in_sandbox_mode)
             frm.get_field("irn").set_description("Generated in Sandbox Mode");
 
@@ -340,14 +348,25 @@ function is_e_invoice_applicable(frm, show_message = false) {
         message_list.push(__("Company GSTIN is not set. Ensure it's set in Company Address."));
     }
 
-    if (frm.doc.company_gstin == frm.doc.billing_address_gstin) {
-        is_einv_applicable = false;
-        message_list.push(__("Company GSTIN and Billing Address GSTIN cannot be same."));
-    }
+    if (frm.doctype === "Purchase Invoice") {
+        if (!india_compliance.is_rcm_self_invoice(frm.doc)) {
+            is_einv_applicable = false;
+            message_list.push(
+                __(
+                    "e-Invoice is applicable only for reverse charge Purchase Invoices from unregistered suppliers or for import of services.",
+                ),
+            );
+        }
+    } else {
+        if (frm.doc.company_gstin == frm.doc.billing_address_gstin) {
+            is_einv_applicable = false;
+            message_list.push(__("Company GSTIN and Billing Address GSTIN cannot be same."));
+        }
 
-    if (frm.doc.place_of_supply != "96-Other Countries" && !frm.doc.billing_address_gstin) {
-        is_einv_applicable = false;
-        message_list.push(__("Billing Address GSTIN is required for B2B categorization"));
+        if (frm.doc.place_of_supply != "96-Other Countries" && !frm.doc.billing_address_gstin) {
+            is_einv_applicable = false;
+            message_list.push(__("Billing Address GSTIN is required for B2B categorization"));
+        }
     }
 
     if (
@@ -389,6 +408,19 @@ function is_valid_e_invoice_applicability_date(frm) {
         )?.applicable_from;
 
     if (!e_invoice_applicable_from) return false;
+
+    if (frm.doctype === "Purchase Invoice") {
+        if (!gst_settings.e_invoice_from_pi_applicable_from) return false;
+
+        // NIC sandbox gives a self-invoice an IRN for any date
+        if (gst_settings.sandbox_mode) return true;
+
+        // self-invoices need both the company's e-Invoice date and the Purchase Invoice date to have passed
+        e_invoice_applicable_from = moment.max(
+            moment(e_invoice_applicable_from),
+            moment(gst_settings.e_invoice_from_pi_applicable_from),
+        );
+    }
 
     return moment(frm.doc.posting_date).diff(e_invoice_applicable_from) >= 0 ? true : false;
 }

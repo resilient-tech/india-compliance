@@ -1590,7 +1590,11 @@ E_INVOICE_FIELDS = {
         E_INVOICE_STATUS_FIELD,
     ],
     "Purchase Invoice": [
-        {**IRN_FIELD, "insert_after": "supplier", "depends_on": "eval:doc.irn"},
+        {
+            **IRN_FIELD,
+            "insert_after": "supplier",
+            "depends_on": "eval: doc.irn || india_compliance.is_rcm_self_invoice(doc)",
+        },
         E_INVOICE_STATUS_FIELD,
     ],
 }
