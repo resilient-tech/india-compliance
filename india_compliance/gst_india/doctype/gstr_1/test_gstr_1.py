@@ -130,9 +130,17 @@ class TestGSTR1(IntegrationTestCase):
         self.assertRaises(frappe.ValidationError, mark_as_unfiled, filters, force=False)
         self.assertEqual(log.reload().filing_status, "Filed")
 
+        # undo drops the data compared against the filed return, so the next upload starts fresh
         log.db_set("acknowledgement_number", None)
+        log.update_json_for("filed", {"b2b": []})
+        log.update_json_for("unfiled", {"b2b": []})
+        log.db_set("is_latest_data", 1)
+
         mark_as_unfiled(filters, force=False)
-        self.assertEqual(log.reload().filing_status, "Not Filed")
+        log.reload()
+        self.assertDocumentEqual(
+            {"filing_status": "Not Filed", "is_latest_data": 0, "filed": None, "unfiled": None}, log
+        )
 
 
 class TestGSTR1APIErrorHandling(IntegrationTestCase):
