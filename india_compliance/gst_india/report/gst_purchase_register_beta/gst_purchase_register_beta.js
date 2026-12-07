@@ -66,6 +66,7 @@ frappe.query_reports["GST Purchase Register Beta"] = {
             fieldtype: "DateRange",
             default: [india_compliance.last_month_start(), india_compliance.last_month_end()],
             width: "80",
+            reqd: 1,
         },
         {
             fieldname: "filter_by",
