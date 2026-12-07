@@ -609,22 +609,11 @@ def update_pending_status(e_invoice_applicability_date=None, company=None, docty
 
     gst_settings = frappe.get_cached_doc("GST Settings")
     if gst_settings.nil_exempt_e_invoice_treatment == "Do Not Generate":
-<<<<<<< HEAD
-        sales_invoice_item = frappe.qb.DocType("Sales Invoice Item")
-        query = (
-            query.join(sales_invoice_item)
-            .on(sales_invoice_item.parent == sales_invoice.name)
-            .where(sales_invoice_item.gst_treatment.isin(TAXABLE_GST_TREATMENTS))
-=======
         invoice_item = frappe.qb.DocType(f"{doctype} Item")
-        # use subquery, not UPDATE..JOIN (invalid on postgres)
-        query = query.where(
-            invoice.name.isin(
-                frappe.qb.from_(invoice_item)
-                .select(invoice_item.parent)
-                .where(invoice_item.gst_treatment.isin(TAXABLE_GST_TREATMENTS))
-            )
->>>>>>> fea1070 (feat(e-invoice): apply e-Invoice to reverse charge self-invoices)
+        query = (
+            query.join(invoice_item)
+            .on(invoice_item.parent == invoice.name)
+            .where(invoice_item.gst_treatment.isin(TAXABLE_GST_TREATMENTS))
         )
 
     if company:

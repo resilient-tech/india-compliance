@@ -1456,15 +1456,6 @@ SALES_REVERSE_CHARGE_FIELDS = {
     "Sales Invoice": {**reverse_charge_field, "insert_after": "is_debit_note"},
 }
 
-<<<<<<< HEAD
-=======
-PURCHASE_REVERSE_CHARGE_FIELDS = {
-    "Purchase Invoice": {**reverse_charge_field, "insert_after": "is_return"},
-    "Purchase Receipt": {**reverse_charge_field, "insert_after": "is_return"},
-    "Purchase Order": {**reverse_charge_field, "insert_after": "supplier_warehouse"},
-    "Supplier Quotation": {**reverse_charge_field, "insert_after": "has_unit_price_items"},
-}
-
 IRN_FIELD = {
     "fieldname": "irn",
     "label": "IRN",
@@ -1489,7 +1480,6 @@ E_INVOICE_STATUS_FIELD = {
     "translatable": 1,
 }
 
->>>>>>> 6d9613e (feat(e-invoice): add IRN fields to Purchase Invoice)
 E_INVOICE_FIELDS = {
     "Sales Invoice": [
         {

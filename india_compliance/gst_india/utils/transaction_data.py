@@ -245,20 +245,8 @@ class GSTTransactionData:
                 title=_("Invalid Document State"),
             )
 
-<<<<<<< HEAD
-<<<<<<< HEAD
         validate_invoice_number(self.doc)
         posting_date = getdate(self.doc.posting_date)
-=======
-        # e-Invoice checks a self-invoice's name after applicability, as an error
-        if not getattr(self, "is_self_invoice", False):
-            validate_invoice_number(self.doc)
-
-=======
-        validate_invoice_number(self.doc)
->>>>>>> 4fa21aa (refactor(e-invoice): check the self-invoice name once, on save)
-        posting_date = getdate(self._document_date)
->>>>>>> fea1070 (feat(e-invoice): apply e-Invoice to reverse charge self-invoices)
 
         if posting_date > getdate():
             frappe.throw(

@@ -70,12 +70,6 @@ def validate(doc, method=None):
     if validate_transaction(doc) is False:
         return
 
-<<<<<<< HEAD
-    if doc.is_reverse_charge and not doc.supplier_gstin:
-        validate_invoice_number(doc)
-
-=======
->>>>>>> fea1070 (feat(e-invoice): apply e-Invoice to reverse charge self-invoices)
     validate_hsn_codes(doc)
     set_ineligibility_reason(doc)
     set_itc_classification(doc)
