@@ -1,19 +1,18 @@
-from playwright.sync_api import Locator, Page
+from playwright.sync_api import Locator, Page, expect
 
-from ui_tests.pages.base_page import BasePage
+from ui_tests.pages.base_page import SAVE_METHOD, TIMEOUT, BasePage
 
 
 class FormPage(BasePage):
-    def __init__(self, page: Page, doctype: str, name: str | None = None, track=None):
+    def __init__(self, page: Page, doctype: str, name: str | None = None):
         super().__init__(page)
         self.doctype = doctype
         self.name = name
-        self.track = track
         self.doctype_slug = doctype.lower().replace(" ", "-")
 
     def navigate(self) -> "FormPage":
         route = self.name or "new"
-        self.page.goto(f"/app/{self.doctype_slug}/{route}")
+        self.page.goto(f"/desk/{self.doctype_slug}/{route}")
 
         self.wait_for_load()
 
@@ -47,10 +46,13 @@ class FormPage(BasePage):
         input_ = self.control(scope, fieldname, "input")
         dropdown = input_.locator("xpath=..").get_by_role("listbox")
 
+        input_.clear()
         input_.click()
         input_.press_sequentially(value, delay=50)
         dropdown.get_by_role("option").filter(has_text=value).first.wait_for()
         input_.press("Enter")
+        input_.blur()
+        expect(input_).to_have_value(value)
 
     def control(self, scope, fieldname: str, tag: str) -> Locator:
         return scope.locator(f'[data-fieldname="{fieldname}"]:not(.search) {tag}:visible').first
@@ -106,7 +108,7 @@ class FormPage(BasePage):
             "() => window.cur_frm ? JSON.parse(JSON.stringify(window.cur_frm.doc)) : {}"
         )
 
-    def wait_for_row_count(self, tablefield: str, count: int, timeout: int = 10_000) -> None:
+    def wait_for_row_count(self, tablefield: str, count: int, timeout: int = TIMEOUT) -> None:
         self.page.wait_for_function(
             "([field, expected]) => (window.cur_frm?.doc?.[field] || []).length === expected",
             arg=[tablefield, count],
@@ -119,23 +121,17 @@ class FormPage(BasePage):
 
     def save(self) -> "FormPage":
         with self.page.expect_response(
-            lambda response: (
-                "frappe.desk.form.save.savedocs" in response.url and response.request.method == "POST"
-            )
+            lambda response: SAVE_METHOD in response.url and response.request.method == "POST"
         ) as saved:
             self.control_button("Save").click()
 
         assert saved.value.status == 200, f"savedocs: {saved.value.text()}"
 
         self.page.wait_for_function(
-            "() => window.cur_frm && !window.cur_frm.is_dirty()", timeout=10_000, polling=100
+            "() => window.cur_frm && !window.cur_frm.is_dirty()", timeout=TIMEOUT, polling=100
         )
         self.wait_for_load()
         self.name = self.page.evaluate("() => window.cur_frm.doc.name")
-
-        if self.track:
-            #
-            self.track(self.doctype, self.name)
 
         return self
 
