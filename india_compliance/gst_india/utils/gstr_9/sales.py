@@ -77,6 +77,11 @@ def get_sales_row(invoice):
         return key
 
     if invoice.invoice_sub_category == SubCategory.NIL_EXEMPT.value:
+        # Law: notes on 5A to 5F go to 5H and 5I; netting them is an option only up to FY 2024-25;
+        # Form GSTR-9 instructions, Notfn 13/2025-CT dt 17.09.2025
+        if invoice.is_return or invoice.is_debit_note:
+            return TAX_FREE_NOTE_ROWS["debit" if invoice.is_debit_note else "credit"]
+
         return NIL_EXEMPT_ROWS.get(invoice.gst_treatment)
 
     # Law: 4A is net of its notes (GSTR-1 Table 5 with Table 9); 4I and 4J cover only 4B to 4E;
