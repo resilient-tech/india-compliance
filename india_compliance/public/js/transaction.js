@@ -151,6 +151,7 @@ async function update_gst_details(frm, event) {
         "place_of_supply",
         "is_reverse_charge",
         "is_out_of_scope_of_gst",
+        "out_of_scope_reason",
     ];
 
     if (frappe.boot.sales_doctypes.includes(frm.doc.doctype)) {

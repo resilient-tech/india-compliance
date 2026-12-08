@@ -196,6 +196,7 @@ class TestTransaction(IntegrationTestCase):
         self.assertDocumentEqual(
             {"is_out_of_scope_of_gst": 1, "out_of_scope_reason": "Opening Entry"}, opening
         )
+        self.assertTrue(get_gst_details(opening.as_dict(), self.doctype, opening.company).taxes)
 
         same_gstin = create_transaction(**self.transaction_details, do_not_save=True)
         same_gstin.company_gstin = "24AAQCA8719H1ZC"

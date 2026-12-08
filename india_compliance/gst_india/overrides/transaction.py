@@ -894,9 +894,12 @@ def get_gst_details(
     if doctype == "Payment Entry":
         return gst_details
 
-    # Taxes Not Applicable
+    # Taxes Not Applicable; an opening entry keeps the GST it was booked with
     if (
-        party_details.get("is_out_of_scope_of_gst")
+        (
+            party_details.get("is_out_of_scope_of_gst")
+            and party_details.get("out_of_scope_reason") != OUT_OF_SCOPE_OPENING_ENTRY
+        )
         or (
             not allow_same_gstin
             and (
@@ -2176,8 +2179,8 @@ def sync_address_dependent_fields_after_submit(doc, method=None):
 def throw_scope_change_after_submit():
     frappe.throw(
         _(
-            "Cannot change the party after submit when it takes the invoice into or out of GST:"
-            " Company and Party GSTIN are the same on one side. Cancel and amend it instead."
+            "Cannot change the party after submit: the invoice would move into or out of the scope of GST"
+            " (same Company and Party GSTIN). Cancel and amend it instead."
         ),
         title=_("Cannot Update After Submit"),
     )
