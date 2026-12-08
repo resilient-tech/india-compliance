@@ -1,0 +1,68 @@
+"""The GSTR-9 summary: each row's documents added up, then the sub-totals and checks between rows."""
+
+from frappe.utils import flt
+
+from india_compliance.gst_returns.fields.gstr1 import ItemField
+from india_compliance.gst_returns.fields.gstr9 import (
+    AMOUNT_FIELDS,
+    DIFFERENCE_ROWS,
+    GSTR9_ROWS,
+    HEADINGS,
+    SECTION_TOTALS,
+    SOURCES,
+    TAX_ONLY_ROWS,
+    TAX_ONLY_TABLES,
+    TAXABLE_ONLY_ROWS,
+    TAXABLE_ONLY_TABLES,
+    TOTALS,
+)
+
+TAX_FIELDS = tuple(field for field in AMOUNT_FIELDS if field != ItemField.TAXABLE_VALUE)
+
+
+def get_summary(books):
+    # rows
+    filled = set(SOURCES)
+    totals = {row.key: dict.fromkeys(AMOUNT_FIELDS, 0) for row in GSTR9_ROWS}
+    for key, documents in books.items():
+        for document in documents:
+            for field in AMOUNT_FIELDS:
+                totals[key][field] += flt(document[field])
+
+    # sub-totals and checks; a check needs both of its sides, a sub-total any one part
+    for key, (added, subtracted) in TOTALS.items():
+        has_parts = [part in filled for part in (*added, *subtracted)]
+        if all(has_parts) if key in DIFFERENCE_ROWS else any(has_parts):
+            filled.add(key)
+
+        for field in AMOUNT_FIELDS:
+            totals[key][field] = sum(totals[part][field] for part in added) - sum(
+                totals[part][field] for part in subtracted
+            )
+
+    return [get_summary_row(row, totals, filled, books) for row in GSTR9_ROWS]
+
+
+def get_summary_row(row, totals, filled, books):
+    # a section heading shows its section's total; a row books cannot fill (amendments, TRAN credits,
+    # rules 37 to 39...) shows no amount, not a zero
+    amounts_of = SECTION_TOTALS.get(row.key) if row.key in HEADINGS else row.key
+    summary_row = {
+        **row._asdict(),
+        "no_of_records": len(books.get(row.key, ())),
+        "is_books_row": row.key in filled or row.key in HEADINGS,
+        **dict.fromkeys(AMOUNT_FIELDS),
+    }
+
+    if amounts_of not in filled:
+        return summary_row
+
+    summary_row.update({field: flt(value, 2) for field, value in totals[amounts_of].items()})
+
+    if row.key.startswith(TAX_ONLY_TABLES) or row.key in TAX_ONLY_ROWS:
+        summary_row[ItemField.TAXABLE_VALUE] = None
+
+    if row.key.startswith(TAXABLE_ONLY_TABLES) or row.key in TAXABLE_ONLY_ROWS:
+        summary_row.update(dict.fromkeys(TAX_FIELDS))
+
+    return summary_row
