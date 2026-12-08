@@ -31,8 +31,6 @@ class ReturnType(Enum):
 @validate_gstin_permission
 @otp_handler
 def request_otp(company_gstin: str):
-    frappe.has_permission("GST Settings", throw=True)
-
     return TaxpayerBaseAPI(company_gstin).request_otp()
 
 
@@ -40,8 +38,6 @@ def request_otp(company_gstin: str):
 @validate_gstin_permission
 @otp_handler
 def authenticate_otp(company_gstin: str, otp: str):
-    frappe.has_permission("GST Settings", throw=True)
-
     api = TaxpayerBaseAPI(company_gstin)
     response = api.autheticate_with_otp(otp)
 
@@ -87,6 +83,7 @@ def download_queued_request():
 def _download_queued_request(doc):
     from india_compliance.gst_india.utils.gstr_2 import (
         _download_gstr_2a,
+        clear_gstr_2a_category,
         save_gstr_2b,
         save_ims_invoices,
     )
@@ -119,6 +116,9 @@ def _download_queued_request(doc):
         raise e
 
     if response.error_type == "no_docs_found":
+        if doc.return_type == ReturnType.GSTR2A.value:
+            clear_gstr_2a_category(doc.gstin, doc.return_period, doc.classification)
+
         return create_import_log(
             doc.gstin,
             doc.return_type,

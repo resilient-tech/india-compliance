@@ -63,6 +63,7 @@ frappe.query_reports["GST Sales Register"] = {
             fieldtype: "DateRange",
             default: [india_compliance.last_month_start(), india_compliance.last_month_end()],
             width: "80",
+            reqd: 1,
         },
         {
             fieldtype: "Select",

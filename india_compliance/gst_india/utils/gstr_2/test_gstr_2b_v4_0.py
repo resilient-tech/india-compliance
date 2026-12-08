@@ -5,9 +5,14 @@ import frappe
 from frappe import parse_json, read_file
 from frappe.tests import IntegrationTestCase
 
+from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import get_raw_return_data
 from india_compliance.gst_india.utils import get_data_file_path, get_party_for_gstin, merge_dicts
-from india_compliance.gst_india.utils.gstr_2 import GSTRCategory, save_gstr, save_gstr_2b
-from india_compliance.gst_india.utils.gstr_2.gstr import get_unique_key
+from india_compliance.gst_india.utils.gstr_2 import (
+    GSTRCategory,
+    download_gstr_2b,
+    save_gstr,
+    save_gstr_2b,
+)
 from india_compliance.gst_india.utils.gstr_2.gstr_2b import GSTR2b
 from india_compliance.gst_india.utils.gstr_2.test_gstr_2a import TestGSTRMixin
 from india_compliance.gst_india.utils.gstr_utils import ReturnType
@@ -266,6 +271,38 @@ class TestGSTR2b(TestGSTRMixin, IntegrationTestCase):
         invoice = self.get_doc(GSTRCategory.ISD, **supplier, bill_no="S9001")
         credit_note = self.get_doc(GSTRCategory.ISD, **supplier, bill_no="S9003")
 
+        other_gstin = "24AAQCA8719H1ZC"
+        distributor = {
+            "ctin": "27AABCE2207R1Z5",
+            "trdnm": "GSTN Mixed Eligibility",
+            "supprd": "022020",
+            "supfildt": "02-03-2020",
+        }
+        other_gstin_document = {
+            "doctyp": "ISDC",
+            "docnum": "S9999",
+            "docdt": "03-03-2016",
+            "igst": 0,
+            "cgst": 50,
+            "sgst": 50,
+            "cess": 0,
+            "itcelg": "Y",
+        }
+        save_gstr_2b(
+            other_gstin,
+            "072020",
+            frappe._dict(
+                data=frappe._dict(
+                    gstin=other_gstin,
+                    gendt=self.test_data["data"]["gendt"],
+                    docdata={"isd": [{**distributor, "doclist": [other_gstin_document]}]},
+                )
+            ),
+        )
+        other_gstin_row = frappe.db.get_value(
+            self.doctype, {"company_gstin": other_gstin, "bill_no": "S9999"}
+        )
+
         rejected = frappe._dict(
             data=frappe._dict(
                 gstin=self.gstin,
@@ -288,17 +325,19 @@ class TestGSTR2b(TestGSTRMixin, IntegrationTestCase):
                                     "sgst": 50,
                                     "cess": 0,
                                     "itcelg": "Y",
-                                }
+                                },
+                                other_gstin_document,
                             ],
                         }
                     ]
                 },
             )
         )
-        save_gstr_2b(self.gstin, self.return_period, rejected, store_raw=False)
+        save_gstr_2b(self.gstin, self.return_period, rejected)
 
         self.assertFalse(frappe.db.exists(self.doctype, credit_note.name))
         self.assertTrue(frappe.db.exists(self.doctype, invoice.name))
+        self.assertTrue(frappe.db.exists(self.doctype, other_gstin_row))
 
     def test_isd_credit_note_sharing_the_invoice_number_is_its_own_row(self):
         supplier = self.test_data["data"]["docdata"]["isd"][2]
@@ -495,11 +534,164 @@ class TestGSTR2b(TestGSTRMixin, IntegrationTestCase):
         self.assertEqual(doc.return_period_2b, self.return_period)
         self.assertEqual(doc.is_downloaded_from_2b, 1)
 
-        save_gstr_2b(self.gstin, self.return_period, self.test_data)
+        other_gstin = "24AAQCA8719H1ZC"
+        other_gstin_b2b = {
+            **self.test_data["data"]["docdata"]["b2b"][0],
+            "inv": [{**self.test_data["data"]["docdata"]["b2b"][0]["inv"][0], "inum": "OTHER-GSTIN-1"}],
+        }
+        other_gstin_data = frappe._dict(
+            data=frappe._dict(
+                gstin=other_gstin, gendt=self.test_data["data"]["gendt"], docdata={"b2b": [other_gstin_b2b]}
+            )
+        )
 
-        doc.reload()
-        self.assertEqual(doc.return_period_2b, self.return_period)
-        self.assertEqual(doc.is_downloaded_from_2b, 1)
+        for gstin, data in ((self.gstin, self.test_data), (other_gstin, other_gstin_data)):
+            with self.subTest(gstin=gstin):
+                save_gstr_2b(gstin, self.return_period, data)
+
+                for category in (GSTRCategory.IMPG, GSTRCategory.B2B):
+                    doc = self.get_doc(category)
+                    self.assertEqual(doc.return_period_2b, self.return_period)
+                    self.assertEqual(doc.is_downloaded_from_2b, 1)
+
+        self.assertEqual(
+            frappe.db.get_value(
+                self.doctype, {"company_gstin": other_gstin, "bill_no": "OTHER-GSTIN-1"}, "return_period_2b"
+            ),
+            self.return_period,
+        )
+
+    @patch("india_compliance.gst_india.utils.gstr_2.GSTR2bAPI")
+    def test_multi_file_download_keeps_every_files_invoices(self, gstr_2b_api):
+        period = "092020"
+        supplier = self.test_data["data"]["docdata"]["b2b"][0]
+        files = {
+            file_num: frappe._dict(
+                gstin=self.gstin,
+                gendt=self.test_data["data"]["gendt"],
+                docdata={
+                    "b2b": [{**supplier, "inv": [{**supplier["inv"][0], "inum": f"MULTI-FILE-{file_num}"}]}]
+                },
+            )
+            for file_num in (1, 2)
+        }
+        gstr_2b_api.return_value.get_data.side_effect = lambda return_period, file_num=None: frappe._dict(
+            data=files[file_num] if file_num else frappe._dict(fc=2)
+        )
+
+        download_gstr_2b(self.gstin, [period])
+        self.assert_every_file_kept(period)
+
+        gstr_2b_api.return_value.get_data.side_effect = lambda return_period, file_num=None: (
+            frappe._dict(error_type="queued")
+            if file_num == 2
+            else frappe._dict(data=files[file_num] if file_num else frappe._dict(fc=2))
+        )
+
+        with self.assertRaisesRegex(frappe.ValidationError, "GSTR-2B file 2 of 2"):
+            download_gstr_2b(self.gstin, [period])
+
+        self.assert_every_file_kept(period)
+
+    def assert_every_file_kept(self, period):
+        self.assertEqual(
+            dict(
+                frappe.get_all(
+                    self.doctype,
+                    filters={"company_gstin": self.gstin, "bill_no": ("like", "MULTI-FILE-%")},
+                    fields=["bill_no", "return_period_2b"],
+                    as_list=True,
+                )
+            ),
+            {"MULTI-FILE-1": period, "MULTI-FILE-2": period},
+        )
+
+        raw = get_raw_return_data(self.gstin, ReturnType.GSTR2B.value, period)
+        self.assertEqual(
+            [invoice["inum"] for supplier in raw["docdata"]["b2b"] for invoice in supplier["inv"]],
+            ["MULTI-FILE-1", "MULTI-FILE-2"],
+        )
+
+    @patch("india_compliance.gst_india.utils.gstr_2.can_fetch_gstin_info", return_value=True)
+    @patch("india_compliance.gst_india.utils.gstr_2.update_gstr_returns_info")
+    @patch("india_compliance.gst_india.utils.gstr_2.GSTR2bAPI")
+    def test_not_generated_period_with_3b_filed_is_not_regenerated(self, gstr_2b_api, returns_info, _):
+        """GSTN refuses to regenerate 2B once 3B is filed (IMS2B007), and later periods went undownloaded."""
+        filed_in_log, filed_on_portal, unfiled, generated = "042020", "052020", "062020", "072020"
+        frappe.get_doc(
+            doctype="GST Return Log",
+            company=self.company,
+            gstin=self.gstin,
+            return_type="GSTR3B",
+            return_period=filed_in_log,
+            filing_status="Filed",
+            acknowledgement_number="AA0104200000001",
+        ).insert(ignore_if_duplicate=True)
+        returns_info.return_value = [{"rtntype": "GSTR3B", "ret_prd": filed_on_portal, "status": "Filed"}]
+
+        supplier = self.test_data["data"]["docdata"]["b2b"][0]
+        data = frappe._dict(
+            gstin=self.gstin,
+            gendt=self.test_data["data"]["gendt"],
+            docdata={"b2b": [{**supplier, "inv": [{**supplier["inv"][0], "inum": "AFTER-NOT-GENERATED"}]}]},
+        )
+        gstr_2b_api.return_value.get_data.side_effect = lambda return_period, file_num=None: (
+            frappe._dict(data=data)
+            if return_period == generated
+            else frappe._dict(error_type="not_generated")
+        )
+
+        with patch("frappe.publish_realtime") as publish:
+            download_gstr_2b(self.gstin, [filed_in_log, filed_on_portal, unfiled, generated])
+
+        for period in (filed_in_log, filed_on_portal):
+            self.assertDocumentEqual(
+                {"data_not_found": 1, "dont_redownload": 1},
+                frappe.get_doc(
+                    self.log_doctype,
+                    {"gstin": self.gstin, "return_type": ReturnType.GSTR2B.value, "return_period": period},
+                ),
+            )
+
+        regenerate = [call.args[1] for call in publish.call_args_list if call.args[0] == "regenerate_gstr_2b"]
+        self.assertEqual(regenerate, [{"gstin": self.gstin, "return_period": unfiled}])
+        self.assertEqual(
+            frappe.db.get_value(self.doctype, {"bill_no": "AFTER-NOT-GENERATED"}, "return_period_2b"),
+            generated,
+        )
+
+    def test_same_bill_number_of_another_financial_year_is_settled_on_its_own(self):
+        period = "082020"
+        supplier = self.test_data["data"]["docdata"]["b2b"][0]
+        invoices = {
+            bill_date: {**supplier["inv"][0], "inum": "SAME-NO-1", "dt": bill_date}
+            for bill_date in ("10-03-2019", "10-03-2020")
+        }
+
+        def download(*bill_dates):
+            docdata = {"b2b": [{**supplier, "inv": [invoices[bill_date] for bill_date in bill_dates]}]}
+            save_gstr_2b(
+                self.gstin,
+                period,
+                frappe._dict(
+                    data=frappe._dict(
+                        gstin=self.gstin, gendt=self.test_data["data"]["gendt"], docdata=docdata
+                    )
+                ),
+            )
+            return dict(
+                frappe.get_all(
+                    self.doctype,
+                    filters={"company_gstin": self.gstin, "bill_no": "SAME-NO-1"},
+                    fields=["bill_date", "return_period_2b"],
+                    as_list=True,
+                )
+            )
+
+        self.assertEqual(
+            download("10-03-2019", "10-03-2020"), {date(2019, 3, 10): period, date(2020, 3, 10): period}
+        )
+        self.assertEqual(download("10-03-2020"), {date(2019, 3, 10): "", date(2020, 3, 10): period})
 
 
 class TestEmptyPeriodProgress(IntegrationTestCase):
@@ -512,19 +704,6 @@ class TestEmptyPeriodProgress(IntegrationTestCase):
         event, message = publish.call_args.args[:2]
         self.assertEqual(event, "update_2a_2b_transactions_progress")
         self.assertEqual(message, {"current_progress": 100, "return_period": "032020"})
-
-
-class TestGetUniqueKey(IntegrationTestCase):
-    def test_null_gstin_matches_empty_gstin(self):
-        # DB row with NULL supplier_gstin -> None, vs incoming with field absent
-        existing = frappe._dict(supplier_gstin=None, bill_no="2566282")
-        incoming = frappe._dict(bill_no="2566282")
-        self.assertEqual(get_unique_key(existing), get_unique_key(incoming))
-        self.assertEqual(get_unique_key(existing), "-2566282-")
-
-    def test_normal_gstin(self):
-        t = frappe._dict(supplier_gstin="01AABCE2207R1Z5", bill_no="INV-1")
-        self.assertEqual(get_unique_key(t), "01AABCE2207R1Z5-INV-1-")
 
 
 class TestMultiFileRawMerge(IntegrationTestCase):

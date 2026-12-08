@@ -1,10 +1,20 @@
 # Just for reference
 # DATETIME_FORMAT = "%d/%m/%Y %I:%M:%S %p"
 
-SANDBOX_SHIP_TO = {
+# e-Invoice sandbox: the GSTIN we log in as, and the other party of the invoice
+SANDBOX_USER = {
     "gstin": "02AMBPG7773M002",
     "state_number": "02",
-    "pincode": 171302,
+    "pincode": 171001,
+}
+
+# pin differs from the seller's, as NIC rejects 0 distance between same pin codes (4029)
+SANDBOX_SHIP_TO = {**SANDBOX_USER, "pincode": 173212}
+
+SANDBOX_OTHER_PARTY = {
+    "gstin": "36AMBPG7773M002",
+    "state_number": "36",
+    "pincode": 500055,
 }
 
 selling_address = {

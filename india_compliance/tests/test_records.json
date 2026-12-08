@@ -93,6 +93,14 @@
                     "conversion_factor": 1,
                     "uom": "Nos",
                     "name": "_Test Trading Goods 1"
+                },
+                {
+                    "conversion_factor": 1,
+                    "uom": "Box"
+                },
+                {
+                    "conversion_factor": 1,
+                    "uom": "Litre"
                 }
             ],
             "item_defaults": [
@@ -822,6 +830,24 @@
             "gst_category": "Unregistered",
             "is_primary_address": 1,
             "is_shipping_address": 1,
+            "links": [
+                {
+                    "link_doctype": "Supplier",
+                    "link_name": "_Test Unregistered Supplier"
+                }
+            ]
+        },
+        {
+            "name": "_Test Unregistered Supplier KA-Billing",
+            "address_title": "_Test Unregistered Supplier KA",
+            "address_type": "Billing",
+            "address_line1": "Test Address - 11",
+            "city": "Test City",
+            "state": "Karnataka",
+            "pincode": "560001",
+            "country": "India",
+            "gstin": "",
+            "gst_category": "Unregistered",
             "links": [
                 {
                     "link_doctype": "Supplier",

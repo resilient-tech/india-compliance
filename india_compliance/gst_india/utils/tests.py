@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+
 import frappe
 from erpnext.controllers.subcontracting_controller import make_rm_stock_entry
 from erpnext.manufacturing.doctype.work_order.work_order import (
@@ -9,7 +11,10 @@ from erpnext.selling.doctype.sales_order.mapper import (
 from frappe.utils import add_days, getdate, today
 
 from india_compliance.gst_india.constants import CUSTOM_ADDRESS_FIELDS_DOCTYPES, SALES_DOCTYPES
-from india_compliance.gst_india.utils import get_gst_accounts_by_type
+from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
+    process_gstr_3b_returns_info,
+)
+from india_compliance.gst_india.utils import get_gst_accounts_by_type, get_party_for_gstin
 from india_compliance.tests.erpnext_test_utils import create_subcontracting_order, make_bom
 
 SUBCONTRACTING_TEST_RM_ITEM_1 = "Subcontracted SRM Item 1"
@@ -34,6 +39,13 @@ TRANSPORTER_DETAILS = {
     "distance": 10,
     "mode_of_transport": "Rail",
     "gst_vehicle_type": "Over Dimensional Cargo (ODC)",
+}
+
+# the site format carries three decimals while INR keeps two, as the ledger does
+THREE_DECIMAL_NUMBER_FORMAT = {
+    "currency_precision": "",
+    "number_format": "#,###.###",
+    "use_number_format_from_currency": 1,
 }
 
 
@@ -513,3 +525,24 @@ def _append_taxes(
                 tax["add_deduct_tax"] = "Deduct"
 
         transaction.append("taxes", tax)
+
+
+@contextmanager
+def gstr_3b_filed_on_portal(company_gstin, period):
+    process_gstr_3b_returns_info(
+        get_party_for_gstin(company_gstin, "Company"),
+        company_gstin,
+        [
+            {
+                "rtntype": "GSTR3B",
+                "ret_prd": period,
+                "status": "Filed",
+                "arn": "AA2401230000001",
+                "dof": getdate().strftime("%d-%m-%Y"),
+            }
+        ],
+    )
+    try:
+        yield
+    finally:
+        frappe.delete_doc("GST Return Log", f"GSTR3B-{period}-{company_gstin}", force=True)

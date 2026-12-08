@@ -14,6 +14,7 @@ from india_compliance.gst_india.overrides.transaction import (
     _validate_hsn_codes,
     ignore_gst_validations,
     sync_address_dependent_fields_after_submit,
+    validate_mandatory_fields,
     validate_transaction,
 )
 from india_compliance.gst_india.utils import (
@@ -23,6 +24,12 @@ from india_compliance.gst_india.utils import (
     is_import_of_services,
     update_dashboard_with_gst_logs,
     validate_invoice_number,
+)
+from india_compliance.gst_india.utils.e_invoice import (
+    auto_generate_e_invoice,
+    before_invoice_cancel,
+    get_e_invoice_info,
+    validate_fields_and_set_status_for_e_invoice,
 )
 from india_compliance.gst_india.utils.e_waybill import get_e_waybill_info
 from india_compliance.gst_india.utils.itc_claim import (
@@ -38,7 +45,7 @@ def onload(doc, method=None):
             any(item.pending_boe_qty > 0 for item in doc.items),
         )
 
-    if not doc.get("ewaybill"):
+    if not (doc.get("ewaybill") or doc.get("irn")):
         return
 
     gst_settings = frappe.get_cached_doc("GST Settings")
@@ -47,11 +54,15 @@ def onload(doc, method=None):
         return
 
     if (
-        gst_settings.enable_e_waybill
+        doc.get("ewaybill")
+        and gst_settings.enable_e_waybill
         and (gst_settings.enable_e_waybill_from_pi or gst_settings.auto_cancel_e_waybill)
         and (e_waybill_info := get_e_waybill_info(doc))
     ):
         doc.set_onload("e_waybill_info", e_waybill_info)
+
+    if gst_settings.enable_e_invoice and doc.get("irn") and (e_invoice_info := get_e_invoice_info(doc)):
+        doc.set_onload("e_invoice_info", e_invoice_info)
 
 
 def validate(doc, method=None):
@@ -59,9 +70,6 @@ def validate(doc, method=None):
         return
 
     validate_hsn_codes(doc)
-    if doc.is_reverse_charge and not doc.supplier_gstin:
-        validate_invoice_number(doc)
-
     set_ineligibility_reason(doc)
     set_itc_classification(doc)
     set_boe_applicability(doc)
@@ -74,6 +82,23 @@ def validate(doc, method=None):
     set_or_validate_itc_claim_period(doc)
     set_reconciliation_status(doc)
     set_pending_boe_qty(doc)
+    validate_fields_and_set_status_for_e_invoice(doc)
+
+    if doc.is_reverse_charge and not doc.supplier_gstin:
+        validate_invoice_number(doc)
+
+
+def on_submit(doc, method=None):
+    gst_settings = frappe.get_cached_doc("GST Settings")
+    if is_api_enabled(gst_settings):
+        auto_generate_e_invoice(doc, gst_settings)
+
+
+def before_cancel(doc, method=None):
+    if not (doc.get("irn") or doc.get("ewaybill")):
+        return
+
+    before_invoice_cancel(doc)
 
 
 def before_update_after_submit(doc, method=None):
@@ -212,6 +237,8 @@ def validate_supplier_invoice_number(doc):
     if (
         doc.bill_no
         or doc.gst_category == "Unregistered"
+        # drafts made by code, like a supplier Subscription, get the bill no later
+        or (doc.docstatus == 0 and doc.flags.ignore_mandatory)
         or not frappe.get_cached_value("GST Settings", "GST Settings", "require_supplier_invoice_no")
     ):
         return
@@ -312,26 +339,46 @@ def get_tax_amount(taxes, gst_tax_type):
     )
 
 
-def set_ineligibility_reason(doc, show_alert=True):
-    doc.ineligibility_reason = ""
+def set_ineligibility_reason(doc):
+    doc.ineligibility_reason = get_ineligibility_reason(doc)
+    show_ineligibility_alert(doc.ineligibility_reason)
+
+
+def show_ineligibility_alert(ineligibility_reason):
+    if not ineligibility_reason:
+        return
+
+    frappe.msgprint(
+        _("ITC Ineligible: {0}").format(frappe.bold(ineligibility_reason)),
+        alert=True,
+        indicator="orange",
+    )
+
+
+def get_ineligibility_reason(doc):
+    if ignore_gst_validations(doc):
+        return ""
+
+    if (
+        validate_mandatory_fields(doc, ("company_gstin", "place_of_supply", "gst_category"), throw=False)
+        is False
+    ):
+        return ""
+
+    ineligibility_reason = ""
 
     for item in doc.items:
         if item.is_ineligible_for_itc:
-            doc.ineligibility_reason = "Ineligible As Per Section 17(5)"
+            ineligibility_reason = "Ineligible As Per Section 17(5)"
             break
 
     if (
         doc.place_of_supply not in ["96-Other Countries", "97-Other Territory"]
         and doc.place_of_supply[:2] != doc.company_gstin[:2]
     ):
-        doc.ineligibility_reason = "ITC restricted due to PoS rules"
+        ineligibility_reason = "ITC restricted due to PoS rules"
 
-    if show_alert and doc.ineligibility_reason:
-        frappe.msgprint(
-            _("ITC Ineligible: {0}").format(frappe.bold(doc.ineligibility_reason)),
-            alert=True,
-            indicator="orange",
-        )
+    return ineligibility_reason
 
 
 def validate_reverse_charge(doc):

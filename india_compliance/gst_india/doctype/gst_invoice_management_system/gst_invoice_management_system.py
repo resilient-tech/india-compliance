@@ -383,7 +383,7 @@ def get_period_options(company: str, company_gstin: str):
     six_months_ago = period_sort_key(six_months_ago)
 
     if latest_3b_filed_period <= six_months_ago and can_fetch_gstin_info():
-        update_gstr_returns_info(company, company_gstin)
+        update_gstr_returns_info(company, company_gstin, throw=False)
 
     # last month's 3B filed means current month is the one to work on
     last_month = period_sort_key(add_to_date(None, months=-1).strftime("%m%Y"))
@@ -490,14 +490,14 @@ def get_data_for_upload(company_gstin, request_type):
 
     for key, invoices in key_invoice_map.items():
         category = CATEGORY_MAP[key]
-        _class = get_data_handler(ReturnType.IMS.value, category)()
+        data_handler = get_data_handler(ReturnType.IMS.value, category)()
         upload_invoices = []
 
         for invoice in invoices:
             upload_invoices.append(
                 {
-                    **_class.convert_data_to_gov_format(invoice),
-                    **_class.get_category_details(invoice),
+                    **data_handler.convert_data_to_gov_format(invoice),
+                    **data_handler.get_category_details(invoice),
                 }
             )
 
@@ -547,8 +547,8 @@ def update_previous_ims_action(request_id, error_report=None):
     uploaded_invoices = get_uploaded_invoices(request_id)
 
     for category, invoices in uploaded_invoices.items():
-        _class = get_data_handler(ReturnType.IMS.value, category.upper())
-        _class().update_previous_ims_action(invoices, error_report.get(category, []))
+        data_handler = get_data_handler(ReturnType.IMS.value, category.upper())
+        data_handler().update_previous_ims_action(invoices, error_report.get(category, []))
 
 
 def get_uploaded_invoices(request_id):

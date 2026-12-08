@@ -19,6 +19,7 @@ from erpnext.stock.doctype.delivery_note.mapper import make_sales_invoice
 from erpnext.stock.doctype.purchase_receipt.purchase_receipt import (
     update_regional_gl_entries,
 )
+from frappe.desk.form.load import run_onload
 from frappe.model.mapper import get_mapped_doc
 from frappe.tests import IntegrationTestCase, change_settings
 from frappe.utils import add_days, add_to_date, flt, getdate, now_datetime, today
@@ -48,12 +49,20 @@ from india_compliance.gst_india.utils.e_waybill import (
 )
 from india_compliance.gst_india.utils.jinja import get_gst_breakup
 from india_compliance.gst_india.utils.tests import (
+    THREE_DECIMAL_NUMBER_FORMAT,
     TRANSPORTER_DETAILS,
     _append_taxes,
     append_item,
     create_purchase_invoice,
     create_sales_invoice,
     create_transaction,
+)
+from india_compliance.income_tax_india.overrides.company import (
+    TDS_ACCOUNT_NAME,
+    create_tds_account,
+)
+from india_compliance.income_tax_india.overrides.test_tax_withholding_category import (
+    create_tax_withholding_category,
 )
 
 
@@ -750,6 +759,38 @@ class TestTransaction(IntegrationTestCase):
             doc.save,
         )
 
+    def test_gst_breakup_table_in_print(self):
+        if self.doctype != "Sales Invoice":
+            return
+
+        doc = create_transaction(**self.transaction_details)
+        self.assertIsNone(frappe.get_doc(doc.doctype, doc.name).as_dict().get("gst_breakup_table"))
+
+        run_onload(doc)
+        gst_breakup_table = doc.get_onload()["ic_virtual_fields"]["gst_breakup_table"]
+        html = frappe.get_print(doc.doctype, doc.name, print_format="GST Tax Invoice", doc=doc)
+
+        self.assertIn(gst_breakup_table, html)
+
+    def test_ecommerce_supply_type_virtual_field(self):
+        if self.doctype != "Sales Invoice":
+            return
+
+        doc = create_transaction(
+            **self.transaction_details, ecommerce_gstin="29AABCF8078M1C8", do_not_submit=True
+        )
+        run_onload(doc)
+        self.assertEqual(
+            doc.get_onload()["ic_virtual_fields"]["ecommerce_supply_type"],
+            "Liable to collect tax u/s 52(TCS)",
+        )
+
+        doc.is_reverse_charge = 1
+        run_onload(doc)
+        self.assertEqual(
+            doc.get_onload()["ic_virtual_fields"]["ecommerce_supply_type"], "Liable to pay tax u/s 9(5)"
+        )
+
     def test_taxable_value_with_charges(self):
         if self.doctype not in DOCTYPES_WITH_GST_DETAIL:
             return
@@ -774,25 +815,48 @@ class TestTransaction(IntegrationTestCase):
 
         self.assertDocumentEqual({"taxable_value": 120}, doc.items[0])  # 100 + 20
 
+        with change_settings("System Settings", THREE_DECIMAL_NUMBER_FORMAT):
+            doc = create_transaction(**self.transaction_details, do_not_save=True)
+            append_item(doc)
+            append_item(doc)
+            doc.append(
+                "taxes",
+                {
+                    "charge_type": "Actual",
+                    "account_head": "Freight and Forwarding Charges - _TIRC",
+                    "description": "Freight",
+                    "tax_amount": 10,
+                    "cost_center": "Main - _TIRC",
+                },
+            )
+            _append_taxes(doc, ("CGST", "SGST"), charge_type="On Previous Row Total", row_id=1)
+            doc.insert()
+
+        self.assertEqual([flt(item.taxable_value, 3) for item in doc.items], [103.33, 103.33, 103.34])
+
     def test_taxable_value_with_charges_after_tax(self):
         if self.doctype not in DOCTYPES_WITH_GST_DETAIL:
             return
 
-        doc = create_transaction(**self.transaction_details, is_in_state=True, do_not_save=True)
+        for item_code in ("_Test Trading Goods 1", "_Test Nil Rated Item"):
+            with self.subTest(item_code=item_code):
+                doc = create_transaction(
+                    **self.transaction_details, item_code=item_code, is_in_state=True, do_not_save=True
+                )
 
-        # Adding charges
-        doc.append(
-            "taxes",
-            {
-                "charge_type": "Actual",
-                "account_head": "Freight and Forwarding Charges - _TIRC",
-                "description": "Freight",
-                "tax_amount": 20,
-                "cost_center": "Main - _TIRC",
-            },
-        )
-        doc.insert()
-        self.assertDocumentEqual({"taxable_value": 100}, doc.items[0])
+                # Adding charges
+                doc.append(
+                    "taxes",
+                    {
+                        "charge_type": "Actual",
+                        "account_head": "Freight and Forwarding Charges - _TIRC",
+                        "description": "Freight",
+                        "tax_amount": 20,
+                        "cost_center": "Main - _TIRC",
+                    },
+                )
+                doc.insert()
+                self.assertDocumentEqual({"taxable_value": 100}, doc.items[0])
 
     def test_credit_note_without_quantity(self):
         if self.doctype != "Sales Invoice":
@@ -826,6 +890,46 @@ class TestTransaction(IntegrationTestCase):
         # Ensure correct taxable_value and gst details
         for item in doc.items:
             self.assertDocumentEqual({"taxable_value": 10, "cgst_amount": 0.9, "sgst_amount": 0.9}, item)
+
+    def test_taxable_value_with_charges_before_and_after_tax(self):
+        if self.doctype not in DOCTYPES_WITH_GST_DETAIL:
+            return
+
+        for item_code, gst_amount in (("_Test Nil Rated Item", 0), ("_Test Trading Goods 1", 10.8)):
+            with self.subTest(item_code=item_code):
+                doc = create_transaction(**self.transaction_details, item_code=item_code, do_not_save=True)
+
+                doc.append(
+                    "taxes",
+                    {
+                        "charge_type": "Actual",
+                        "account_head": "Freight and Forwarding Charges - _TIRC",
+                        "description": "Freight",
+                        "tax_amount": 20,
+                        "cost_center": "Main - _TIRC",
+                    },
+                )
+
+                _append_taxes(doc, ("CGST", "SGST"), charge_type="On Previous Row Total", row_id=1)
+
+                # not a Tax Withholding Account: only its position below GST keeps it out
+                doc.append(
+                    "taxes",
+                    {
+                        "charge_type": "On Previous Row Total",
+                        "row_id": 3,
+                        "account_head": create_tax_accounts("TCS Payable").name,
+                        "description": "TCS",
+                        "rate": 1,
+                        "cost_center": "Main - _TIRC",
+                    },
+                )
+                doc.insert()
+
+                self.assertDocumentEqual(
+                    {"taxable_value": 120, "cgst_amount": gst_amount, "sgst_amount": gst_amount},
+                    doc.items[0],
+                )
 
     def test_validate_place_of_supply(self):
         doc = create_transaction(**self.transaction_details, do_not_save=True)
@@ -1174,6 +1278,16 @@ class TestTransaction(IntegrationTestCase):
 
         self.assertDocumentEqual({"taxable_value": 62.51, "cgst_amount": 5.63}, doc.items[0])
 
+        with change_settings("System Settings", THREE_DECIMAL_NUMBER_FORMAT):
+            doc = create_transaction(
+                **self.transaction_details, rate=10.01, is_in_state=True, do_not_save=True
+            )
+            append_item(doc, frappe._dict(rate=10.01))
+            append_item(doc, frappe._dict(rate=10.01))
+            doc.save()
+
+        self.assertEqual([item.cgst_amount for item in doc.items], [0.9, 0.9, 0.9])
+
     def test_rounding_gst_details_across_many_items(self):
         """
         Rounding loss of each item must be diffused across items. It used to accumulate
@@ -1189,7 +1303,7 @@ class TestTransaction(IntegrationTestCase):
 
         doc.save().reload()
 
-        precision = ItemGSTDetails.get_tax_amount_precisions(self.doctype).get("cgst_amount")
+        precision = ItemGSTDetails.get_tax_amount_precisions(self.doctype, doc.company).get("cgst_amount")
         allowed_difference = 10**-precision
 
         for tax_row in doc.taxes:
@@ -2067,6 +2181,36 @@ class TestSpecificTransactions(IntegrationTestCase):
 
         item = doc.items[0]
         self.assertEqual(item.taxable_value, flt(117.99 * 100 / 118, item.precision("taxable_value")))
+
+    def test_taxable_value_excludes_tcs_without_gst_rows(self):
+        """
+        Zero-rated Sales Invoice with no GST rows and TCS via Tax Withholding Category.
+        TCS row is identified by `is_tax_withholding_account` and must not be
+        apportioned into the item's taxable value.
+        """
+        company = "_Test Indian Registered Company"
+        category = "_Test TCS Category"
+
+        create_tds_account(company)
+        create_tax_withholding_category(category, f"{TDS_ACCOUNT_NAME} - _TIRC")
+
+        doc = create_transaction(
+            doctype="Sales Invoice",
+            item_code="_Test Nil Rated Item",
+            apply_tds=1,
+            do_not_save=True,
+        )
+        doc.items[0].tax_withholding_category = category
+        doc.save()
+
+        self.assertFalse([row for row in doc.taxes if row.gst_tax_type])
+
+        tcs_rows = [row for row in doc.taxes if row.is_tax_withholding_account]
+        self.assertTrue(tcs_rows)
+        self.assertTrue(tcs_rows[0].base_tax_amount_after_discount_amount)
+
+        item = doc.items[0]
+        self.assertEqual(item.taxable_value, item.base_net_amount)
 
     def test_copy_e_waybill_fields_from_dn_to_si(self):
         "Make sure e-Waybill fields are copied from Delivery Note to Sales Invoice"

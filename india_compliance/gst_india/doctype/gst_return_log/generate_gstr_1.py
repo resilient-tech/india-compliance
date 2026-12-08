@@ -541,7 +541,7 @@ class AggregateInvoices:
 
         aggregated_invoice = invoices[0].copy()
         aggregated_invoice.update(
-            {key: sum([invoice.get(key, 0) for invoice in invoices]) for key in value_keys}
+            {key: sum([invoice.get(key) or 0 for invoice in invoices]) for key in value_keys}
         )
 
         return aggregated_invoice
@@ -571,6 +571,7 @@ class GenerateGSTR1(SummarizeGSTR1, ReconcileGSTR1, AggregateInvoices):
 
         data = data
         data["status"] = self.filing_status or "Not Filed"
+        data["acknowledgement_number"] = self.acknowledgement_number
         data["is_nil"] = self.is_nil
         data["filing_preference"] = self.filing_preference
 

@@ -12,6 +12,7 @@ from frappe.utils import (
     get_datetime_str,
     get_last_day,
     get_link_to_form,
+    get_user_display_id,
     getdate,
 )
 from frappe.utils.response import json_handler
@@ -111,10 +112,10 @@ class GSTReturnLog(GenerateGSTR1, FileGSTR1, Document):
             return
 
         file = get_file_doc(self.doctype, self.name, file_field)
+        self.db_set(file_field, None)
+
         if file:
             file.delete(ignore_permissions=True)
-
-        self.db_set(file_field, None)
 
         if "summary" not in file_field:
             self.remove_json_for(f"{file_field}_summary")
@@ -272,7 +273,7 @@ def add_comment_to_gst_return_log(doc, action):
     log = get_gst_return_log(log_name)
     log.add_comment(
         "Comment",
-        f"{doc.doctype} : {get_link_to_form(doc.doctype, doc.name)} has been {action} by {frappe.session.user}",
+        f"{doc.doctype} : {get_link_to_form(doc.doctype, doc.name)} has been {action} by {get_user_display_id()}",
     )
 
 
@@ -315,11 +316,14 @@ def get_decompressed_data(content):
     return frappe.parse_json(frappe.safe_decode(gzip.decompress(content)))
 
 
-def store_raw_return_data(gstin, return_type, return_period, json_data, overwrite=True):
+def store_raw_return_data(gstin, return_type, return_period, json_data, overwrite=True, keep=()):
     """Keep the portal payload (gzipped) in the period's log `raw_gov_data` field."""
     name = f"{return_type}-{return_period}-{gstin}"
     with filelock(frappe.scrub(f"raw_return_{name}")):
         log = get_gst_return_log(name)
+        if keep and (stored := log.get_json_for(RAW_FIELD)):
+            json_data = {**{key: stored[key] for key in keep if key in stored}, **json_data}
+
         log.update_json_for(RAW_FIELD, json_data, overwrite=overwrite)
         log.db_set("section_summary", None)
 

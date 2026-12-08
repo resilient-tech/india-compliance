@@ -1,19 +1,16 @@
 import frappe
 from erpnext.accounts.services.payment_schedule import PaymentScheduleService
 from frappe import _, bold
-from frappe.desk.form.load import run_onload
+from frappe.model.meta import get_field_precision
 from frappe.utils import flt, fmt_money
 
-from india_compliance.gst_india.constants import VALID_HSN_LENGTHS
 from india_compliance.gst_india.overrides.payment_entry import (
     get_proportionate_tax,
     get_taxes_summary,
 )
 from india_compliance.gst_india.overrides.transaction import (
-    _validate_hsn_codes,
     ignore_gst_validations,
     validate_backdated_transaction,
-    validate_mandatory_fields,
     validate_transaction,
 )
 from india_compliance.gst_india.overrides.unreconcile_payment import (
@@ -21,24 +18,19 @@ from india_compliance.gst_india.overrides.unreconcile_payment import (
 )
 from india_compliance.gst_india.utils import (
     are_goods_supplied,
-    get_validated_country_code,
     is_api_enabled,
-    is_foreign_doc,
     run_after_response_or_enqueue,
     update_dashboard_with_gst_logs,
     validate_invoice_number,
 )
 from india_compliance.gst_india.utils.e_invoice import (
-    auto_cancel_e_invoice_e_waybill,
-    can_auto_cancel_e_invoice,
-    generate_e_invoice,
+    auto_generate_e_invoice,
+    before_invoice_cancel,
     get_e_invoice_info,
-    validate_e_invoice_applicability,
-    validate_if_e_invoice_can_be_cancelled,
+    validate_fields_and_set_status_for_e_invoice,
 )
 from india_compliance.gst_india.utils.e_waybill import (
     _get_e_waybill_threshold,
-    can_auto_cancel_e_waybill,
     generate_e_waybill,
     get_e_waybill_info,
 )
@@ -92,43 +84,6 @@ def validate_credit_debit_note(doc):
         )
 
 
-def validate_fields_and_set_status_for_e_invoice(doc, gst_settings=None):
-    if doc.docstatus == 2:
-        if doc.irn:
-            doc.einvoice_status = "Pending Cancellation"
-
-        return
-
-    if not gst_settings:
-        gst_settings = frappe.get_cached_doc("GST Settings")
-
-    if not gst_settings.enable_e_invoice or not validate_e_invoice_applicability(
-        doc, gst_settings=gst_settings, throw=False
-    ):
-        doc.einvoice_status = "Not Applicable"
-        return
-
-    validate_mandatory_fields(
-        doc,
-        "customer_address",
-        _("{0} is a mandatory field for generating e-Invoices"),
-    )
-
-    # Mandatory for e-Invoice before save
-    _validate_hsn_codes(
-        doc,
-        valid_hsn_length=VALID_HSN_LENGTHS,
-        message=_("Since HSN/SAC Code is mandatory for generating e-Invoices.<br>"),
-    )
-
-    if is_foreign_doc(doc):
-        country = frappe.db.get_value("Address", doc.customer_address, "country")
-        get_validated_country_code(country)
-
-    if doc.docstatus == 1 and not doc.irn:
-        doc.einvoice_status = "Pending"
-
-
 def validate_port_address(doc):
     if (
         doc.gst_category != "Overseas"
@@ -172,11 +127,7 @@ def on_submit(doc, method=None):
     if not is_api_enabled(gst_settings):
         return
 
-    # applicability is settled in validate: the status says what is still pending
-    if gst_settings.auto_generate_e_invoice and doc.einvoice_status == "Pending":
-        run_after_response_or_enqueue(
-            generate_e_invoice, doc, _("e-Invoice generation failed"), docname=doc.name, throw=False
-        )
+    if auto_generate_e_invoice(doc, gst_settings):
         return
 
     if (
@@ -191,15 +142,12 @@ def on_submit(doc, method=None):
 
 
 def before_cancel(doc, method=None):
-    run_onload(doc)  # Load e-Waybill and e-Invoice info
-    validate_cancellation_based_on_e_invoice(doc)
-    cancel_e_waybill_e_invoice(doc)
+    before_invoice_cancel(doc)
 
     if ignore_gst_validations(doc):
         return
 
     validate_backdated_transaction(doc, action="cancel")
-    validate_fields_and_set_status_for_e_invoice(doc)
     payment_references = frappe.get_all(
         "Payment Entry Reference",
         filters={
@@ -215,36 +163,6 @@ def before_cancel(doc, method=None):
 
     for reference in payment_references:
         reverse_gst_adjusted_against_payment_entry(reference.voucher_detail_no, reference.payment_name)
-
-
-def validate_cancellation_based_on_e_invoice(doc):
-    if not doc.irn:
-        return
-
-    cannot_be_cancelled = validate_if_e_invoice_can_be_cancelled(doc, throw=False) is False
-    restrict_cancel = frappe.db.get_single_value("GST Settings", "restrict_cancel_if_e_invoice_final")
-
-    if cannot_be_cancelled and restrict_cancel:
-        frappe.throw(
-            _(
-                "This document cannot be cancelled because the associated e-Invoice is not cancellable. <br><br>Please create a Credit Note instead."
-            )
-        )
-
-
-def cancel_e_waybill_e_invoice(doc, method=None):
-    """portal cancel can't be undone -> only once the SI cancel is saved."""
-    gst_settings = frappe.get_cached_doc("GST Settings")
-    if not is_api_enabled(gst_settings):
-        return
-
-    if can_auto_cancel_e_invoice(doc, gst_settings) or can_auto_cancel_e_waybill(doc, gst_settings):
-        run_after_response_or_enqueue(
-            auto_cancel_e_invoice_e_waybill,
-            doc,
-            _("e-Invoice / e-Waybill cancellation failed"),
-            docname=doc.name,
-        )
 
 
 def is_e_waybill_applicable(doc, gst_settings=None):
@@ -309,6 +227,11 @@ def set_and_validate_advances_with_gst(doc):
 
     taxes = get_taxes_summary(doc.company, doc.advances)
 
+    # advances, their GST share and the outstanding are all in the party account currency;
+    # doc.precision may have cached this field before that currency was set
+    precision = get_field_precision(
+        frappe.get_meta("Sales Invoice").get_field("outstanding_amount"), currency=doc.party_account_currency
+    )
     allocated_amount_with_taxes = 0
     tax_amount = 0
 
@@ -320,7 +243,7 @@ def set_and_validate_advances_with_gst(doc):
 
         # proportion off net base so inclusive (paid_amount = gross) reverses like exclusive
         _tax_amount = get_proportionate_tax(
-            tax_row.tax_amount, advance.allocated_amount, tax_row.taxable_amount
+            tax_row.tax_amount, advance.allocated_amount, tax_row.taxable_amount, precision
         )
         tax_amount += _tax_amount
         allocated_amount_with_taxes += _tax_amount
@@ -334,13 +257,12 @@ def set_and_validate_advances_with_gst(doc):
     else:
         total = doc.get("rounded_total") or doc.grand_total
 
-    precision = doc.precision("grand_total")
     excess_allocation = flt(flt(allocated_amount_with_taxes, precision) - total, precision)
     if excess_allocation > 0:
         message = _(
             "Allocated amount with taxes (GST) in advances table cannot be greater than"
             " outstanding amount of the document. Allocated amount with taxes is greater by {0}."
-        ).format(bold(fmt_money(excess_allocation, currency=doc.currency)))
+        ).format(bold(fmt_money(excess_allocation, precision=precision, currency=doc.party_account_currency)))
 
         if excess_allocation < 1:
             message += (

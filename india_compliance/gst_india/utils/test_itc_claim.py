@@ -10,6 +10,7 @@ from frappe.utils import getdate
 from india_compliance.gst_india.utils import get_periods_between_dates
 from india_compliance.gst_india.utils.itc_claim import (
     ITC_CLAIM_PERIOD_DEFERRED,
+    _bulk_update,
     _calculate_itc_claim_period,
     _get_section_16_4_deadline,
     _is_gstr3b_filed,
@@ -22,8 +23,8 @@ from india_compliance.gst_india.utils.itc_claim import (
     get_itc_period_options,
     period_sort_key,
     period_to_date,
-    update_gstr3b_filing_status,
 )
+from india_compliance.gst_india.utils.tests import gstr_3b_filed_on_portal
 
 
 class TestITCClaim(IntegrationTestCase):
@@ -95,6 +96,14 @@ class TestITCClaim(IntegrationTestCase):
     def test_get_periods_between_date(self):
         periods = get_periods_between_dates("2024-04-01", "2024-06-30")
         self.assertEqual(periods, ["042024", "052024", "062024"])
+
+        self.assertEqual(
+            get_periods_between_dates("2024-04-15", "2024-06-03"), ["042024", "052024", "062024"]
+        )
+        self.assertEqual(
+            get_periods_between_dates("2024-01-31", "2024-03-01"), ["012024", "022024", "032024"]
+        )
+        self.assertEqual(get_periods_between_dates("2023-12-31", "2024-01-01"), ["122023", "012024"])
 
     def test_get_periods_between_date_reversed(self):
         periods = get_periods_between_dates("2024-06-30", "2024-04-01")
@@ -168,73 +177,6 @@ class TestITCClaim(IntegrationTestCase):
         self.assertEqual(_get_section_16_4_deadline("2024-03-15"), "112024")
 
     # =================================================================
-    # GSTR-3B Filing Status (Document Workflow)
-    # =================================================================
-
-    def test_update_gstr3b_filing_status(self):
-        company_gstin = "24AAQCA8719H1ZC"
-
-        # monthly
-        update_gstr3b_filing_status(
-            company_gstin=company_gstin,
-            month_or_quarter="April",
-            year=2020,
-            status="Not Filed",
-        )
-        self.assertEqual(
-            frappe.db.get_value(
-                "GST Return Log",
-                {
-                    "gstin": company_gstin,
-                    "return_period": "042020",
-                    "return_type": "GSTR3B",
-                },
-                "filing_status",
-            ),
-            "Not Filed",
-        )
-
-        # toggle to Filed
-        update_gstr3b_filing_status(
-            company_gstin=company_gstin,
-            month_or_quarter="April",
-            year=2020,
-            status="Filed",
-        )
-        self.assertEqual(
-            frappe.db.get_value(
-                "GST Return Log",
-                {
-                    "gstin": company_gstin,
-                    "return_period": "042020",
-                    "return_type": "GSTR3B",
-                },
-                "filing_status",
-            ),
-            "Filed",
-        )
-
-        # quarterly
-        update_gstr3b_filing_status(
-            company_gstin=company_gstin,
-            month_or_quarter="Apr - Jun",
-            year=2021,
-            status="Filed",
-        )
-        self.assertEqual(
-            frappe.db.get_value(
-                "GST Return Log",
-                {
-                    "gstin": company_gstin,
-                    "return_period": "062021",
-                    "return_type": "GSTR3B",
-                },
-                "filing_status",
-            ),
-            "Filed",
-        )
-
-    # =================================================================
     # ITC Period Options (Document Workflow)
     # =================================================================
 
@@ -251,36 +193,20 @@ class TestITCClaim(IntegrationTestCase):
         self.assertEqual(periods[0].get("value"), ITC_CLAIM_PERIOD_DEFERRED)
 
         # Filed period should be offered, but only after every unfiled one
-        month_or_quarter = today.strftime("%B")
-        year = today.year
-
-        update_gstr3b_filing_status(
-            company_gstin=company_gstin,
-            month_or_quarter=month_or_quarter,
-            year=year,
-            status="Filed",
-        )
-
-        periods = get_itc_period_options(
-            company_gstin=company_gstin,
-            posting_date=str(today),
-        )
-
         current_period = f"{today.month:02}{today.year}"
+
+        with gstr_3b_filed_on_portal(company_gstin, current_period):
+            periods = get_itc_period_options(
+                company_gstin=company_gstin,
+                posting_date=str(today),
+            )
+
         values = [period.get("value") for period in periods]
         filed_periods = [period["value"] for period in periods if period["label"] != period["value"]]
 
         self.assertIn(current_period, values)
         self.assertEqual(filed_periods, [current_period])
         self.assertEqual(values[1:], sorted(values[1:], key=period_sort_key, reverse=True))
-
-        # cleanup
-        update_gstr3b_filing_status(
-            company_gstin=company_gstin,
-            month_or_quarter=month_or_quarter,
-            year=year,
-            status="Not Filed",
-        )
 
     def test_get_itc_period_options_empty_inputs(self):
         self.assertEqual(get_itc_period_options(), [])
@@ -397,3 +323,33 @@ class TestITCClaim(IntegrationTestCase):
         result = _calculate_itc_claim_period(doc, filed={"012024"}, ims_action="Rejected")
         # filed period is locked — returns None (no update)
         self.assertIsNone(result)
+
+    def test_claim_period_comment_is_by_the_users_email(self):
+        from frappe.core.doctype.user.test_user import test_user
+
+        invoice = frappe.generate_hash()
+        with test_user(roles=["System Manager"], generated_id=True) as user:
+            with self.set_user(user.name):
+                _bulk_update({"012024": {invoice}}, "Purchase Invoice", "test")
+
+            comment = frappe.db.get_value(
+                "Comment",
+                {"reference_doctype": "Purchase Invoice", "reference_name": invoice},
+                ["comment_email", "comment_by", "owner"],
+                as_dict=True,
+            )
+
+        self.assertEqual(comment.comment_email, user.email)
+        self.assertEqual(comment.comment_by, frappe.utils.get_fullname(user.name))
+        self.assertEqual(comment.owner, user.name)
+
+    def test_claim_period_comment_by_administrator_keeps_the_name(self):
+        invoice = frappe.generate_hash()
+        _bulk_update({"012024": {invoice}}, "Purchase Invoice", "test")
+
+        comment_email = frappe.db.get_value(
+            "Comment",
+            {"reference_doctype": "Purchase Invoice", "reference_name": invoice},
+            "comment_email",
+        )
+        self.assertEqual(comment_email, "Administrator")
