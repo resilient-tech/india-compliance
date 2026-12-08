@@ -226,8 +226,8 @@ SOURCES = {
     "5D": "GSTR-1: Nil-Rated, Exempted, Non-GST: items with GST Treatment Exempted",
     "5E": "GSTR-1: Nil-Rated, Exempted, Non-GST: items with GST Treatment Nil-Rated",
     "5F": "GSTR-1: Nil-Rated, Exempted, Non-GST: items with GST Treatment Non-GST",
-    "5H": "GSTR-1: credit notes of SEZ / exports without tax and reverse charge supplies",
-    "5I": "GSTR-1: debit notes of SEZ / exports without tax and reverse charge supplies",
+    "5H": "GSTR-1: credit notes of SEZ / exports without tax, reverse charge, nil-rated, exempted, non-GST",
+    "5I": "GSTR-1: debit notes of SEZ / exports without tax, reverse charge, nil-rated, exempted, non-GST",
     "10": "Debit notes posted April to October of next year against Sales Invoices of this year",
     "11": "Credit notes posted April to October of next year against Sales Invoices of this year",
     "17": "GSTR-1: HSN Summary, B2B and B2C together",
@@ -249,7 +249,8 @@ SALES_SUB_CATEGORY_ROWS = {
 SALES_CATEGORY_ROWS = {Category.ECOM_RCM.value: "5C1"}
 NIL_EXEMPT_ROWS = {"Exempted": "5D", "Nil-Rated": "5E", "Non-GST": "5F"}
 
-# credit / debit notes: on supplies with tax, and on supplies without (SEZ and exports without tax, reverse charge)
+# credit / debit notes: on supplies with tax, and on supplies without (SEZ and exports without tax, reverse charge,
+# nil-rated, exempted, non-GST)
 NOTE_ROWS = {"credit": "4I", "debit": "4J"}
 TAX_FREE_NOTE_ROWS = {"credit": "5H", "debit": "5I"}
 
