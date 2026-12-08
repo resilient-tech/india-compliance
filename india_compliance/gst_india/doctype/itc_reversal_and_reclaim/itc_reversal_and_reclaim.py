@@ -21,6 +21,7 @@ from india_compliance.gst_india.overrides.journal_entry import (
 )
 from india_compliance.gst_india.utils import (
     MONTHS,
+    get_all_gst_accounts,
     get_gst_accounts_by_type,
     get_gstin_list,
     get_period,
@@ -514,6 +515,9 @@ def create_journal_entry(
 
     if frappe.get_cached_value("Account", contra_account, "company") != report.company:
         frappe.throw(_("Account {0} does not belong to Company {1}").format(contra_account, report.company))
+
+    if contra_account in get_all_gst_accounts(report.company):
+        frappe.throw(_("Contra Account cannot be a GST account"), title=_("Invalid Contra Account"))
 
     rows = [
         row

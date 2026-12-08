@@ -15,6 +15,7 @@ from india_compliance.gst_india.doctype.itc_reversal_and_reclaim.itc_reversal_an
     get_report_context,
     ignore_invoices,
 )
+from india_compliance.gst_india.utils import get_all_gst_accounts
 from india_compliance.gst_india.utils.itc_claim import update_gstr3b_filing_status
 from india_compliance.gst_india.utils.tests import (
     create_itc_reversal_journal_entry,
@@ -187,6 +188,18 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
             for year in ("", "20xx"):
                 with self.assertRaisesRegex(frappe.ValidationError, "is not a valid year"):
                     get_report_context(COMPANY, self.gstin, "July", year)
+
+            with self.assertRaisesRegex(frappe.ValidationError, "cannot be a GST account"):
+                create_journal_entry(
+                    COMPANY,
+                    self.gstin,
+                    "July",
+                    "2025",
+                    REVERSAL_REQUIRED,
+                    [invoice.name],
+                    get_all_gst_accounts(COMPANY)[0],
+                    "2025-07-15",
+                )
 
     def test_contra_rows_are_split_by_invoice_cost_center(self):
         """All GST expense lands in the company default cost center, whatever cost center the invoices carry."""

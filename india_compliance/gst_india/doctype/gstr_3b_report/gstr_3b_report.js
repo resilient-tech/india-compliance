@@ -79,7 +79,7 @@ frappe.ui.form.on("GSTR 3B Report", {
             });
         });
 
-        if (!frm.doc.month_or_quarter.includes(" - ")) {
+        if (!frm.doc.month_or_quarter.includes(" - ") && frappe.model.can_read("ITC Reversal and Reclaim")) {
             frm.add_custom_button(__("ITC Reversal and Reclaim"), () => open_itc_reversal_and_reclaim(frm));
         }
 

@@ -5,9 +5,16 @@ const CATEGORY = {
     ALREADY_RECLAIMED: "Already Reclaimed",
 };
 
+const CATEGORY_LABEL = {
+    [CATEGORY.REVERSAL_REQUIRED]: __("Reversal Required"),
+    [CATEGORY.ALREADY_REVERSED]: __("Already Reversed"),
+    [CATEGORY.RECLAIM_AVAILABLE]: __("Reclaim Available"),
+    [CATEGORY.ALREADY_RECLAIMED]: __("Already Reclaimed"),
+};
+
 const SUMMARY_GROUPS = [
-    ["Reversal", [CATEGORY.REVERSAL_REQUIRED, CATEGORY.ALREADY_REVERSED]],
-    ["Reclaim", [CATEGORY.RECLAIM_AVAILABLE, CATEGORY.ALREADY_RECLAIMED]],
+    [__("Reversal"), [CATEGORY.REVERSAL_REQUIRED, CATEGORY.ALREADY_REVERSED]],
+    [__("Reclaim"), [CATEGORY.RECLAIM_AVAILABLE, CATEGORY.ALREADY_RECLAIMED]],
 ];
 
 const ACTIONS = {
@@ -334,7 +341,8 @@ class ITCReversalAndReclaim {
         this.viewgroup.set_active_view("Detailed");
 
         this.$wrapper.find(".filter-selector").show();
-        this.set_title(__(category), null, true);
+        // Review fix: translated category label from CATEGORY_LABEL instead of __(category).
+        this.set_title(CATEGORY_LABEL[category], null, true);
 
         const rows = filter_data(this.get_category_rows(category), this.filter_group.get_filters());
         this.setup_datatable(rows, this.get_detailed_columns(category), false, this.can_act_on(category));
@@ -354,7 +362,7 @@ class ITCReversalAndReclaim {
         const summary = Object.fromEntries(this.data.summary.map((row) => [row.description, row]));
 
         return SUMMARY_GROUPS.flatMap(([group, categories]) => [
-            { description: __(group), indent: 0 },
+            { description: group, indent: 0 },
             ...categories.map((category) => ({
                 ...summary[category],
                 cess: (summary[category].cess || 0) + (summary[category].cess_non_advol || 0),
@@ -443,13 +451,14 @@ class ITCReversalAndReclaim {
         );
     }
 
-    show_action_dialog(category, rows) {
+    async show_action_dialog(category, rows) {
         const { frm } = this;
+        const gst_accounts = await india_compliance.get_account_options(frm.doc.company);
         const month_end = moment(this.get_month_start()).endOf("month").format("YYYY-MM-DD");
         const today = frappe.datetime.get_today();
 
         const dialog = new frappe.ui.Dialog({
-            title: __(category),
+            title: CATEGORY_LABEL[category],
             fields: [
                 {
                     fieldname: "contra_account",
@@ -457,7 +466,9 @@ class ITCReversalAndReclaim {
                     fieldtype: "Link",
                     options: "Account",
                     reqd: 1,
-                    get_query: () => ({ filters: { company: frm.doc.company, is_group: 0 } }),
+                    get_query: () => ({
+                        filters: { company: frm.doc.company, is_group: 0, name: ["not in", gst_accounts] },
+                    }),
                 },
                 {
                     fieldname: "posting_date",
@@ -554,7 +565,7 @@ class ITCReversalAndReclaim {
                 return column.fieldname === "description" ? `<strong>${value}</strong>` : "";
             if (column.fieldname === "description")
                 return `<a href="#" class="summary-category" data-category="${row.description}">
-                    <p style="padding-left: 15px">${__(value)}</p>
+                    <p style="padding-left: 15px">${CATEGORY_LABEL[value]}</p>
                 </a>`;
 
             return column._fieldtype === "Currency" ? format_currency(value) : value;
@@ -603,13 +614,13 @@ class ITCReversalAndReclaim {
                 width: 180,
             },
             ...Object.values(CATEGORY).map((name) => ({
-                name: __(name),
+                name: CATEGORY_LABEL[name],
                 fieldname: frappe.scrub(name),
                 fieldtype: "Currency",
                 width: 160,
             })),
             ...TAX_FIELDS.map(([fieldname, label]) => ({
-                name: `${label} (${__(category)})`,
+                name: `${label} (${CATEGORY_LABEL[category]})`,
                 fieldname,
                 fieldtype: "Currency",
                 width: 160,
