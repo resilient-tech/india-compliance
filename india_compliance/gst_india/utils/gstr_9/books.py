@@ -3,17 +3,18 @@
 import frappe
 from frappe.utils import add_days, add_months, add_years, flt, get_last_day, getdate
 
-from india_compliance.gst_india.utils.gstr_1.sections import hsn
+from india_compliance.gst_india.utils.gstr_1.gstr_1_books_map import GSTR1BooksData
+from india_compliance.gst_india.utils.gstr_1.sections import _shared as s
 from india_compliance.gst_india.utils.gstr_9.sales import Sales
-from india_compliance.gst_returns.fields.gstr1 import DocField, ItemField
+from india_compliance.gst_returns.fields.gstr1 import ItemField
 from india_compliance.gst_returns.fields.gstr9 import AMOUNT_FIELDS
 
 # where the books come from; each reads its documents with add_month, and with add_year what it reads once
 # for the year
 DATA_SOURCES = (Sales,)
 
-# what a month's HSN row adds to the year's row of the same code, unit and rate
-HSN_SUMMED_FIELDS = (DocField.QUANTITY, *hsn.VALUE_PARTS, DocField.DOC_VALUE)
+# what an item adds to the year's HSN row of the same code, unit and rate
+HSN_SUMMED_FIELDS = ("qty", *s.BOOKS_COLUMNS.values())
 
 
 class GSTR9Books:
@@ -65,18 +66,23 @@ class GSTR9Books:
         row[ItemField.CESS] = row.total_cess_amount
         self.add(key, row, voucher_type, row.invoice_no, row.get("billing_address_gstin"), row.customer_name)
 
-    def add_hsn(self, key, hsn_data):
-        """Add a month's HSN rows, as GSTR-1 builds them, to the year's rows under the GSTR-9 row `key`."""
-        year_rows = self.hsn.setdefault(key, {})
+    def add_hsn(self, key, items):
+        """Add the month's items to the year's under the GSTR-9 row `key`, one item per code, unit and rate."""
+        year_items = self.hsn.setdefault(key, {})
 
-        for rows in hsn_data.values():
-            for group, row in rows.items():
-                if group not in year_rows:
-                    year_rows[group] = row
-                    continue
+        for item in items:
+            if not item.get("hsn_sub_category"):
+                continue
 
+            group = (item.gst_hsn_code, item.uom, flt(item.gst_rate))
+            # kept unrounded, so GSTR-1's HSN builder rounds the year once in to_books
+            if year_item := year_items.get(group):
                 for field in HSN_SUMMED_FIELDS:
-                    year_rows[group][field] = flt(year_rows[group][field] + row[field], 2)
+                    year_item[field] += flt(item.get(field))
+            else:
+                year_items[group] = frappe._dict(
+                    item, **{field: flt(item.get(field)) for field in HSN_SUMMED_FIELDS}
+                )
 
     def to_books(self):
         return {
@@ -87,5 +93,12 @@ class GSTR9Books:
                 ]
                 for key, documents in self.documents.items()
             },
-            **{key: list(rows.values()) for key, rows in self.hsn.items()},
+            **{
+                key: [
+                    row
+                    for rows in GSTR1BooksData(self.filters).prepare_hsn_data(items.values()).values()
+                    for row in rows.values()
+                ]
+                for key, items in self.hsn.items()
+            },
         }

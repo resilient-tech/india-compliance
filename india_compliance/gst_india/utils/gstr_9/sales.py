@@ -4,7 +4,6 @@ import frappe
 from frappe.utils import add_days, add_months
 
 from india_compliance.gst_india.utils.gstr3b.gstr3b_outward_data import GSTR3BOutwardInvoices
-from india_compliance.gst_india.utils.gstr_1.gstr_1_books_map import GSTR1BooksData
 from india_compliance.gst_india.utils.gstr_1.gstr_1_data import GSTR1Invoices
 from india_compliance.gst_india.utils.gstr_1.sections import cdnur
 from india_compliance.gst_returns.fields.gstr1 import B2BInvoiceType, SubCategory
@@ -43,7 +42,7 @@ class Sales:
             if key := get_sales_row(invoice):
                 self.books.add_gstr1_row(key, invoice, "Sales Invoice")
 
-        self.books.add_hsn(HSN_OUTWARD_ROW, GSTR1BooksData(self.books.filters).prepare_hsn_data(invoices))
+        self.books.add_hsn(HSN_OUTWARD_ROW, invoices)
 
     def add_year(self):
         self.add_advances()
