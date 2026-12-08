@@ -3,10 +3,10 @@ from india_compliance.gst_india.report.hsn_wise_summary_of_outward_supplies.hsn_
     process_hsn_data,
     validate_filters,
 )
-from india_compliance.gst_india.utils.gstr3b.gstr3b_inward_data import GSTR3BInwardInvoices
-
-# GSTR-3B repeats an ineligible invoice under this category to reverse its ITC
-ITC_REVERSED = "ITC Reversed"
+from india_compliance.gst_india.utils.gstr3b.gstr3b_inward_data import (
+    ITC_REVERSED,
+    GSTR3BInwardInvoices,
+)
 
 
 def execute(filters=None):
@@ -29,6 +29,7 @@ def get_data(filters):
         invoices.extend(
             invoice
             for invoice in inward_invoices.get_data(doctype)
+            # GSTR-3B repeats an ineligible invoice under this category to reverse its ITC
             if invoice.invoice_category != ITC_REVERSED
         )
 
