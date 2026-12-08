@@ -188,6 +188,38 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
                 with self.assertRaisesRegex(frappe.ValidationError, "is not a valid year"):
                     get_report_context(COMPANY, self.gstin, "July", year)
 
+    def test_contra_rows_are_split_by_invoice_cost_center(self):
+        """All GST expense lands in the company default cost center, whatever cost center the invoices carry."""
+        cost_center = frappe.get_doc(
+            {
+                "doctype": "Cost Center",
+                "cost_center_name": "ITC Reversal",
+                "parent_cost_center": "_Test Indian Registered Company - _TIRC",
+                "company": COMPANY,
+            }
+        ).insert(ignore_if_duplicate=True)
+        default_cost_center = frappe.get_cached_value("Company", COMPANY, "cost_center")
+
+        invoices = [self.make_invoice().name for _ in range(3)]
+        frappe.db.set_value("Purchase Invoice", invoices[0], "cost_center", cost_center.name)
+        frappe.db.set_value("Purchase Invoice", invoices[2], "cost_center", default_cost_center)
+
+        with time_machine.travel("2025-08-05", tick=False):
+            reversal = create_journal_entry(
+                COMPANY, self.gstin, "July", "2025", REVERSAL_REQUIRED, invoices, CONTRA_ACCOUNT, "2025-07-31"
+            )
+
+        contra_rows = frappe.get_all(
+            "Journal Entry Account",
+            filters={"parent": reversal, "account": CONTRA_ACCOUNT},
+            fields=["cost_center", "debit"],
+            order_by="idx",
+        )
+        self.assertEqual(
+            {row.cost_center: row.debit for row in contra_rows},
+            {cost_center.name: 18, default_cost_center: 36},
+        )
+
     def test_reversal_with_over_100_rows_is_submitted(self):
         """A reversal for 50 intra-state invoices has 101 rows and must not be left as a queued draft."""
         invoices = [self.make_invoice().name for _ in range(50)]
@@ -239,6 +271,17 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
 
         with time_machine.travel("2025-08-05", tick=False):
             self.assertEqual(self.generate("July")[REVERSAL_REQUIRED]["total"], 16.48)
+
+    def test_rounded_down_invoice_is_reversed_in_full(self):
+        """An unpaid invoice whose total was rounded down keeps a few paise of ITC unreversed."""
+        with time_machine.travel("2025-01-10", tick=False):
+            invoice = create_purchase_invoice(is_in_state=1, bill_date="2025-01-10", rate=100.3)
+
+        self.gstin = invoice.company_gstin
+        self.assertEqual((invoice.base_grand_total, invoice.base_rounded_total), (118.36, 118))
+
+        with time_machine.travel("2025-08-05", tick=False):
+            self.assertEqual(self.generate("July")[REVERSAL_REQUIRED]["total"], 18.06)
 
     def test_report_file_is_kept_from_other_users(self):
         """Another user's file with the report's key is overwritten, or the report file is readable by them."""

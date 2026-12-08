@@ -3,7 +3,7 @@ from collections import defaultdict
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.query_builder.functions import IfNull
+from frappe.query_builder.functions import IfNull, Sum
 from frappe.utils import add_days, flt, get_last_day, getdate, now_datetime, today
 from frappe.utils.background_jobs import is_job_enqueued
 
@@ -217,7 +217,17 @@ def get_invoice_rows(report, invoice_names=None, for_update=False):
 
 def get_invoices(report, invoice_names=None, for_update=False):
     pi = frappe.qb.DocType("Purchase Invoice")
+    item = frappe.qb.DocType("Purchase Invoice Item")
     invoice_date = IfNull(pi.bill_date, pi.posting_date)
+    invoice_value = (
+        frappe.qb.from_(item)
+        .select(
+            Sum(sum((item[f"{tax_type}_amount"] for tax_type in GST_TAX_TYPES), item.taxable_value))
+            + pi.base_rounding_adjustment
+        )
+        .where(item.parenttype == "Purchase Invoice")
+        .where(item.parent == pi.name)
+    )
 
     query = (
         frappe.qb.from_(pi)
@@ -229,10 +239,8 @@ def get_invoices(report, invoice_names=None, for_update=False):
             invoice_date.as_("invoice_date"),
             pi.itc_claim_period,
             pi.ignore_for_itc_reversal,
-            pi.base_rounded_total,
-            pi.base_grand_total,
-            pi.apply_tds,
-            pi.base_taxes_and_charges_deducted,
+            pi.cost_center,
+            invoice_value.as_("invoice_value"),
         )
         .where(pi.docstatus == 1)
         .where(pi.company == report.company)
@@ -335,10 +343,7 @@ def get_itc_entries(names, for_update=False):
 
 
 def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
-    invoice_value = flt(invoice.base_rounded_total) or flt(invoice.base_grand_total)
-    if invoice.apply_tds:
-        invoice_value += flt(invoice.base_taxes_and_charges_deducted)
-
+    invoice_value = flt(invoice.invoice_value)
     day_180 = add_days(invoice.invoice_date, PAYMENT_DAYS)
 
     def unpaid_ratio(on_date=None):
@@ -415,6 +420,7 @@ def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
         "supplier": invoice.supplier,
         "supplier_gstin": invoice.supplier_gstin,
         "bill_no": invoice.bill_no,
+        "cost_center": invoice.cost_center,
         "invoice_date": invoice.invoice_date,
         "day_180": day_180,
         "invoice_value": invoice_value,
@@ -541,7 +547,8 @@ def make_journal_entry(report, category, rows, contra_account, posting_date):
     if voucher_type == REVERSAL_VOUCHER_TYPE:
         journal_entry.ineligibility_reason = RECLAIMABLE_REVERSAL_TYPE
 
-    total = 0
+    default_cost_center = frappe.get_cached_value("Company", report.company, "cost_center")
+    cost_center_totals = defaultdict(float)
     for row in rows:
         for tax_type, amount in row["amounts"][category].items():
             if not amount:
@@ -556,16 +563,13 @@ def make_journal_entry(report, category, rows, contra_account, posting_date):
                     "reference_name": row["purchase_invoice"],
                 },
             )
-            total += amount
+            cost_center_totals[row["cost_center"] or default_cost_center] += amount
 
-    journal_entry.append(
-        "accounts",
-        {
-            "account": contra_account,
-            contra_amount_field: flt(total, 2),
-            "cost_center": frappe.get_cached_value("Company", report.company, "cost_center"),
-        },
-    )
+    for cost_center, total in cost_center_totals.items():
+        journal_entry.append(
+            "accounts",
+            {"account": contra_account, contra_amount_field: flt(total, 2), "cost_center": cost_center},
+        )
 
     journal_entry.insert()
     journal_entry._submit()
