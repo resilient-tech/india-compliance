@@ -8,6 +8,8 @@ from india_compliance.gst_returns.fields.gstr9 import (
     DIFFERENCE_ROWS,
     GSTR9_ROWS,
     HEADINGS,
+    HSN_AMOUNT_FIELDS,
+    HSN_ROWS,
     SECTION_TOTALS,
     SOURCES,
     TAX_ONLY_ROWS,
@@ -18,6 +20,7 @@ from india_compliance.gst_returns.fields.gstr9 import (
 )
 
 TAX_FIELDS = tuple(field for field in AMOUNT_FIELDS if field != ItemField.TAXABLE_VALUE)
+DOCUMENT_FIELDS = {field: field for field in AMOUNT_FIELDS}
 
 
 def get_summary(books):
@@ -25,9 +28,10 @@ def get_summary(books):
     filled = set(SOURCES)
     totals = {row.key: dict.fromkeys(AMOUNT_FIELDS, 0) for row in GSTR9_ROWS}
     for key, documents in books.items():
+        fields = HSN_AMOUNT_FIELDS if key in HSN_ROWS else DOCUMENT_FIELDS
         for document in documents:
-            for field in AMOUNT_FIELDS:
-                totals[key][field] += flt(document[field])
+            for field, name in fields.items():
+                totals[key][field] += flt(document[name])
 
     # sub-totals and checks; a check needs both of its sides, a sub-total any one part
     for key, (added, subtracted) in TOTALS.items():

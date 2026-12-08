@@ -9,10 +9,11 @@ from india_compliance.gst_india.doctype.gstr_3b_report.test_gstr_3b_report impor
 from india_compliance.gst_india.utils.gstr_9.books import GSTR9Books
 from india_compliance.gst_india.utils.gstr_9.summary import get_summary
 from india_compliance.gst_india.utils.tests import create_sales_invoice
-from india_compliance.gst_returns.fields.gstr1 import ItemField
+from india_compliance.gst_returns.fields.gstr1 import DocField, ItemField
 from india_compliance.gst_returns.fields.gstr9 import (
     AMOUNT_FIELDS,
     HEADINGS,
+    HSN_ROWS,
     TAX_ONLY_ROWS,
     TAX_ONLY_TABLES,
     TAXABLE_ONLY_TABLES,
@@ -135,6 +136,17 @@ class TestGSTR9Books(IntegrationTestCase):
         self.assertRow(rows, "5N", taxable_value=3458)
         self.assertEqual(rows["4"][ItemField.TAXABLE_VALUE], rows["4N"][ItemField.TAXABLE_VALUE])
 
+        # HSN as GSTR-1 builds it: every sale of the year but advances and 5C1, which is the operator's
+        # to report; reverse charge sales keep their tax (5C: 10.89 each); one row per code, unit and rate
+        self.assertRow(
+            rows, "17", taxable_value=2778, igst_amount=267.3, cgst_amount=42.39, sgst_amount=42.39
+        )
+        hsn_groups = [
+            (row[DocField.HSN_CODE], row[DocField.UOM], row[DocField.TAX_RATE]) for row in books["17"]
+        ]
+        self.assertEqual(len(hsn_groups), len(set(hsn_groups)))
+        self.assertEqual(rows["17"]["no_of_records"], len(hsn_groups))
+
         # rows books cannot fill carry no amount, not a zero: amendments, ITC still to come, and their sections
         for key in ("4G1", "4K", "5J", "6B", "7I", "8A", "12"):
             self.assertFalse(rows[key]["is_books_row"], key)
@@ -144,6 +156,9 @@ class TestGSTR9Books(IntegrationTestCase):
 
         # traceability: each row is the sum of its documents
         for key, documents in books.items():
+            if key in HSN_ROWS:
+                continue
+
             for field in AMOUNT_FIELDS:
                 if rows[key][field] is None:
                     continue
