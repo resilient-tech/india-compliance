@@ -126,7 +126,7 @@ class TestEInvoiceSummary(EInvoiceTestMixin, IntegrationTestCase):
         )
 
         # rows follow the user's permissions: this user may see only the registered supplier
-        test_user = frappe.get_doc("User", "test@example.com")
+        test_user = frappe.get_doc("User", {"email": "test@example.com"})
         test_user.add_roles("Accounts User")
         self.addCleanup(test_user.remove_roles, "Accounts User")
         self.addCleanup(frappe.clear_cache, user=test_user.name)
