@@ -156,6 +156,7 @@ def download_gstr_2b(gstin, return_periods):
     requests_made = 0
     queued_message = False
     regeneration_period = None
+    download_errors = []
 
     api = GSTR2bAPI(gstin)
     for return_period in return_periods:
@@ -215,25 +216,22 @@ def download_gstr_2b(gstin, return_periods):
             queued_message = True
             continue
 
+        if response.error_type == "requested_before_cutoff_date":
+            download_errors.append(
+                _("GSTR-2B for GSTIN {0} and return period {1} is not available yet.").format(
+                    gstin, return_period
+                )
+            )
+            continue
+
         if response.error_type:
-            reason = {
-                "requested_before_cutoff_date": _(
-                    "GSTR-2B for this return period is not available yet."
-                ),
-                "not_needed": _(
-                    "The GST Portal says GSTR-2B generation is not needed because there are no changes."
-                ),
-            }.get(response.error_type)
-            if reason:
-                message = _(
-                    "Could not download GSTR-2B for GSTIN {0} and return period {1}: {2}"
-                ).format(gstin, return_period, reason)
-            else:
-                message = _(
+            download_errors.append(
+                _(
                     "Could not download GSTR-2B for GSTIN {0} and return period {1}"
                     " from the GST Portal. Please try again."
                 ).format(gstin, return_period)
-            frappe.throw(message)
+            )
+            continue
 
         has_data = True
 
@@ -258,7 +256,7 @@ def download_gstr_2b(gstin, return_periods):
     if queued_message:
         publish_2a_2b_queued_message()
 
-    if not has_data:
+    if not has_data and not download_errors:
         end_transaction_progress(return_period)
 
     if regeneration_period:
@@ -270,6 +268,9 @@ def download_gstr_2b(gstin, return_periods):
             },
             user=frappe.session.user,
         )
+
+    if download_errors:
+        frappe.throw("<br>".join(download_errors))
 
 
 def is_gstr_3b_filed_on_portal(gstin, return_period):

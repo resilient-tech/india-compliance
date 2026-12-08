@@ -594,34 +594,51 @@ class TestGSTR2b(TestGSTRMixin, IntegrationTestCase):
         self.assert_every_file_kept(period)
 
     @patch("india_compliance.gst_india.utils.gstr_2.GSTR2bAPI")
-    def test_unhandled_portal_answer_is_reported_not_skipped(self, gstr_2b_api):
-        period = "112026"
-        expected_reasons = {
-            "requested_before_cutoff_date": "GSTR-2B for this return period is not available yet.",
-            "not_needed": "GSTR-2B generation is not needed because there are no changes.",
-            "unknown_portal_error": "from the GST Portal. Please try again.",
+    @patch("india_compliance.gst_india.utils.gstr_2.is_gstr_3b_filed_on_portal", return_value=False)
+    def test_unhandled_portal_answer_is_reported_not_skipped(self, _, gstr_2b_api):
+        """Purchase Reconciliation said Successfully Imported for a month the portal refused."""
+        not_generated, downloaded, unknown_answer, before_cutoff = "102020", "112020", "122020", "012021"
+        supplier = self.test_data["data"]["docdata"]["b2b"][0]
+        data = frappe._dict(
+            gstin=self.gstin,
+            gendt=self.test_data["data"]["gendt"],
+            docdata={
+                "b2b": [{**supplier, "inv": [{**supplier["inv"][0], "inum": "AFTER-UNHANDLED-ANSWER"}]}]
+            },
+        )
+        answers = {
+            not_generated: frappe._dict(error_type="not_generated"),
+            downloaded: frappe._dict(data=data),
+            unknown_answer: frappe._dict(error_type="unknown_portal_error"),
+            before_cutoff: frappe._dict(error_type="requested_before_cutoff_date"),
         }
+        gstr_2b_api.return_value.get_data.side_effect = answers.get
 
-        for error_type, expected_reason in expected_reasons.items():
-            with self.subTest(error_type=error_type):
-                gstr_2b_api.return_value.get_data.return_value = frappe._dict(error_type=error_type)
+        with patch("frappe.publish_realtime") as publish, self.assertRaises(frappe.ValidationError) as error:
+            download_gstr_2b(self.gstin, list(answers))
 
-                with self.assertRaises(frappe.ValidationError) as error:
-                    download_gstr_2b(self.gstin, [period])
+        message = str(error.exception)
+        self.assertIn(f"return period {unknown_answer} from the GST Portal. Please try again.", message)
+        self.assertIn(f"return period {before_cutoff} is not available yet.", message)
 
-                message = str(error.exception)
-                self.assertIn(self.gstin, message)
-                self.assertIn(period, message)
-                self.assertIn(expected_reason, message)
-                if error_type == "unknown_portal_error":
-                    self.assertNotIn(error_type, message)
+        events = {call.args[0]: call.args[1] for call in publish.call_args_list}
+        self.assertEqual(events["regenerate_gstr_2b"], {"gstin": self.gstin, "return_period": not_generated})
+        self.assertNotIn("is_last_period", events["update_2a_2b_transactions_progress"])
 
-                self.assertFalse(
-                    frappe.db.exists(
-                        self.log_doctype,
-                        {"gstin": self.gstin, "return_type": ReturnType.GSTR2B.value, "return_period": period},
-                    )
-                )
+        self.assertEqual(
+            frappe.db.get_value(self.doctype, {"bill_no": "AFTER-UNHANDLED-ANSWER"}, "return_period_2b"),
+            downloaded,
+        )
+        self.assertFalse(
+            frappe.db.exists(
+                self.log_doctype,
+                {
+                    "gstin": self.gstin,
+                    "return_type": ReturnType.GSTR2B.value,
+                    "return_period": ("in", [unknown_answer, before_cutoff]),
+                },
+            )
+        )
 
     def assert_every_file_kept(self, period):
         self.assertEqual(
