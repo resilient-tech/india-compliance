@@ -49,6 +49,7 @@ from india_compliance.gst_india.utils import (
     is_oidar_gstin,
     is_overseas_doc,
     is_same_gstin_allowed,
+    is_sez_gstin,
     join_list_with_custom_separators,
     validate_gst_category,
     validate_gstin,
@@ -425,11 +426,10 @@ class GSTAccounts:
         - Intra-State supplies should not have IGST account
         - If Intra-State, ensure both CGST and SGST accounts are used
         """
-        company_gst_category = frappe.db.get_value(
-            "Address", self.doc.get(self._company_address_field), "gst_category"
-        )
-
-        if company_gst_category == "SEZ":
+        # a DTA supplier may charge an SEZ CGST and SGST by mistake; the bill is booked as received
+        if not self.is_sales_transaction and (
+            frappe.db.get_value("Address", self.doc.get(self._company_address_field), "gst_category") == "SEZ"
+        ):
             return
 
         is_inter_state = is_inter_state_supply(self.doc)
@@ -612,14 +612,16 @@ def validate_place_of_supply(doc):
 
 def is_inter_state_supply(doc):
     if doc.doctype in CUSTOM_ADDRESS_FIELDS_DOCTYPES:
-        party_gst_category = (
-            doc.bill_from_gst_category if is_inward_transaction(doc) else doc.bill_to_gst_category
-        )
+        is_inward = is_inward_transaction(doc)
+        party_gst_category = doc.bill_from_gst_category if is_inward else doc.bill_to_gst_category
+        company_gstin = doc.bill_to_gstin if is_inward else doc.bill_from_gstin
 
     else:
         party_gst_category = doc.gst_category
+        company_gstin = doc.get("company_gstin")
 
-    if party_gst_category == "SEZ":
+    # Law: IGST Act s.7(5)(b); every supply to or by an SEZ unit or developer is inter-state
+    if party_gst_category == "SEZ" or is_sez_gstin(company_gstin):
         return True
 
     if not doc.place_of_supply:

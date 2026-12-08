@@ -16,7 +16,7 @@ from india_compliance.gst_india.constants import (
     STATE_NUMBERS,
     UOM_MAP,
 )
-from india_compliance.gst_india.utils import get_party_for_gstin
+from india_compliance.gst_india.utils import get_party_for_gstin, is_sez_gstin
 from india_compliance.gst_returns.fields.gstr1 import CreditDebitNoteType
 from india_compliance.gst_returns.fields.gstr1 import DocField as doc
 from india_compliance.gst_returns.fields.gstr1 import ItemField as item
@@ -231,11 +231,11 @@ def abs_amounts(row, fields):
 
 
 def supply_type(pos, company_gstin):
-    """Same state as the seller means intra-state."""
+    """Same state as the seller means intra-state, unless the seller is in an SEZ."""
     if not company_gstin:
         frappe.throw(_("Company GSTIN is needed to tell an intra-state supply from an inter-state one"))
 
-    return "INTRA" if pos == company_gstin[:2] else "INTER"
+    return "INTRA" if pos == company_gstin[:2] and not is_sez_gstin(company_gstin) else "INTER"
 
 
 # ── books ─────────────────────────────────────────────────────────────────────

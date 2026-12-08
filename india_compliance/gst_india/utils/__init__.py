@@ -457,6 +457,15 @@ def is_oidar_gstin(gstin):
     return OIDAR.match(gstin)
 
 
+@frappe.request_cache
+def is_sez_gstin(gstin):
+    """Whether a company GSTIN is registered as an SEZ unit or developer."""
+    return bool(
+        gstin
+        and frappe.db.exists("Address", {"gstin": gstin, "gst_category": "SEZ", "is_your_company_address": 1})
+    )
+
+
 def get_pan_from_gstin(gstin):
     return pan if is_valid_pan(pan := gstin[2:12]) else ""
 

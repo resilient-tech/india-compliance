@@ -109,7 +109,7 @@ def from_books(rows, multiplier=RECEIVED):
 
     for entry in rows:
         rate = nearest_notified_rate((entry["tax_amount"] / entry["taxable_value"]) * 100)
-        intra_state = entry["place_of_supply"][:2] == entry["company_gstin"][:2]
+        intra_state = s.supply_type(entry["place_of_supply"][:2], entry["company_gstin"]) == "INTRA"
 
         row = {
             doc.CUST_NAME: entry["party"],

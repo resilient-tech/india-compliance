@@ -35,6 +35,7 @@ from india_compliance.gst_india.overrides.transaction import (
     DOCTYPES_WITH_GST_DETAIL,
     ItemGSTDetails,
     _is_multicurrency_doc,
+    get_gst_details,
     sync_address_dependent_fields_after_submit,
     sync_gst_details_from_address,
     validate_gst_refund_accounts,
@@ -45,6 +46,9 @@ from india_compliance.gst_india.utils.e_waybill import (
     mark_e_waybill_as_cancelled,
     mark_e_waybill_as_generated,
 )
+from india_compliance.gst_india.utils.gstr_1 import SubCategory
+from india_compliance.gst_india.utils.gstr_1.gstr_1_books_map import GSTR1BooksData
+from india_compliance.gst_india.utils.gstr_1.sections._shared import supply_type
 from india_compliance.gst_india.utils.jinja import get_gst_breakup
 from india_compliance.gst_india.utils.tests import (
     THREE_DECIMAL_NUMBER_FORMAT,
@@ -2650,3 +2654,93 @@ class TestPlaceOfSupply(IntegrationTestCase):
         )
 
         self.assertEqual(doc.place_of_supply, "96-Other Countries")
+
+
+SEZ_GSTIN = "24AAQCA8719H5Z8"  # made up, same test PAN as the company's other GSTINs
+
+
+class TestSEZCompany(IntegrationTestCase):
+    """Every supply to or by an SEZ GSTIN is inter-state: it carries IGST and GSTR-1 reports it as inter-state."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        frappe.db.savepoint("before_test_sez_company")
+        cls.sez_address = frappe.get_doc(
+            {
+                "doctype": "Address",
+                "address_title": "_Test Indian Registered Company",
+                "address_type": "Billing",
+                "address_line1": "Test Address - SEZ",
+                "city": "Test City",
+                "state": "Gujarat",
+                "pincode": "380015",
+                "country": "India",
+                "gstin": SEZ_GSTIN,
+                "gst_category": "SEZ",
+                "is_your_company_address": 1,
+                "links": [{"link_doctype": "Company", "link_name": "_Test Indian Registered Company"}],
+            }
+        ).insert()
+
+    @classmethod
+    def tearDownClass(cls):
+        frappe.db.rollback(save_point="before_test_sez_company")
+        super().tearDownClass()
+
+    def test_sez_company_supplies_are_inter_state(self):
+        # a sale to a customer in the SEZ's own state takes IGST
+        sale = create_transaction(
+            doctype="Sales Invoice",
+            company_address=self.sez_address.name,
+            customer_address="_Test Registered Customer-Billing",
+            is_in_state=True,
+            do_not_save=True,
+        )
+        self.assertRaisesRegex(
+            frappe.exceptions.ValidationError,
+            re.compile(r"Cannot charge CGST/SGST for inter-state supplies"),
+            sale.insert,
+        )
+
+        sale = create_transaction(
+            doctype="Sales Invoice",
+            company_address=self.sez_address.name,
+            customer_address="_Test Registered Customer-Billing",
+            is_out_state=True,
+            do_not_submit=True,
+        )
+        self.assertEqual(sale.place_of_supply, "24-Gujarat")
+        gst_details = get_gst_details(sale.as_dict(), "Sales Invoice", sale.company)
+        self.assertEqual(gst_details.taxes_and_charges, "Output GST Out-state - _TIRC")
+
+        # above the B2C limit in the same state: B2CL, not B2CS
+        b2c_large = create_transaction(
+            doctype="Sales Invoice",
+            customer="_Test Unregistered Customer",
+            company_address=self.sez_address.name,
+            place_of_supply="24-Gujarat",
+            is_out_state=True,
+            rate=150000,
+        )
+        filters = frappe._dict(
+            company=b2c_large.company,
+            company_gstin=SEZ_GSTIN,
+            from_date=b2c_large.posting_date,
+            to_date=b2c_large.posting_date,
+        )
+        data = GSTR1BooksData(filters=filters).prepare_mapped_data()
+        self.assertIn(b2c_large.name, data[SubCategory.B2CL.value])
+        self.assertEqual(supply_type("24", SEZ_GSTIN), "INTER")
+
+        # a purchase defaults to IGST, but a supplier's CGST and SGST are booked as charged
+        purchase = create_transaction(
+            doctype="Purchase Invoice",
+            bill_no=frappe.generate_hash(length=5),
+            billing_address=self.sez_address.name,
+            supplier_address="_Test Registered Supplier-Billing",
+            is_in_state=True,
+            do_not_submit=True,
+        )
+        gst_details = get_gst_details(purchase.as_dict(), "Purchase Invoice", purchase.company)
+        self.assertEqual(gst_details.taxes_and_charges, "Input GST Out-state - _TIRC")

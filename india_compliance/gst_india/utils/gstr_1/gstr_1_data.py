@@ -17,6 +17,7 @@ from india_compliance.gst_india.constants import (
 from india_compliance.gst_india.utils import (
     get_escaped_name,
     get_full_gst_uom,
+    is_sez_gstin,
     validate_invoice_number,
 )
 from india_compliance.gst_india.utils.gstr_1 import (
@@ -256,6 +257,9 @@ class GSTR1Conditions:
 
     @cache_invoice_condition
     def is_inter_state(self, invoice):
+        if is_sez_gstin(invoice.company_gstin):
+            return True
+
         # if pos is not avaialble default to False
         if not invoice.place_of_supply:
             return False
