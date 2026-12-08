@@ -211,14 +211,14 @@ SECTION_TOTALS = {"4": "4N", "5": "5M", "6": "6O", "7": "7I"}
 
 # the engine and rule behind each row filled from books; read on the page and in the export
 SOURCES = {
-    "4A": "GSTR-1: B2C (Large) + B2C (Others), credit notes netted",
+    "4A": "GSTR-1: B2C (Large) + B2C (Others), credit and debit notes netted",
     "4B": "GSTR-1: B2B Regular",
     "4C": "GSTR-1: Export With Payment of Tax",
     "4D": "GSTR-1: SEZ With Payment of Tax",
     "4E": "GSTR-1: Deemed Exports",
     "4F": "GSTR-1: Advances Received less Advances Adjusted (Payment Entry)",
-    "4I": "GSTR-1: credit notes of B2B, SEZ / exports with tax, deemed exports, B2C (Large)",
-    "4J": "GSTR-1: debit notes of B2B, SEZ / exports with tax, deemed exports, B2C (Large)",
+    "4I": "GSTR-1: credit notes of B2B, SEZ / exports with tax, deemed exports",
+    "4J": "GSTR-1: debit notes of B2B, SEZ / exports with tax, deemed exports",
     "5A": "GSTR-1: Export Without Payment of Tax",
     "5B": "GSTR-1: SEZ Without Payment of Tax",
     "5C": "GSTR-1: B2B Reverse Charge",
