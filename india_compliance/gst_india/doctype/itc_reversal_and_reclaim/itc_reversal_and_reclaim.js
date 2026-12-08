@@ -341,7 +341,6 @@ class ITCReversalAndReclaim {
         this.viewgroup.set_active_view("Detailed");
 
         this.$wrapper.find(".filter-selector").show();
-        // Review fix: translated category label from CATEGORY_LABEL instead of __(category).
         this.set_title(CATEGORY_LABEL[category], null, true);
 
         const rows = filter_data(this.get_category_rows(category), this.filter_group.get_filters());
