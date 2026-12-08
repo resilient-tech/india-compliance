@@ -3,7 +3,7 @@ books category lands in which row."""
 
 from typing import NamedTuple
 
-from india_compliance.gst_returns.fields.gstr1 import Category, ItemField, SubCategory
+from india_compliance.gst_returns.fields.gstr1 import Category, DocField, ItemField, SubCategory
 
 AMOUNT_FIELDS = (ItemField.TAXABLE_VALUE, ItemField.IGST, ItemField.CGST, ItemField.SGST, ItemField.CESS)
 
@@ -229,6 +229,7 @@ SOURCES = {
     "5I": "GSTR-1: debit notes of SEZ / exports without tax and reverse charge supplies",
     "10": "Debit notes posted April to October of next year against Sales Invoices of this year",
     "11": "Credit notes posted April to October of next year against Sales Invoices of this year",
+    "17": "GSTR-1: HSN Summary, B2B and B2C together",
 }
 
 
@@ -255,3 +256,14 @@ TAX_FREE_NOTE_ROWS = {"credit": "5H", "debit": "5I"}
 NEXT_YEAR_NOTE_ROWS = {"credit": "11", "debit": "10"}
 
 ADVANCES_ROW = "4F"
+
+# Tables 17 and 18 hold GSTR-1's HSN rows, which name the amounts as a document's totals
+HSN_OUTWARD_ROW = "17"
+HSN_ROWS = frozenset((HSN_OUTWARD_ROW, "18"))
+HSN_AMOUNT_FIELDS = {
+    ItemField.TAXABLE_VALUE: DocField.TAXABLE_VALUE,
+    ItemField.IGST: DocField.IGST,
+    ItemField.CGST: DocField.CGST,
+    ItemField.SGST: DocField.SGST,
+    ItemField.CESS: DocField.CESS,
+}

@@ -1,14 +1,16 @@
-"""Sales Invoices as GSTR-1 sorts them, and advances: Tables 4, 5, 10 and 11 of GSTR-9."""
+"""Sales Invoices as GSTR-1 sorts them, and advances: Tables 4, 5, 10, 11 and 17 of GSTR-9."""
 
 import frappe
 from frappe.utils import add_days, add_months
 
 from india_compliance.gst_india.utils.gstr3b.gstr3b_outward_data import GSTR3BOutwardInvoices
+from india_compliance.gst_india.utils.gstr_1.gstr_1_books_map import GSTR1BooksData
 from india_compliance.gst_india.utils.gstr_1.gstr_1_data import GSTR1Invoices
 from india_compliance.gst_india.utils.gstr_1.sections import cdnur
 from india_compliance.gst_returns.fields.gstr1 import B2BInvoiceType, SubCategory
 from india_compliance.gst_returns.fields.gstr9 import (
     ADVANCES_ROW,
+    HSN_OUTWARD_ROW,
     NEXT_YEAR_MONTHS,
     NEXT_YEAR_NOTE_ROWS,
     NIL_EXEMPT_ROWS,
@@ -28,11 +30,14 @@ def add_sales(books):
     """The month's Sales Invoices, credit notes and debit notes."""
     gstr1 = GSTR1Invoices(books.filters)
     invoices = gstr1.get_invoices_for_item_wise_summary()
-    gstr1.process_invoices(invoices)
+    # Table 17 is one list, without GSTR-1's split into B2B and B2C
+    gstr1.process_invoices(invoices, bifurcate_hsn=False)
 
     for invoice in invoices:
         if key := get_sales_row(invoice):
             books.add_gstr1_row(key, invoice, "Sales Invoice")
+
+    books.add_hsn(HSN_OUTWARD_ROW, GSTR1BooksData(books.filters).prepare_hsn_data(invoices))
 
 
 def get_sales_row(invoice):
