@@ -202,6 +202,20 @@ class TestGSTR9Books(IntegrationTestCase):
         for key in HEADINGS:
             self.assertNotIn(key, books)
 
+    @change_settings("System Settings", {"float_precision": 3})
+    def test_hsn_rounded_once_for_the_year(self):
+        """Table 17 adds up rounded months, so the year's quantity drifts from its documents."""
+        # a unit sold in parts, as kilograms are
+        frappe.db.set_value("UOM", "Nos", "must_be_whole_number", 0)
+        self.addCleanup(frappe.db.set_value, "UOM", "Nos", "must_be_whole_number", 1)
+
+        for posting_date in ("2024-06-10", "2024-07-10"):
+            self.make_sales_invoice(posting_date, qty=1.005)
+
+        books = GSTR9Books(COMPANY, COMPANY_GSTIN, YEAR).get_books()
+
+        self.assertEqual([row[DocField.QUANTITY] for row in books["17"]], [2.01])
+
     def make_sales_invoice(self, posting_date, **data):
         return create_sales_invoice(
             **{
