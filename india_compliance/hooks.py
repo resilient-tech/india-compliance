@@ -88,6 +88,7 @@ doctype_js = {
     "Journal Entry": "gst_india/client_scripts/journal_entry.js",
     "Payment Entry": "gst_india/client_scripts/payment_entry.js",
     "Purchase Invoice": [
+        "gst_india/client_scripts/e_invoice_actions.js",
         "gst_india/client_scripts/e_waybill_applicability.js",
         "gst_india/client_scripts/e_waybill_actions.js",
         "gst_india/client_scripts/purchase_invoice.js",
@@ -239,9 +240,11 @@ doc_events = {
             "india_compliance.gst_india.overrides.purchase_invoice.before_update_after_submit",
         ],
         "before_insert": "india_compliance.gst_india.overrides.transaction.clear_e_invoice_e_waybill_on_amend",
-        "before_cancel": "india_compliance.gst_india.utils.e_waybill.before_cancel",
+        "on_submit": "india_compliance.gst_india.overrides.purchase_invoice.on_submit",
+        "before_cancel": "india_compliance.gst_india.overrides.purchase_invoice.before_cancel",
         "after_mapping": "india_compliance.gst_india.overrides.transaction.after_mapping",
         "on_cancel": "india_compliance.gst_india.overrides.purchase_invoice.on_cancel",
+        "on_update_after_submit": "india_compliance.gst_india.utils.e_invoice.set_e_invoice_status_after_submit",
     },
     "Purchase Order": {
         "before_validate": [
@@ -279,9 +282,10 @@ doc_events = {
             "india_compliance.gst_india.overrides.transaction.validate_transporter_fields_after_submit",
             "india_compliance.gst_india.overrides.transaction.sync_address_dependent_fields_after_submit",
         ],
-        "on_update_after_submit": (
-            "india_compliance.gst_india.overrides.sales_invoice.on_update_after_submit"
-        ),
+        "on_update_after_submit": [
+            "india_compliance.gst_india.overrides.sales_invoice.on_update_after_submit",
+            "india_compliance.gst_india.utils.e_invoice.set_e_invoice_status_after_submit",
+        ],
         "before_insert": "india_compliance.gst_india.overrides.transaction.clear_e_invoice_e_waybill_on_amend",
         "before_cancel": ["india_compliance.gst_india.overrides.sales_invoice.before_cancel"],
         "after_mapping": "india_compliance.gst_india.overrides.transaction.after_mapping",

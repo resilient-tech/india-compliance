@@ -1,5 +1,4 @@
 import re
-from contextlib import contextmanager
 
 import frappe
 from frappe.tests import IntegrationTestCase, change_settings
@@ -8,33 +7,13 @@ from frappe.utils import add_months, formatdate, getdate
 from india_compliance.gst_india.utils.itc_claim import (
     ITC_CLAIM_PERIOD_DEFERRED,
     format_period,
-    update_gstr3b_filing_status,
 )
-from india_compliance.gst_india.utils.tests import append_item, create_purchase_invoice
+from india_compliance.gst_india.utils.tests import (
+    append_item,
+    create_purchase_invoice,
+    gstr_3b_filed_on_portal,
+)
 from india_compliance.tests.erpnext_test_utils import create_account
-
-
-@contextmanager
-def _gstr3b_filed(company_gstin, posting_date):
-    """Context manager that files a GSTR-3B period and always unfiles it on exit."""
-    posting_date = getdate(posting_date)
-    month_or_quarter = posting_date.strftime("%B")
-    year = posting_date.year
-    update_gstr3b_filing_status(
-        company_gstin=company_gstin,
-        month_or_quarter=month_or_quarter,
-        year=year,
-        status="Filed",
-    )
-    try:
-        yield
-    finally:
-        update_gstr3b_filing_status(
-            company_gstin=company_gstin,
-            month_or_quarter=month_or_quarter,
-            year=year,
-            status="Not Filed",
-        )
 
 
 class TestPurchaseInvoice(IntegrationTestCase):
@@ -239,6 +218,18 @@ class TestPurchaseInvoice(IntegrationTestCase):
         # Reset autoname (as it's cached)
         pinv.meta.autoname = "naming_series:"
 
+    def test_bill_no_required_on_submit_of_generated_draft(self):
+        """Supplier Subscriptions fail to create their invoice, or submit one without a Bill No."""
+        pinv = create_purchase_invoice(bill_no="", do_not_save=True)
+        pinv.flags.ignore_mandatory = True
+        pinv.save()
+
+        self.assertRaisesRegex(
+            frappe.exceptions.ValidationError,
+            re.compile(r"^(As per your GST Settings, Bill No is mandatory.*)"),
+            pinv.submit,
+        )
+
     @change_settings("GST Settings", {"enable_overseas_transactions": 1})
     @change_settings("GST Settings", {"validate_hsn_code": 0})
     def test_validate_hsn_code_for_overseas(self):
@@ -354,7 +345,7 @@ class TestPurchaseInvoice(IntegrationTestCase):
         next_period = format_period(add_months(pinv.posting_date, 1))
         next_date = getdate(add_months(pinv.posting_date, 1))
 
-        with _gstr3b_filed(pinv.company_gstin, next_date):
+        with gstr_3b_filed_on_portal(pinv.company_gstin, next_period):
             pinv.itc_claim_period = next_period
             frappe.local.message_log = []
             pinv.save()
@@ -373,7 +364,7 @@ class TestPurchaseInvoice(IntegrationTestCase):
 
         posting_date = getdate(pinv.posting_date)
 
-        with _gstr3b_filed(pinv.company_gstin, posting_date):
+        with gstr_3b_filed_on_portal(pinv.company_gstin, format_period(posting_date)):
             pinv.reload()
             pinv.title = "Update-after-submit allowed field"
             frappe.local.message_log = []
@@ -389,7 +380,7 @@ class TestPurchaseInvoice(IntegrationTestCase):
 
         self.assertEqual(pinv.itc_claim_period, posting_period)
 
-        with _gstr3b_filed(pinv.company_gstin, posting_date):
+        with gstr_3b_filed_on_portal(pinv.company_gstin, format_period(posting_date)):
             frappe.local.message_log = []
             pinv.submit()
 

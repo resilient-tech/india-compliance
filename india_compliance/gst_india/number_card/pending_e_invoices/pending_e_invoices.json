@@ -7,14 +7,14 @@
  "document_type": "Sales Invoice",
  "dynamic_filters_json": "[]",
  "filters_config": "",
- "filters_json": "[[\"Sales Invoice\",\"einvoice_status\",\"=\",\"Pending\"],[\"Sales Invoice\",\"docstatus\",\"=\",\"1\"]]",
+ "filters_json": "{\"einvoice_status\": \"Pending\", \"docstatus\": 1, \"is_opening\": [\"!=\", \"Yes\"]}",
  "function": "Count",
  "idx": 0,
  "is_public": 1,
  "is_standard": 1,
  "label": "Pending e-Invoices",
- "method": "",
- "modified": "2025-11-21 18:02:31.451315",
+ "method": "india_compliance.gst_india.report.e_invoice_summary.e_invoice_summary.get_e_invoice_count",
+ "modified": "2026-12-03 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "GST India",
  "name": "Pending e-Invoices",
@@ -24,5 +24,5 @@
  "show_full_number": 0,
  "show_percentage_stats": 0,
  "stats_time_interval": "Daily",
- "type": "Document Type"
+ "type": "Custom"
 }

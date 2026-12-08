@@ -7,7 +7,6 @@ description = "ERPNext app to simplify compliance with Indian Rules and Regulati
 readme = "README.md"
 dynamic = ["version"]
 dependencies = [
-    "python-barcode~=0.15.1",
     "titlecase~=2.3",
     "pycryptodome~=3.19.0",
 
@@ -21,6 +20,7 @@ build-backend = "flit_core.buildapi"
 
 [tool.bench.frappe-dependencies]
 frappe = ">=17.0.0-dev,<18.0.0"
+erpnext = ">=17.0.0-dev,<18.0.0"
 
 [tool.bench.dev-dependencies]
 parameterized = "~=0.8.1"

@@ -99,6 +99,9 @@ class ITCAvailedCategory:
         elif row.get("is_fixed_asset") == 1:
             return SubCategory.CAPITAL_GOODS
 
+        elif category == Category.IMPORT_GOODS:
+            return SubCategory.INPUTS
+
         elif (row.get("gst_hsn_code") or "").startswith(SERVICE_HSN_PREFIX):
             return SubCategory.INPUT_SERVICES
 

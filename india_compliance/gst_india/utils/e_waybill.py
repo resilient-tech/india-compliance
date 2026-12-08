@@ -188,8 +188,11 @@ def _generate_e_waybill(doc, throw=True):
         # Handles following error when generating e-Waybill using IRN:
         # 4010: E-way Bill cannot generated for Debit Note, Credit Note and Services
 
+        # a self-invoice IRN carries no ship-to / dispatch-from details:
+        # the plain API reads the Purchase Invoice's addresses
         with_irn = (
-            doc.get("irn")
+            doc.doctype == "Sales Invoice"
+            and doc.get("irn")
             and all(item.gst_treatment in TAXABLE_GST_TREATMENTS for item in get_items(doc))
             and not (doc.is_return or doc.get("is_debit_note") or is_foreign_doc(doc))
         )
@@ -392,7 +395,10 @@ def _cancel_e_waybill(doc, values):
         # Use EInvoiceAPI only for sandbox environment
         # if e-Waybill has been created using IRN
         if (
-            e_waybill_data.sandbox_mode and doc.get("irn") and not (doc.is_return or doc.get("is_debit_note"))
+            e_waybill_data.sandbox_mode
+            and doc.doctype == "Sales Invoice"
+            and doc.get("irn")
+            and not (doc.is_return or doc.get("is_debit_note"))
         )
         else EWaybillAPI
     )
@@ -775,6 +781,18 @@ def generate_pending_e_waybills():
 def fetch_e_waybill_data(*, doctype: str, docname: str, attach: bool = False, force: bool = False):
     """Permission check not required as load_doc checks permissions."""
     doc = load_doc(doctype, docname, "write" if attach else "print")
+    if not doc.ewaybill:
+        frappe.throw(
+            _("{0} {1} has no e-Waybill.").format(_(doctype), frappe.bold(docname)),
+            title=_("e-Waybill Not Found"),
+        )
+
+    if not frappe.db.exists("e-Waybill Log", doc.ewaybill):
+        frappe.throw(
+            _("{0} {1} not found").format(_("e-Waybill Log"), doc.ewaybill),
+            title=_("e-Waybill Log Not Found"),
+        )
+
     log = frappe.get_doc("e-Waybill Log", doc.ewaybill)
     if not log.is_latest_data or force:
         _fetch_e_waybill_data(doc, log)
@@ -1171,8 +1189,8 @@ def get_e_waybill_info(doc):
 def get_validated_e_waybill_number(ewaybill: str):
     ewaybill = ewaybill.replace(" ", "")
 
-    if len(ewaybill) != 12:
-        frappe.throw(_("e-Waybill Number should be 12 characters long"))
+    if len(ewaybill) not in (12, 14):
+        frappe.throw(_("e-Waybill Number should be 12 or 14 digits long"))
 
     if not ewaybill.isdigit():
         frappe.throw(_("e-Waybill Number should be numeric"))
