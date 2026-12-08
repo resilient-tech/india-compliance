@@ -283,6 +283,29 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
         with time_machine.travel("2025-08-05", tick=False):
             self.assertEqual(self.generate("July")[REVERSAL_REQUIRED]["total"], 18.06)
 
+    def test_charges_after_gst_are_part_of_invoice_value(self):
+        """Freight added after GST is left out of the invoice value, so a half-paid invoice is over-reversed."""
+        with time_machine.travel("2025-01-10", tick=False):
+            invoice = create_purchase_invoice(is_in_state=1, bill_date="2025-01-10", do_not_submit=True)
+            invoice.append(
+                "taxes",
+                {
+                    "charge_type": "Actual",
+                    "category": "Total",
+                    "account_head": "Freight and Forwarding Charges - _TIRC",
+                    "description": "Freight",
+                    "tax_amount": 20,
+                },
+            )
+            invoice.submit()
+
+        self.gstin = invoice.company_gstin
+        self.assertEqual(invoice.base_grand_total, 138)
+        self.pay(invoice, 69, "2025-03-01")
+
+        with time_machine.travel("2025-08-05", tick=False):
+            self.assertEqual(self.generate("July")[REVERSAL_REQUIRED]["total"], 9)
+
     def test_report_file_is_kept_from_other_users(self):
         """Another user's file with the report's key is overwritten, or the report file is readable by them."""
         self.make_invoice()

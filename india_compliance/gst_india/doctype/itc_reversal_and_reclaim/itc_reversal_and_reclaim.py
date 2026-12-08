@@ -217,16 +217,15 @@ def get_invoice_rows(report, invoice_names=None, for_update=False):
 
 def get_invoices(report, invoice_names=None, for_update=False):
     pi = frappe.qb.DocType("Purchase Invoice")
-    item = frappe.qb.DocType("Purchase Invoice Item")
+    taxes = frappe.qb.DocType("Purchase Taxes and Charges")
     invoice_date = IfNull(pi.bill_date, pi.posting_date)
-    invoice_value = (
-        frappe.qb.from_(item)
-        .select(
-            Sum(sum((item[f"{tax_type}_amount"] for tax_type in GST_TAX_TYPES), item.taxable_value))
-            + pi.base_rounding_adjustment
-        )
-        .where(item.parenttype == "Purchase Invoice")
-        .where(item.parent == pi.name)
+    tds_amount = (
+        frappe.qb.from_(taxes)
+        .select(Sum(taxes.base_tax_amount_after_discount_amount))
+        .where(taxes.parenttype == "Purchase Invoice")
+        .where(taxes.parent == pi.name)
+        .where(taxes.is_tax_withholding_account == 1)
+        .where(taxes.add_deduct_tax == "Deduct")
     )
 
     query = (
@@ -240,7 +239,10 @@ def get_invoices(report, invoice_names=None, for_update=False):
             pi.itc_claim_period,
             pi.ignore_for_itc_reversal,
             pi.cost_center,
-            invoice_value.as_("invoice_value"),
+            pi.base_grand_total,
+            pi.base_rounded_total,
+            pi.base_rounding_adjustment,
+            tds_amount.as_("tds_amount"),
         )
         .where(pi.docstatus == 1)
         .where(pi.company == report.company)
@@ -343,7 +345,11 @@ def get_itc_entries(names, for_update=False):
 
 
 def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
-    invoice_value = flt(invoice.invoice_value)
+    invoice_value = (
+        flt(invoice.base_rounded_total)
+        if flt(invoice.base_rounding_adjustment) and flt(invoice.base_rounded_total)
+        else flt(invoice.base_grand_total)
+    ) + flt(invoice.tds_amount)
     day_180 = add_days(invoice.invoice_date, PAYMENT_DAYS)
 
     def unpaid_ratio(on_date=None):
