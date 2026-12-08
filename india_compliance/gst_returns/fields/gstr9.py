@@ -3,7 +3,7 @@ books category lands in which row."""
 
 from typing import NamedTuple
 
-from india_compliance.gst_returns.fields.gstr1 import Category, DocField, ItemField, SubCategory
+from .gstr1 import Category, DocField, ItemField, SubCategory
 
 AMOUNT_FIELDS = (ItemField.TAXABLE_VALUE, ItemField.IGST, ItemField.CGST, ItemField.SGST, ItemField.CESS)
 
@@ -74,7 +74,8 @@ GSTR9_ROWS = tuple(
         (
             "6A1",
             "6A1",
-            "ITC of preceding financial year availed in the financial year (which is included in 6A above) other than ITC reclaimed under rule 37 and rule 37A",
+            "ITC of preceding financial year availed in the financial year (which is included in 6A above)"
+            " other than ITC reclaimed under rule 37 and rule 37A",
             1,
         ),
         ("6A2", "6A2", "Net ITC availed for the financial year (A - A1)", 1),

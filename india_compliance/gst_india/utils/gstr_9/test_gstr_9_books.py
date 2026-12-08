@@ -1,4 +1,5 @@
 import frappe
+from erpnext.accounts.utils import get_fiscal_year
 from erpnext.controllers.sales_and_purchase_return import make_return_doc
 from frappe.tests import IntegrationTestCase, change_settings
 from frappe.utils import flt
@@ -18,6 +19,7 @@ from india_compliance.gst_returns.fields.gstr9 import (
     TAX_ONLY_TABLES,
     TAXABLE_ONLY_TABLES,
 )
+from india_compliance.tests.erpnext_test_utils import create_fiscal_year
 
 COMPANY = "_Test Indian Registered Company"
 COMPANY_GSTIN = "24AAQCA8719H1ZC"
@@ -25,6 +27,14 @@ YEAR = "2024-25"
 
 
 class TestGSTR9Books(IntegrationTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # the year's documents and next year's notes need fiscal years, which the site may already have
+        for year in (2024, 2025):
+            if not get_fiscal_year(f"{year}-04-01", company=COMPANY, boolean=True):
+                create_fiscal_year(COMPANY, f"{year}-04-01", f"{year + 1}-03-31")
+
     def setUp(self):
         for doctype in ("Sales Invoice", "Payment Entry"):
             frappe.db.delete(doctype, filters={"company": COMPANY})
