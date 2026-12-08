@@ -17,6 +17,10 @@ from india_compliance.gst_india.constants import (
     GST_REFUND_TAX_TYPES,
     GST_TAX_TYPES,
     ISD_GST_CATEGORY,
+    OUT_OF_SCOPE_MARKED_BY_USER,
+    OUT_OF_SCOPE_OPENING_ENTRY,
+    OUT_OF_SCOPE_REASONS_SET_BY_IC,
+    OUT_OF_SCOPE_SAME_GSTIN,
     SALES_DOCTYPES,
     SUBCONTRACTING_DOCTYPES,
     TAX_TYPES,
@@ -289,9 +293,7 @@ def set_gst_tax_type(doc, method=None):
     if not doc.taxes:
         return
 
-    # out-of-scope still needs tax types resolved so GST accounts can be forbidden
-    skip_gst_tax_type = ignore_gst_validations(doc) and not doc.get("is_out_of_scope_of_gst")
-    gst_tax_account_map = {} if skip_gst_tax_type else get_gst_account_gst_tax_type_map()
+    gst_tax_account_map = {} if ignore_gst_validations(doc) else get_gst_account_gst_tax_type_map()
 
     for tax in doc.taxes:
         # Setting as None if not GST Account
@@ -1735,6 +1737,8 @@ def clear_e_invoice_e_waybill_on_amend(doc, method=None):
 
 
 def before_validate_transaction(doc, method=None):
+    set_out_of_scope_of_gst(doc)
+
     if ignore_gst_validations(doc):
         return False
 
@@ -1780,10 +1784,9 @@ def _update_place_of_supply_and_taxes(doc):
 def validate_transaction(doc, method=None):
     if ignore_gst_validations(doc):
         if doc.get("is_out_of_scope_of_gst"):
-            validate_out_of_scope(doc)  # also resolves gst_tax_type
-        else:
-            set_gst_tax_type(doc)
+            validate_out_of_scope(doc)
 
+        set_gst_tax_type(doc)
         update_item_gst_treatment(doc)
         update_item_gst_details(doc)
         return False
@@ -2000,16 +2003,49 @@ def ignore_gst_validations(doc):
         return True
 
 
+def set_out_of_scope_of_gst(doc):
+    if not doc.meta.has_field("out_of_scope_reason"):
+        return
+
+    if reason := get_out_of_scope_reason(doc):
+        doc.is_out_of_scope_of_gst = 1
+        doc.out_of_scope_reason = reason
+        return
+
+    # the rule that ticked it no longer holds, e.g. the party changed
+    if doc.out_of_scope_reason in OUT_OF_SCOPE_REASONS_SET_BY_IC:
+        doc.is_out_of_scope_of_gst = 0
+
+    doc.out_of_scope_reason = OUT_OF_SCOPE_MARKED_BY_USER if doc.is_out_of_scope_of_gst else ""
+
+
+def get_out_of_scope_reason(doc):
+    """Why IC keeps an invoice out of GST on its own, if it does."""
+    if doc.doctype not in ("Sales Invoice", "Purchase Invoice") or not is_indian_registered_company(doc):
+        return
+
+    if doc.is_opening == "Yes":
+        return OUT_OF_SCOPE_OPENING_ENTRY
+
+    # Law: CGST Act Sch. I para 2 taxes transfers between distinct persons (s.25(4)); one GSTIN is one person
+    address_fields = _get_address_fields(doc.doctype)
+    company_gstin = doc.get(address_fields.company_gstin_field)
+    if company_gstin and company_gstin == doc.get(address_fields.party_gstin_field):
+        return OUT_OF_SCOPE_SAME_GSTIN
+
+
 def validate_out_of_scope(doc):
-    # no GST account allowed when transaction is out of scope of GST
-    # resolve gst_tax_type first since the skip gate leaves it blank otherwise
-    set_gst_tax_type(doc)
-    for row in doc.get("taxes") or []:
-        if row.gst_tax_type:
+    # an opening entry may carry the GST it was booked with
+    if doc.out_of_scope_reason == OUT_OF_SCOPE_OPENING_ENTRY:
+        return
+
+    gst_accounts = get_gst_account_gst_tax_type_map()
+    for row in doc.taxes:
+        if row.account_head in gst_accounts:
             frappe.throw(
                 _(
-                    "Row #{0}: Cannot charge GST account {1} since the transaction is Out of Scope of GST"
-                ).format(row.idx, bold(row.account_head))
+                    "Row #{0}: Cannot charge GST account {1} since the transaction is Out of Scope of GST ({2})"
+                ).format(row.idx, bold(row.account_head), _(doc.out_of_scope_reason))
             )
 
 
@@ -2032,9 +2068,6 @@ def on_change_item(doc, method=None):
 
 
 def before_update_after_submit(doc, method=None):
-    if doc.get("is_out_of_scope_of_gst"):
-        validate_out_of_scope(doc)
-
     if ignore_gst_validations(doc):
         return
 
@@ -2087,9 +2120,6 @@ def validate_transporter_fields_after_submit(doc, method=None):
 
 
 def sync_address_dependent_fields_after_submit(doc, method=None):
-    if doc.docstatus == 1 and doc.get("is_out_of_scope_of_gst"):
-        validate_out_of_scope(doc)
-
     if doc.docstatus != 1 or ignore_gst_validations(doc):
         return
 

@@ -142,9 +142,7 @@ class ITCAvailedData:
                 doc_item.gst_hsn_code,
             )
             .where(
-                (doc.company_gstin != IfNull(doc.supplier_gstin, ""))
-                & (doc.is_opening == "No")
-                & (doc.is_boe_applicable == 0)
+                (doc.is_boe_applicable == 0)
                 & (IfNull(doc.is_isd_applicable, 0) == 0)
                 & (IfNull(doc.is_out_of_scope_of_gst, 0) == 0)
             )

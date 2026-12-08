@@ -138,9 +138,7 @@ class GSTR1Query:
                 ).as_("total_amount"),
             )
             .where(self.si.docstatus == 1)
-            .where(self.si.is_opening != "Yes")
             .where(IfNull(self.si.is_out_of_scope_of_gst, 0) == 0)
-            .where(IfNull(self.si.billing_address_gstin, "") != self.si.company_gstin)
             .orderby(
                 self.si.posting_date,
                 self.si.name,

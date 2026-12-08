@@ -545,7 +545,7 @@ def is_rcm_self_invoice(doc):
         doc.doctype == "Purchase Invoice"
         and doc.is_reverse_charge
         and not doc.supplier_gstin
-        and doc.is_opening != "Yes"
+        and not doc.get("is_out_of_scope_of_gst")
     )
 
 
@@ -569,7 +569,11 @@ def validate_e_invoice_applicability(doc, gst_settings=None, throw=True):
         )
 
     if doc.get("is_out_of_scope_of_gst"):
-        return _throw(_("e-Invoice is not applicable for transactions Out of Scope of GST"))
+        return _throw(
+            _("e-Invoice is not applicable for transactions Out of Scope of GST ({0})").format(
+                _(doc.out_of_scope_reason)
+            )
+        )
 
     if not gst_settings:
         gst_settings = frappe.get_cached_doc("GST Settings")
@@ -582,9 +586,6 @@ def validate_e_invoice_applicability(doc, gst_settings=None, throw=True):
                     " from unregistered suppliers or for import of services"
                 )
             )
-
-    elif doc.company_gstin == doc.billing_address_gstin:
-        return _throw(_("e-Invoice is not applicable for invoices with same company and billing GSTIN"))
 
     elif not (doc.place_of_supply == "96-Other Countries" or doc.billing_address_gstin):
         return _throw(_("e-Invoice is not applicable for B2C invoices"))

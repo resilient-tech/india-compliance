@@ -35,6 +35,7 @@ from india_compliance.gst_india.overrides.transaction import (
     DOCTYPES_WITH_GST_DETAIL,
     ItemGSTDetails,
     _is_multicurrency_doc,
+    get_gst_details,
     sync_address_dependent_fields_after_submit,
     sync_gst_details_from_address,
     validate_gst_refund_accounts,
@@ -45,6 +46,8 @@ from india_compliance.gst_india.utils.e_waybill import (
     mark_e_waybill_as_cancelled,
     mark_e_waybill_as_generated,
 )
+from india_compliance.gst_india.utils.gstr3b.gstr3b_inward_data import GSTR3BInwardQuery
+from india_compliance.gst_india.utils.gstr_1.gstr_1_data import GSTR1Query
 from india_compliance.gst_india.utils.jinja import get_gst_breakup
 from india_compliance.gst_india.utils.tests import (
     THREE_DECIMAL_NUMBER_FORMAT,
@@ -62,6 +65,7 @@ from india_compliance.income_tax_india.overrides.company import (
 from india_compliance.income_tax_india.overrides.test_tax_withholding_category import (
     create_tax_withholding_category,
 )
+from india_compliance.patches.v16 import set_out_of_scope_of_gst
 
 
 @parameterized_class(
@@ -140,43 +144,99 @@ class TestTransaction(IntegrationTestCase):
         doc.insert()
 
     def test_out_of_scope_of_gst(self):
-        # items marked Out of Scope, GST skipped
-        doc = create_transaction(**self.transaction_details, is_out_of_scope_of_gst=1)
+        """Ticking Out of Scope of GST drops GST from the form and the document; unticking brings it back."""
+        doc = create_transaction(**self.transaction_details, is_in_state=True, do_not_submit=True)
 
-        for item in doc.items:
-            self.assertEqual(item.gst_treatment, "Out of Scope")
+        # toggling on the form: the GST template and rows go, then come back
+        party_details = doc.as_dict()
+        out_of_scope = get_gst_details(
+            {**party_details, "is_out_of_scope_of_gst": 1}, self.doctype, doc.company
+        )
+        self.assertEqual((out_of_scope.taxes_and_charges, out_of_scope.taxes), ("", []))
 
-    def test_out_of_scope_of_gst_forbids_gst_accounts(self):
+        in_scope = get_gst_details({**party_details, "is_out_of_scope_of_gst": 0}, self.doctype, doc.company)
+        self.assertTrue(in_scope.taxes_and_charges)
+        self.assertTrue(in_scope.taxes)
+
+        # GST left on a ticked document stops the save
+        doc.is_out_of_scope_of_gst = 1
         self.assertRaisesRegex(
             frappe.exceptions.ValidationError,
-            re.compile(r"Out of Scope of GST"),
-            create_transaction,
-            **self.transaction_details,
-            is_in_state=True,
-            is_out_of_scope_of_gst=1,
+            re.compile(r"Out of Scope of GST \(Marked by User\)"),
+            doc.save,
         )
 
-    def test_out_of_scope_of_gst_not_reconcilable(self):
-        if self.doctype != "Purchase Invoice":
+        doc.reload()
+        doc.is_out_of_scope_of_gst = 1
+        doc.set("taxes", [])
+        doc.save()
+        self.assertDocumentEqual({"is_out_of_scope_of_gst": 1, "out_of_scope_reason": "Marked by User"}, doc)
+        self.assertDocumentEqual({"gst_treatment": "Out of Scope"}, doc.items[0])
+
+        if self.doctype == "Purchase Invoice":
+            self.assertEqual(doc.reconciliation_status, "Not Applicable")
+
+        doc.is_out_of_scope_of_gst = 0
+        doc.save()
+        self.assertDocumentEqual({"is_out_of_scope_of_gst": 0, "out_of_scope_reason": ""}, doc)
+        self.assertDocumentEqual({"gst_treatment": "Nil-Rated"}, doc.items[0])
+
+    def test_out_of_scope_of_gst_set_by_ic(self):
+        """Opening and same-GSTIN invoices are ticked with their reason and left out of GSTR-1 and GSTR-3B."""
+        if self.doctype not in ("Sales Invoice", "Purchase Invoice"):
             return
 
-        doc = create_transaction(**self.transaction_details, is_out_of_scope_of_gst=1)
-        self.assertEqual(doc.reconciliation_status, "Not Applicable")
+        party_gstin_field = "billing_address_gstin" if self.is_sales_doctype else "supplier_gstin"
+        in_scope = create_transaction(**self.transaction_details, is_in_state=True)
 
-    def test_out_of_scope_of_gst_forbids_gst_accounts_after_submit(self):
-        # validate does not run on submitted edits; the submit hook carries the guard
-        if self.doctype != "Sales Invoice":
-            return
-
-        doc = create_transaction(**self.transaction_details, is_out_of_scope_of_gst=1)
-        _append_taxes(doc, ("CGST", "SGST"), rate=9)
-
-        self.assertRaisesRegex(
-            frappe.exceptions.ValidationError,
-            re.compile(r"Out of Scope of GST"),
-            sync_address_dependent_fields_on_submit,
-            doc,
+        # an opening entry keeps the GST it was booked with
+        opening = create_transaction(
+            **self.transaction_details, is_in_state=True, is_opening="Yes", do_not_submit=True
         )
+        self.assertDocumentEqual(
+            {"is_out_of_scope_of_gst": 1, "out_of_scope_reason": "Opening Entry"}, opening
+        )
+
+        same_gstin = create_transaction(**self.transaction_details, do_not_save=True)
+        same_gstin.company_gstin = "24AAQCA8719H1ZC"
+        same_gstin.set(party_gstin_field, same_gstin.company_gstin)
+        same_gstin.submit()
+        self.assertDocumentEqual(
+            {"is_out_of_scope_of_gst": 1, "out_of_scope_reason": "Same GSTIN"}, same_gstin
+        )
+
+        filters = {
+            "company": in_scope.company,
+            "company_gstin": in_scope.company_gstin,
+            "from_date": in_scope.posting_date,
+            "to_date": in_scope.posting_date,
+        }
+        if self.is_sales_doctype:
+            rows = GSTR1Query(filters).get_base_query().run(as_dict=True)
+            invoices = {row.invoice_no for row in rows}
+        else:
+            rows = GSTR3BInwardQuery(filters).get_base_purchase_query().run(as_dict=True)
+            invoices = {row.voucher_no for row in rows}
+
+        self.assertIn(in_scope.name, invoices)
+        self.assertNotIn(same_gstin.name, invoices)
+
+        # the patch ticks invoices saved before the flag existed
+        frappe.db.set_value(
+            self.doctype, same_gstin.name, {"is_out_of_scope_of_gst": 0, "out_of_scope_reason": ""}
+        )
+        set_out_of_scope_of_gst.execute()
+        self.assertEqual(
+            frappe.db.get_value(
+                self.doctype, same_gstin.name, ["is_out_of_scope_of_gst", "out_of_scope_reason"]
+            ),
+            (1, "Same GSTIN"),
+        )
+
+        # the rule that ticked it no longer holds: back in scope
+        opening.is_opening = "No"
+        opening.save()
+        self.assertDocumentEqual({"is_out_of_scope_of_gst": 0, "out_of_scope_reason": ""}, opening)
 
     @change_settings(
         "GST Settings",
@@ -995,11 +1055,13 @@ class TestTransaction(IntegrationTestCase):
         doc.company_gstin = "24AAQCA8719H1ZC"
         doc.set(party_gstin_field, doc.company_gstin)
 
-        self.assertRaisesRegex(
-            frappe.exceptions.ValidationError,
-            re.compile(r"^(.* Company GSTIN and Party GSTIN are same)$"),
-            doc.insert,
+        # invoices are ticked Out of Scope for it; other documents keep the plain check
+        message = (
+            r"Out of Scope of GST \(Same GSTIN\)"
+            if self.doctype in ("Sales Invoice", "Purchase Invoice")
+            else r"^(.* Company GSTIN and Party GSTIN are same)$"
         )
+        self.assertRaisesRegex(frappe.exceptions.ValidationError, re.compile(message), doc.insert)
 
     def test_export_without_payment_of_gst(self):
         if not self.is_sales_doctype:
@@ -1276,7 +1338,10 @@ class TestTransaction(IntegrationTestCase):
             "igst_amount": 0,
             "cgst_amount": 0,
             "sgst_amount": 0,
-            "gst_treatment": "Nil-Rated",
+            # an opening invoice is ticked Out of Scope of GST
+            "gst_treatment": "Out of Scope"
+            if self.doctype in ("Sales Invoice", "Purchase Invoice")
+            else "Nil-Rated",
         }
 
         doc = create_transaction(**self.transaction_details, rate=200, is_in_state=True, do_not_submit=True)

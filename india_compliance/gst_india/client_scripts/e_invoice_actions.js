@@ -345,7 +345,11 @@ function is_e_invoice_applicable(frm, show_message = false) {
 
     if (frm.doc.is_out_of_scope_of_gst) {
         is_einv_applicable = false;
-        message_list.push("e-Invoice is not applicable for transactions Out of Scope of GST.");
+        message_list.push(
+            __("e-Invoice is not applicable for transactions Out of Scope of GST ({0}).", [
+                __(frm.doc.out_of_scope_reason),
+            ]),
+        );
     }
 
     if (!frm.doc.company_gstin) {
@@ -363,11 +367,6 @@ function is_e_invoice_applicable(frm, show_message = false) {
             );
         }
     } else {
-        if (frm.doc.company_gstin == frm.doc.billing_address_gstin) {
-            is_einv_applicable = false;
-            message_list.push(__("Company GSTIN and Billing Address GSTIN cannot be same."));
-        }
-
         if (frm.doc.place_of_supply != "96-Other Countries" && !frm.doc.billing_address_gstin) {
             is_einv_applicable = false;
             message_list.push(__("Billing Address GSTIN is required for B2B categorization"));

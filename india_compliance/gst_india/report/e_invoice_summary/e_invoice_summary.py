@@ -99,7 +99,6 @@ def get_invoices(voucher_type, party_type, filters):
         .where(invoice.posting_date[filters.get("from_date") : filters.get("to_date")])
         .where(IfNull(invoice.einvoice_status, "") != "")
         .where(invoice.docstatus != 0)
-        .where(invoice.is_opening != "Yes")
         .where(IfNull(invoice.is_out_of_scope_of_gst, 0) == 0)
     )
 

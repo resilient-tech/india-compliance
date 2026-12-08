@@ -602,15 +602,13 @@ def update_pending_status(e_invoice_applicability_date=None, company=None, docty
         .where(IfNull(invoice.irn, "") == "")
         .where(invoice.docstatus == 1)
         .where(IfNull(invoice.company_gstin, "") != "")
-        .where(invoice.is_opening != "Yes")
+        .where(IfNull(invoice.is_out_of_scope_of_gst, 0) == 0)
     )
 
     if doctype == "Purchase Invoice":
         query = query.where(invoice.is_reverse_charge == 1).where(IfNull(invoice.supplier_gstin, "") == "")
     else:
         query = query.where(
-            IfNull(invoice.billing_address_gstin, "") != IfNull(invoice.company_gstin, "")
-        ).where(
             (IfNull(invoice.place_of_supply, "") == "96-Other Countries")
             | (IfNull(invoice.billing_address_gstin, "") != "")
         )
