@@ -138,7 +138,7 @@ class GSTR1Query:
                 ).as_("total_amount"),
             )
             .where(self.si.docstatus == 1)
-            .where(IfNull(self.si.is_out_of_scope_of_gst, 0) == 0)
+            .where(self.si.is_out_of_scope_of_gst == 0)
             .orderby(
                 self.si.posting_date,
                 self.si.name,

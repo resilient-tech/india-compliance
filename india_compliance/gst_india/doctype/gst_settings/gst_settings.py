@@ -602,7 +602,7 @@ def update_pending_status(e_invoice_applicability_date=None, company=None, docty
         .where(IfNull(invoice.irn, "") == "")
         .where(invoice.docstatus == 1)
         .where(IfNull(invoice.company_gstin, "") != "")
-        .where(IfNull(invoice.is_out_of_scope_of_gst, 0) == 0)
+        .where(invoice.is_out_of_scope_of_gst == 0)
     )
 
     if doctype == "Purchase Invoice":

@@ -237,7 +237,7 @@ class PurchaseInvoice:
             )
             .where(self.PI.docstatus == 1)
             .where(IfNull(self.PI.reconciliation_status, "") != "Not Applicable")
-            .where(IfNull(self.PI.is_out_of_scope_of_gst, 0) == 0)
+            .where(self.PI.is_out_of_scope_of_gst == 0)
             .where(self.PI_ITEM.parenttype == "Purchase Invoice")
             .where(self.PI.is_reverse_charge == 0)  # for IMS
             .groupby(self.PI.name)

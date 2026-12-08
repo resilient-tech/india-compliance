@@ -324,6 +324,7 @@ class GSTAccounts:
 
         self.validate_invalid_account_for_transaction()  # Sales / Purchase
         self.validate_for_same_party_gstin()
+        self.validate_for_out_of_scope()
         self.validate_reverse_charge_accounts()
         self.validate_sales_transaction()
         self.validate_purchase_transaction()
@@ -375,6 +376,16 @@ class GSTAccounts:
         self._throw(
             _("Cannot charge GST in Row #{0} since Company GSTIN and Party GSTIN are same").format(
                 self.first_gst_idx
+            )
+        )
+
+    def validate_for_out_of_scope(self):
+        if not self.doc.get("is_out_of_scope_of_gst"):
+            return
+
+        self._throw(
+            _("Cannot charge GST in Row #{0} since the transaction is Out of Scope of GST ({1})").format(
+                self.first_gst_idx, _(self.doc.out_of_scope_reason)
             )
         )
 
@@ -894,11 +905,11 @@ def get_gst_details(
     if doctype == "Payment Entry":
         return gst_details
 
-    # Taxes Not Applicable; an opening entry keeps the GST it was booked with
+    # Taxes Not Applicable; a tick IC set follows its rule (same GSTIN below; an opening entry keeps its GST)
     if (
         (
             party_details.get("is_out_of_scope_of_gst")
-            and party_details.get("out_of_scope_reason") != OUT_OF_SCOPE_OPENING_ENTRY
+            and party_details.get("out_of_scope_reason") not in OUT_OF_SCOPE_REASONS_SET_BY_IC
         )
         or (
             not allow_same_gstin
@@ -1622,7 +1633,7 @@ def set_reverse_charge_as_per_gst_settings(doc):
         not gst_settings.enable_rcm_for_unregistered_supplier
         or not doc.gst_category == "Unregistered"
         or (doc.grand_total and doc.grand_total <= gst_settings.rcm_threshold)
-        or doc.get("is_opening") == "Yes"
+        or doc.get("is_out_of_scope_of_gst")
         or not doc.get("place_of_supply")
     ):
         return
@@ -1786,9 +1797,6 @@ def _update_place_of_supply_and_taxes(doc):
 
 def validate_transaction(doc, method=None):
     if ignore_gst_validations(doc):
-        if doc.get("is_out_of_scope_of_gst"):
-            validate_out_of_scope(doc)
-
         set_gst_tax_type(doc)
         update_item_gst_treatment(doc)
         update_item_gst_details(doc)
@@ -1945,6 +1953,16 @@ def after_mapping(target_doc, method=None, source_doc=None):
     if not source_doc:
         return
 
+    # mapping refetched the party's GST template; a document out of GST keeps its other taxes only
+    if (
+        target_doc.get("is_out_of_scope_of_gst")
+        and target_doc.out_of_scope_reason != OUT_OF_SCOPE_OPENING_ENTRY
+    ):
+        gst_accounts = get_gst_account_gst_tax_type_map()
+        target_doc.taxes_and_charges = ""
+        target_doc.set("taxes", [row for row in target_doc.taxes if row.account_head not in gst_accounts])
+        target_doc.calculate_taxes_and_totals()
+
     reset_gst_details_on_cross_mapping(target_doc, source_doc)
 
     # Copy e-Waybill fields only from DN to SI
@@ -1998,11 +2016,7 @@ def reset_gst_details_on_cross_mapping(target_doc, source_doc):
 
 
 def ignore_gst_validations(doc):
-    if (
-        not is_indian_registered_company(doc)
-        or doc.get("is_opening") == "Yes"
-        or doc.get("is_out_of_scope_of_gst")
-    ):
+    if not is_indian_registered_company(doc) or doc.get("is_opening") == "Yes":
         return True
 
 
@@ -2010,46 +2024,30 @@ def set_out_of_scope_of_gst(doc):
     if not doc.meta.has_field("out_of_scope_reason"):
         return
 
-    if reason := get_out_of_scope_reason(doc):
-        doc.is_out_of_scope_of_gst = 1
-        doc.out_of_scope_reason = reason
-        return
+    doc.is_out_of_scope_of_gst, doc.out_of_scope_reason = get_out_of_scope(doc)
 
-    # the rule that ticked it no longer holds, e.g. the party changed
-    if doc.out_of_scope_reason in OUT_OF_SCOPE_REASONS_SET_BY_IC:
-        doc.is_out_of_scope_of_gst = 0
-
-    doc.out_of_scope_reason = OUT_OF_SCOPE_MARKED_BY_USER if doc.is_out_of_scope_of_gst else ""
+    # ERPNext's save may not add GST back from a tax template or the items' tax templates
+    if doc.is_out_of_scope_of_gst and doc.out_of_scope_reason != OUT_OF_SCOPE_OPENING_ENTRY:
+        doc.flags.dont_auto_add_taxes = True
 
 
-def get_out_of_scope_reason(doc):
-    """Why IC keeps an invoice out of GST on its own, if it does."""
-    if doc.doctype not in ("Sales Invoice", "Purchase Invoice") or not is_indian_registered_company(doc):
-        return
+def get_out_of_scope(doc):
+    """Out of Scope of GST and its reason: IC's rules first, then the user's tick."""
+    if doc.doctype in ("Sales Invoice", "Purchase Invoice") and is_indian_registered_company(doc):
+        if doc.is_opening == "Yes":
+            return 1, OUT_OF_SCOPE_OPENING_ENTRY
 
-    if doc.is_opening == "Yes":
-        return OUT_OF_SCOPE_OPENING_ENTRY
+        # Law: CGST Act Sch. I para 2 taxes transfers between distinct persons (s.25(4)); one GSTIN is one person
+        address_fields = _get_address_fields(doc.doctype)
+        company_gstin = doc.get(address_fields.company_gstin_field)
+        if company_gstin and company_gstin == doc.get(address_fields.party_gstin_field):
+            return 1, OUT_OF_SCOPE_SAME_GSTIN
 
-    # Law: CGST Act Sch. I para 2 taxes transfers between distinct persons (s.25(4)); one GSTIN is one person
-    address_fields = _get_address_fields(doc.doctype)
-    company_gstin = doc.get(address_fields.company_gstin_field)
-    if company_gstin and company_gstin == doc.get(address_fields.party_gstin_field):
-        return OUT_OF_SCOPE_SAME_GSTIN
+    # IC's tick goes once its rule stops holding, e.g. the party changed
+    if doc.out_of_scope_reason in OUT_OF_SCOPE_REASONS_SET_BY_IC or not doc.is_out_of_scope_of_gst:
+        return 0, ""
 
-
-def validate_out_of_scope(doc):
-    # an opening entry may carry the GST it was booked with
-    if doc.out_of_scope_reason == OUT_OF_SCOPE_OPENING_ENTRY:
-        return
-
-    gst_accounts = get_gst_account_gst_tax_type_map()
-    for row in doc.taxes:
-        if row.account_head in gst_accounts:
-            frappe.throw(
-                _(
-                    "Row #{0}: Cannot charge GST account {1} since the transaction is Out of Scope of GST ({2})"
-                ).format(row.idx, bold(row.account_head), _(doc.out_of_scope_reason))
-            )
+    return 1, OUT_OF_SCOPE_MARKED_BY_USER
 
 
 def on_change_item(doc, method=None):
@@ -2095,7 +2093,6 @@ ADDRESS_DEPENDENT_FIELDS = {
     "customer_address": ("billing_address_gstin", "gst_category"),
     "supplier_address": ("supplier_gstin", "gst_category"),
 }
-PARTY_FIELDS = ("customer_address", "billing_address_gstin", "supplier_address", "supplier_gstin")
 
 
 def validate_transporter_fields_after_submit(doc, method=None):
@@ -2124,19 +2121,25 @@ def validate_transporter_fields_after_submit(doc, method=None):
 
 
 def sync_address_dependent_fields_after_submit(doc, method=None):
-    if doc.docstatus != 1:
-        return
-
-    if ignore_gst_validations(doc):
-        # its party can't change: the stored flag would keep it out of GST
-        if doc.get("out_of_scope_reason") == OUT_OF_SCOPE_SAME_GSTIN and get_changed_fields(
-            doc, PARTY_FIELDS
-        ):
-            throw_scope_change_after_submit()
-
+    if doc.docstatus != 1 or ignore_gst_validations(doc):
         return
 
     changed_fields = get_changed_fields(doc, ADDRESS_DEPENDENT_FIELDS)
+    if changed_fields:
+        sync_gst_details_from_address(doc, changed_fields)
+
+    # taxes follow the flag, so an edit after submit may not change it
+    if (
+        doc.meta.has_field("is_out_of_scope_of_gst")
+        and get_out_of_scope(doc)[0] != doc.is_out_of_scope_of_gst
+    ):
+        frappe.throw(
+            _(
+                "Cannot change the party after submit: the document would move into or out of the scope"
+                " of GST (same Company and Party GSTIN). Cancel and amend it instead."
+            ),
+            title=_("Cannot Update After Submit"),
+        )
 
     if not changed_fields and not has_changed(doc, "place_of_supply"):
         return
@@ -2153,13 +2156,6 @@ def sync_address_dependent_fields_after_submit(doc, method=None):
     if doc.doctype == "Sales Invoice":
         validate_backdated_transaction(doc, action="update")
 
-    if changed_fields:
-        sync_gst_details_from_address(doc, changed_fields)
-
-    # nor can it move onto the company's own GSTIN, which the stored flag would miss
-    if get_out_of_scope_reason(doc):
-        throw_scope_change_after_submit()
-
     is_sales_transaction = doc.doctype in SALES_DOCTYPES
     gstin = doc.billing_address_gstin if is_sales_transaction else doc.supplier_gstin
 
@@ -2174,16 +2170,6 @@ def sync_address_dependent_fields_after_submit(doc, method=None):
 
     validate_gst_category(doc.gst_category, gstin)
     GSTAccounts(doc).validate(is_sales_transaction)
-
-
-def throw_scope_change_after_submit():
-    frappe.throw(
-        _(
-            "Cannot change the party after submit: the invoice would move into or out of the scope of GST"
-            " (same Company and Party GSTIN). Cancel and amend it instead."
-        ),
-        title=_("Cannot Update After Submit"),
-    )
 
 
 def sync_gst_details_from_address(doc, changed_address_fields):

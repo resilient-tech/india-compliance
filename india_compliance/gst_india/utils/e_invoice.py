@@ -545,7 +545,7 @@ def is_rcm_self_invoice(doc):
         doc.doctype == "Purchase Invoice"
         and doc.is_reverse_charge
         and not doc.supplier_gstin
-        and not doc.get("is_out_of_scope_of_gst")
+        and not doc.is_out_of_scope_of_gst
     )
 
 
@@ -568,7 +568,7 @@ def validate_e_invoice_applicability(doc, gst_settings=None, throw=True):
             exc=AlreadyGeneratedError,
         )
 
-    if doc.get("is_out_of_scope_of_gst"):
+    if doc.is_out_of_scope_of_gst:
         return _throw(
             _("e-Invoice is not applicable for transactions Out of Scope of GST ({0})").format(
                 _(doc.out_of_scope_reason)
