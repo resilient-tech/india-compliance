@@ -426,8 +426,9 @@ class GSTAccounts:
         - Intra-State supplies should not have IGST account
         - If Intra-State, ensure both CGST and SGST accounts are used
         """
-        # a DTA supplier may charge an SEZ CGST and SGST by mistake; the bill is booked as received
-        if not self.is_sales_transaction and (
+        # a DTA supplier may charge an SEZ CGST and SGST by mistake, booked as received;
+        # a return reverses the taxes its invoice carried, including CGST and SGST from before this rule
+        if (not self.is_sales_transaction or self.doc.get("is_return")) and (
             frappe.db.get_value("Address", self.doc.get(self._company_address_field), "gst_category") == "SEZ"
         ):
             return

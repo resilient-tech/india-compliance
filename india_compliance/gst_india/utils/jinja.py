@@ -188,7 +188,11 @@ class GSTBreakup:
 
     def __init__(self, doc):
         self.doc = doc
-        self.tax_headers = ["IGST"] if is_inter_state_supply(doc) else ["CGST", "SGST"]
+        # the taxes as charged: an SEZ purchase may carry its supplier's CGST and SGST
+        is_inter_state = is_inter_state_supply(doc) and not any(
+            item.cgst_amount or item.sgst_amount for item in get_items(doc)
+        )
+        self.tax_headers = ["IGST"] if is_inter_state else ["CGST", "SGST"]
         self.precision = doc.precision("tax_amount", "taxes")
 
         if self.has_non_zero_cess():
