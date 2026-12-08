@@ -79,6 +79,11 @@ def get_sales_row(invoice):
     if invoice.invoice_sub_category == SubCategory.NIL_EXEMPT.value:
         return NIL_EXEMPT_ROWS.get(invoice.gst_treatment)
 
+    # Law: 4A is net of its notes (GSTR-1 Table 5 with Table 9); 4I and 4J cover only 4B to 4E;
+    # Form GSTR-9 instructions, Notfn 74/2018-CT dt 31.12.2018
+    if invoice.invoice_type == cdnur.LARGE_UNREGISTERED:
+        return SALES_SUB_CATEGORY_ROWS[SubCategory.B2CL.value]
+
     if invoice.invoice_sub_category in NOTE_SUB_CATEGORIES:
         is_tax_free = invoice.invoice_type in TAX_FREE_NOTE_TYPES or invoice.is_reverse_charge
         rows = TAX_FREE_NOTE_ROWS if is_tax_free else NOTE_ROWS

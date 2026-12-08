@@ -57,6 +57,17 @@ class TestGSTR9Books(IntegrationTestCase):
             rate=30,
         )
 
+        # B2C (Large) and its credit note: both 4A, as 4I and 4J are for notes on (B) to (E)
+        b2cl_invoice = self.make_sales_invoice(
+            "2024-06-26",
+            customer="_Test Unregistered Customer",
+            place_of_supply="27-Maharashtra",
+            is_out_state=1,
+            qty=10,
+            rate=30000,
+        )
+        self.make_credit_note(b2cl_invoice, "2024-06-28")
+
         # exports with tax 4C, without tax 5A; SEZ with tax 4D, without tax 5B and its credit note 5H;
         # deemed export 4E
         self.make_sales_invoice(
@@ -121,7 +132,7 @@ class TestGSTR9Books(IntegrationTestCase):
         rows = {row["key"]: row for row in get_summary(books)}
 
         # rows
-        self.assertRow(rows, "4A", taxable_value=100, cgst_amount=9, sgst_amount=9)
+        self.assertRow(rows, "4A", taxable_value=270100, igst_amount=48600, cgst_amount=9, sgst_amount=9)
         self.assertRow(rows, "4B", taxable_value=600, igst_amount=108)
         self.assertRow(rows, "4C", taxable_value=400, igst_amount=72)
         self.assertRow(rows, "4D", taxable_value=555, igst_amount=99.9)
@@ -141,15 +152,17 @@ class TestGSTR9Books(IntegrationTestCase):
         self.assertRow(rows, "11", taxable_value=-100, igst_amount=-18)
 
         # sub-totals; a section heading shows its section's total
-        self.assertRow(rows, "4N", taxable_value=2335, igst_amount=267.3, cgst_amount=76.5, sgst_amount=76.5)
+        self.assertRow(
+            rows, "4N", taxable_value=272335, igst_amount=48867.3, cgst_amount=76.5, sgst_amount=76.5
+        )
         self.assertRow(rows, "5M", taxable_value=1123)
-        self.assertRow(rows, "5N", taxable_value=3458)
+        self.assertRow(rows, "5N", taxable_value=273458)
         self.assertEqual(rows["4"][ItemField.TAXABLE_VALUE], rows["4N"][ItemField.TAXABLE_VALUE])
 
         # HSN as GSTR-1 builds it: every sale of the year but advances and 5C1, which is the operator's
         # to report; reverse charge sales keep their tax (5C: 10.89 each); one row per code, unit and rate
         self.assertRow(
-            rows, "17", taxable_value=2778, igst_amount=267.3, cgst_amount=42.39, sgst_amount=42.39
+            rows, "17", taxable_value=272778, igst_amount=48867.3, cgst_amount=42.39, sgst_amount=42.39
         )
         hsn_groups = [
             (row[DocField.HSN_CODE], row[DocField.UOM], row[DocField.TAX_RATE]) for row in books["17"]
