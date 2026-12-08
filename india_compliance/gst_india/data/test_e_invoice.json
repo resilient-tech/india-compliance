@@ -59,7 +59,7 @@
                 "Gstin": "02AMBPG7773M002",
                 "LglNm": "_Test Indian Registered Company",
                 "Loc": "Test City",
-                "Pin": 171302,
+                "Pin": 171001,
                 "Stcd": "02",
                 "TrdNm": "_Test Indian Registered Company"
             },
@@ -160,7 +160,7 @@
                 "Gstin": "02AMBPG7773M002",
                 "LglNm": "_Test Indian Registered Company",
                 "Loc": "Test City",
-                "Pin": 171302,
+                "Pin": 171001,
                 "Stcd": "02",
                 "TrdNm": "_Test Indian Registered Company"
             },
@@ -288,7 +288,7 @@
                 "Gstin": "02AMBPG7773M002",
                 "LglNm": "_Test Indian Registered Company",
                 "Loc": "Test City",
-                "Pin": 171302,
+                "Pin": 171001,
                 "Stcd": "02",
                 "TrdNm": "_Test Indian Registered Company"
             },
@@ -424,7 +424,7 @@
                 "Gstin": "02AMBPG7773M002",
                 "LglNm": "_Test Indian Registered Company",
                 "Loc": "Test City",
-                "Pin": 171302,
+                "Pin": 171001,
                 "Stcd": "02",
                 "TrdNm": "_Test Indian Registered Company"
             },
@@ -531,7 +531,7 @@
                 "Gstin": "02AMBPG7773M002",
                 "LglNm": "_Test Indian Registered Company",
                 "Loc": "Test City",
-                "Pin": 171302,
+                "Pin": 171001,
                 "Stcd": "02",
                 "TrdNm": "_Test Indian Registered Company"
             },
@@ -616,7 +616,7 @@
             "Nm": "Test Indian Registered Company",
             "Addr1": "Test Address - 5",
             "Loc": "Test City",
-            "Pin": 171302,
+            "Pin": 171001,
             "Stcd": "02"
         }
     },
@@ -627,7 +627,7 @@
             "TrdNm": "Test Registered Customer",
             "Addr1": "Test Address - 4",
             "Loc": "Test City",
-            "Pin": 171302,
+            "Pin": 173212,
             "Stcd": "02"
         }
     },
@@ -693,7 +693,7 @@
                 "Gstin": "02AMBPG7773M002",
                 "LglNm": "_Test Indian Registered Company",
                 "Loc": "Test City",
-                "Pin": 171302,
+                "Pin": 171001,
                 "Stcd": "02",
                 "TrdNm": "_Test Indian Registered Company"
             },
@@ -784,7 +784,7 @@
                 "Gstin": "02AMBPG7773M002",
                 "LglNm": "_Test Indian Registered Company",
                 "Loc": "Test City",
-                "Pin": 171302,
+                "Pin": 171001,
                 "Stcd": "02",
                 "TrdNm": "_Test Indian Registered Company"
             },
@@ -894,7 +894,7 @@
                 "Gstin": "02AMBPG7773M002",
                 "LglNm": "_Test Indian Registered Company",
                 "Loc": "Test City",
-                "Pin": 171302,
+                "Pin": 171001,
                 "Stcd": "02",
                 "TrdNm": "_Test Indian Registered Company"
             },
@@ -978,7 +978,7 @@
                 "Gstin": "02AMBPG7773M002",
                 "LglNm": "_Test Indian Registered Company",
                 "Loc": "Test City",
-                "Pin": 171302,
+                "Pin": 171001,
                 "Stcd": "02",
                 "TrdNm": "_Test Indian Registered Company"
             },
@@ -1066,7 +1066,7 @@
                 "LglNm": "_Test Unregistered Supplier",
                 "TrdNm": "_Test Unregistered Supplier",
                 "Loc": "Test City",
-                "Pin": 171302,
+                "Pin": 171001,
                 "Stcd": "02",
                 "Addr1": "Test Address - 10"
             },
@@ -1076,7 +1076,7 @@
                 "TrdNm": "_Test Indian Registered Company",
                 "Addr1": "Test Address - 1",
                 "Loc": "Test City",
-                "Pin": 171302,
+                "Pin": 171001,
                 "Stcd": "02",
                 "Pos": "02"
             },
@@ -1155,7 +1155,7 @@
                 "LglNm": "_Test Unregistered Supplier",
                 "TrdNm": "_Test Unregistered Supplier",
                 "Loc": "Test City",
-                "Pin": 171302,
+                "Pin": 171001,
                 "Stcd": "02",
                 "Addr1": "Test Address - 10"
             },
@@ -1165,7 +1165,7 @@
                 "TrdNm": "_Test Indian Registered Company",
                 "Addr1": "Test Address - 1",
                 "Loc": "Test City",
-                "Pin": 171302,
+                "Pin": 171001,
                 "Stcd": "02",
                 "Pos": "02"
             },
@@ -1270,7 +1270,7 @@
                 "TrdNm": "_Test Indian Registered Company",
                 "Addr1": "Test Address - 1",
                 "Loc": "Test City",
-                "Pin": 171302,
+                "Pin": 171001,
                 "Stcd": "02",
                 "Pos": "02"
             },
@@ -1389,7 +1389,7 @@
                 "TrdNm": "_Test Indian Registered Company",
                 "Addr1": "Test Address - 1",
                 "Loc": "Test City",
-                "Pin": 171302,
+                "Pin": 171001,
                 "Stcd": "02",
                 "Pos": "02"
             },
@@ -1469,7 +1469,7 @@
                 "LglNm": "_Test Unregistered Supplier",
                 "TrdNm": "_Test Unregistered Supplier",
                 "Loc": "Test City",
-                "Pin": 171302,
+                "Pin": 171001,
                 "Stcd": "02",
                 "Addr1": "Test Address - 10"
             },
@@ -1479,7 +1479,7 @@
                 "TrdNm": "_Test Indian Registered Company",
                 "Addr1": "Test Address - 1",
                 "Loc": "Test City",
-                "Pin": 171302,
+                "Pin": 171001,
                 "Stcd": "02",
                 "Pos": "02"
             },
