@@ -1104,13 +1104,18 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
             is_in_state=True,
         )
 
-        si.billing_address_gstin = "24AAQCA8719H1ZC"
+        # same company and billing GSTIN: Out of Scope of GST once saved
+        same_gstin = create_sales_invoice(customer="_Test Registered Customer", do_not_save=True)
+        same_gstin.company_gstin = same_gstin.billing_address_gstin = "24AAQCA8719H1ZC"
+        same_gstin.insert()
 
         self.assertRaisesRegex(
             frappe.exceptions.ValidationError,
-            re.compile(r"^(e-Invoice is not applicable .* company and billing GSTIN)$"),
+            re.compile(
+                r"^(e-Invoice is not applicable for transactions Out of Scope of GST \(Same GSTIN\))$"
+            ),
             validate_e_invoice_applicability,
-            si,
+            same_gstin,
         )
 
         si.update(
@@ -1803,15 +1808,17 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         pi = create_purchase_invoice(**self.e_invoice_test_data.rcm_import.get("kwargs"))
         self.assertEqual(pi.einvoice_status, "Pending")
 
-        pi = create_purchase_invoice(**rcm_kwargs)
-        pi.is_opening = "Yes"
+        opening = create_purchase_invoice(**rcm_kwargs, is_opening="Yes", do_not_submit=True)
         self.assertRaisesRegex(
             frappe.ValidationError,
-            re.compile(r"^(e-Invoice is applicable only for reverse charge Purchase Invoices.*)$"),
+            re.compile(
+                r"^(e-Invoice is not applicable for transactions Out of Scope of GST \(Opening Entry\))$"
+            ),
             validate_e_invoice_applicability,
-            pi,
+            opening,
         )
-        pi.is_opening = "No"
+
+        pi = create_purchase_invoice(**rcm_kwargs)
 
         address = frappe.get_doc("Address", "_Test Unregistered Supplier-Billing")
         address.pincode = ""

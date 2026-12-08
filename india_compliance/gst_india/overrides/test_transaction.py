@@ -221,6 +221,28 @@ class TestTransaction(IntegrationTestCase):
         self.assertIn(in_scope.name, invoices)
         self.assertNotIn(same_gstin.name, invoices)
 
+        # the stored flag can't follow a party change after submit, so either way it is refused
+        same_gstin.reload()
+        in_scope.reload()
+        if self.is_sales_doctype:
+            same_gstin.customer_address = "_Test Registered Customer-Billing-3"
+        else:
+            same_gstin.supplier_address = "_Test Registered Supplier-Billing-3"
+
+        self.assertRaisesRegex(
+            frappe.exceptions.ValidationError,
+            re.compile(r"Cannot change the party after submit"),
+            same_gstin.save,
+        )
+
+        if self.is_sales_doctype:
+            in_scope.customer_address = "_Test Same GSTIN Customer-Billing"
+            self.assertRaisesRegex(
+                frappe.exceptions.ValidationError,
+                re.compile(r"Cannot change the party after submit"),
+                in_scope.save,
+            )
+
         # the patch ticks invoices saved before the flag existed
         frappe.db.set_value(
             self.doctype, same_gstin.name, {"is_out_of_scope_of_gst": 0, "out_of_scope_reason": ""}

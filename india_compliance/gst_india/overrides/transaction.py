@@ -2092,6 +2092,7 @@ ADDRESS_DEPENDENT_FIELDS = {
     "customer_address": ("billing_address_gstin", "gst_category"),
     "supplier_address": ("supplier_gstin", "gst_category"),
 }
+PARTY_FIELDS = ("customer_address", "billing_address_gstin", "supplier_address", "supplier_gstin")
 
 
 def validate_transporter_fields_after_submit(doc, method=None):
@@ -2120,7 +2121,16 @@ def validate_transporter_fields_after_submit(doc, method=None):
 
 
 def sync_address_dependent_fields_after_submit(doc, method=None):
-    if doc.docstatus != 1 or ignore_gst_validations(doc):
+    if doc.docstatus != 1:
+        return
+
+    if ignore_gst_validations(doc):
+        # its party can't change: the stored flag would keep it out of GST
+        if doc.get("out_of_scope_reason") == OUT_OF_SCOPE_SAME_GSTIN and get_changed_fields(
+            doc, PARTY_FIELDS
+        ):
+            throw_scope_change_after_submit()
+
         return
 
     changed_fields = get_changed_fields(doc, ADDRESS_DEPENDENT_FIELDS)
@@ -2143,6 +2153,10 @@ def sync_address_dependent_fields_after_submit(doc, method=None):
     if changed_fields:
         sync_gst_details_from_address(doc, changed_fields)
 
+    # nor can it move onto the company's own GSTIN, which the stored flag would miss
+    if get_out_of_scope_reason(doc):
+        throw_scope_change_after_submit()
+
     is_sales_transaction = doc.doctype in SALES_DOCTYPES
     gstin = doc.billing_address_gstin if is_sales_transaction else doc.supplier_gstin
 
@@ -2157,6 +2171,16 @@ def sync_address_dependent_fields_after_submit(doc, method=None):
 
     validate_gst_category(doc.gst_category, gstin)
     GSTAccounts(doc).validate(is_sales_transaction)
+
+
+def throw_scope_change_after_submit():
+    frappe.throw(
+        _(
+            "Cannot change the party after submit when it takes the invoice into or out of GST:"
+            " Company and Party GSTIN are the same on one side. Cancel and amend it instead."
+        ),
+        title=_("Cannot Update After Submit"),
+    )
 
 
 def sync_gst_details_from_address(doc, changed_address_fields):
