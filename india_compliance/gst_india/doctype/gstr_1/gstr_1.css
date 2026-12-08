@@ -1,37 +1,5 @@
 /* shared bits live in public/scss/india_compliance.bundle.scss */
 
-div[data-page-route="GSTR-1"] [data-fieldname="tabs_html"] .form-tabs-list {
-    margin-top: var(--margin-sm);
-}
-
-div[data-page-route="GSTR-1"]
-    [data-fieldname="tabs_html"]
-    .form-tabs-list
-    .custom-button-group
-    > .btn {
-    padding: 5px 10px;
-}
-
-div[data-page-route="GSTR-1"] .tab-title-text {
-    font-size: 1.2rem;
-}
-
-div[data-page-route="GSTR-1"] .tab-subtitle-text {
-    font-size: 0.8rem;
-}
-
-div[data-page-route="GSTR-1"] .tab-actions {
-    display: flex;
-    flex-direction: row;
-    justify-content: space-between;
-    align-items: center;
-}
-
-div[data-page-route="GSTR-1"] .frappe-control [data-fieldtype="HTML"] {
-    margin-left: -11px;
-    margin-right: -15px;
-}
-
 div[data-page-route="GSTR-1"] [data-fieldname="tabs_html"] .reconcile-row {
     position: absolute;
     top: 50%;
