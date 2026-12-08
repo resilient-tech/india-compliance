@@ -4,9 +4,13 @@ import frappe
 from frappe.utils import add_days, add_months, add_years, flt, get_last_day, getdate
 
 from india_compliance.gst_india.utils.gstr_1.sections import hsn
-from india_compliance.gst_india.utils.gstr_9.sales import add_advances, add_next_year_notes, add_sales
+from india_compliance.gst_india.utils.gstr_9.sales import Sales
 from india_compliance.gst_returns.fields.gstr1 import DocField, ItemField
 from india_compliance.gst_returns.fields.gstr9 import AMOUNT_FIELDS
+
+# where the books come from; each reads its documents with add_month, and with add_year what it reads once
+# for the year
+DATA_SOURCES = (Sales,)
 
 # what a month's HSN row adds to the year's row of the same code, unit and rate
 HSN_SUMMED_FIELDS = (DocField.QUANTITY, *hsn.VALUE_PARTS, DocField.DOC_VALUE)
@@ -21,16 +25,19 @@ class GSTR9Books:
         self.hsn = {}
 
     def get_books(self):
+        sources = [source(self) for source in DATA_SOURCES]
+
         # one month of item rows in memory at a time; the year keeps one line per document
         for months_into_year in range(12):
             self.month = add_months(self.from_date, months_into_year)
             self.filters.update(from_date=self.month, to_date=get_last_day(self.month))
-            add_sales(self)
+            for source in sources:
+                source.add_month()
 
         # few rows each, so one read for the year rather than one a month
         self.filters.update(from_date=self.from_date, to_date=self.to_date)
-        add_advances(self)
-        add_next_year_notes(self)
+        for source in sources:
+            source.add_year()
 
         return self.to_books()
 

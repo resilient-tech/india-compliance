@@ -26,18 +26,50 @@ NOTE_SUB_CATEGORIES = (SubCategory.CDNR.value, SubCategory.CDNUR.value)
 TAX_FREE_NOTE_TYPES = (B2BInvoiceType.SEWOP.value, cdnur.EXPORT_WITHOUT_TAX)
 
 
-def add_sales(books):
-    """The month's Sales Invoices, credit notes and debit notes."""
-    gstr1 = GSTR1Invoices(books.filters)
-    invoices = gstr1.get_invoices_for_item_wise_summary()
-    # Table 17 is one list, without GSTR-1's split into B2B and B2C
-    gstr1.process_invoices(invoices, bifurcate_hsn=False)
+class Sales:
+    """Sales Invoices, credit and debit notes, and advances, read through GSTR-1's and GSTR-3B's queries."""
 
-    for invoice in invoices:
-        if key := get_sales_row(invoice):
-            books.add_gstr1_row(key, invoice, "Sales Invoice")
+    def __init__(self, books):
+        self.books = books
 
-    books.add_hsn(HSN_OUTWARD_ROW, GSTR1BooksData(books.filters).prepare_hsn_data(invoices))
+    def add_month(self):
+        """The month's Sales Invoices, credit notes and debit notes: Tables 4, 5 and 17."""
+        gstr1 = GSTR1Invoices(self.books.filters)
+        invoices = gstr1.get_invoices_for_item_wise_summary()
+        # Table 17 is one list, without GSTR-1's split into B2B and B2C
+        gstr1.process_invoices(invoices, bifurcate_hsn=False)
+
+        for invoice in invoices:
+            if key := get_sales_row(invoice):
+                self.books.add_gstr1_row(key, invoice, "Sales Invoice")
+
+        self.books.add_hsn(HSN_OUTWARD_ROW, GSTR1BooksData(self.books.filters).prepare_hsn_data(invoices))
+
+    def add_year(self):
+        self.add_advances()
+        self.add_next_year_notes()
+
+    def add_advances(self):
+        """4F: advances received less advances adjusted, as in GSTR-1 Tables 11A and 11B."""
+        # GSTR-3B's rows keep one line per Payment Entry, with GSTR-9's amount names
+        for advance in GSTR3BOutwardInvoices(self.books.filters).get_advance_adjustment_invoices():
+            self.books.add_gstr1_row(ADVANCES_ROW, advance, "Payment Entry")
+
+    def add_next_year_notes(self):
+        """10 and 11: notes posted in April to October of the next year against this year's invoices."""
+        next_year = add_months(self.books.from_date, 12)
+        filters = frappe._dict(
+            self.books.filters,
+            from_date=next_year,
+            to_date=add_days(add_months(next_year, NEXT_YEAR_MONTHS), -1),
+            year_from=self.books.from_date,
+            year_to=self.books.to_date,
+        )
+
+        for note in NextYearNotes(filters).get_invoices_for_item_wise_summary():
+            self.books.add_gstr1_row(
+                NEXT_YEAR_NOTE_ROWS["debit" if note.is_debit_note else "credit"], note, "Sales Invoice"
+            )
 
 
 def get_sales_row(invoice):
@@ -66,27 +98,3 @@ class NextYearNotes(GSTR1Invoices):
             .where((self.si.is_return == 1) | (self.si.is_debit_note == 1))
             .where(returned_si.posting_date[self.filters.year_from : self.filters.year_to])
         )
-
-
-def add_next_year_notes(books):
-    """10 and 11: notes posted in April to October of the next year against this year's invoices."""
-    next_year = add_months(books.from_date, 12)
-    filters = frappe._dict(
-        books.filters,
-        from_date=next_year,
-        to_date=add_days(add_months(next_year, NEXT_YEAR_MONTHS), -1),
-        year_from=books.from_date,
-        year_to=books.to_date,
-    )
-
-    for note in NextYearNotes(filters).get_invoices_for_item_wise_summary():
-        books.add_gstr1_row(
-            NEXT_YEAR_NOTE_ROWS["debit" if note.is_debit_note else "credit"], note, "Sales Invoice"
-        )
-
-
-def add_advances(books):
-    """4F: advances received less advances adjusted, as in GSTR-1 Tables 11A and 11B."""
-    # GSTR-3B's rows keep one line per Payment Entry, with GSTR-9's amount names
-    for advance in GSTR3BOutwardInvoices(books.filters).get_advance_adjustment_invoices():
-        books.add_gstr1_row(ADVANCES_ROW, advance, "Payment Entry")
