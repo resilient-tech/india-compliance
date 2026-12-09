@@ -341,7 +341,7 @@ reconciliation.detail_view_dialog = class DetailViewDialog {
         }
 
         return `
-            <div class="d-flex align-items-center flex-wrap">
+            <div class="flex items-center flex-wrap">
                 <span class="text-muted mr-2">${frappe.utils.escape_html(gstin)}</span>
                 <span class="es-badge" data-size="sm" data-theme="${get_gstin_indicator_color(
                     status,
@@ -603,7 +603,7 @@ reconciliation.detail_view_dialog = class DetailViewDialog {
             .on("change.copy", "[data-copy-field]", (e) => {
                 const $row = $(e.target).closest("tr");
                 $row.find("[data-booked]").toggleClass("strike text-muted", e.target.checked);
-                $row.find("[data-reported]").toggleClass("d-none", !e.target.checked);
+                $row.find("[data-reported]").toggleClass("hide", !e.target.checked);
 
                 if (e.target.checked) this.copy_selection.add(e.target.dataset.copyField);
                 else this.copy_selection.delete(e.target.dataset.copyField);
