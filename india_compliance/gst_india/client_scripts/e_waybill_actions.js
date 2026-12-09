@@ -314,6 +314,7 @@ function show_generate_e_waybill_dialog(frm) {
                 e-Invoice hasn't been generated for this Sales Invoice.
                 <a
                     href="https://docs.erpnext.com/docs/v14/user/manual/en/regional/india/generating_e_invoice#what-if-we-generate-e-waybill-before-the-e-invoice"
+                    class="font-weight-bold"
                     target="_blank"
                 >
                     Learn more
