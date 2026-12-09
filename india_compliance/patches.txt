@@ -97,3 +97,4 @@ india_compliance.patches.v15.set_isd_applicable_for_purchase_invoices
 execute:import frappe; frappe.db.set_value("GST Return Log", {"return_type": "GSTR2b", "section_summary": ("is", "set")}, "section_summary", None, update_modified=False)
 india_compliance.patches.v16.clear_company_from_report_tools
 india_compliance.patches.v16.set_e_invoice_from_pi_applicable_from
+execute:import frappe; frappe.db.set_single_value("GST Settings", "itc_reversal_period_basis", "ITC Claim Period")
