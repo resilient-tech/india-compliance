@@ -1,10 +1,14 @@
 import frappe
 import time_machine
-from frappe.tests import IntegrationTestCase, change_settings
+from frappe.tests import IntegrationTestCase
 from frappe.utils import get_last_day, getdate
 
 from india_compliance.gst_india.utils import get_period
-from india_compliance.gst_india.utils.itc_reversal.queries import get_eligible_itc, get_invoices
+from india_compliance.gst_india.utils.itc_reversal.queries import (
+    CLAIM_PERIOD_BASIS,
+    get_eligible_itc,
+    get_invoices,
+)
 from india_compliance.gst_india.utils.tests import create_purchase_invoice
 
 COMPANY = "_Test Indian Registered Company"
@@ -45,8 +49,7 @@ class TestITCReversalQueries(IntegrationTestCase):
         self.assertNotIn(invoice.name, self.invoice_names("July"))
         self.assertIn(invoice.name, self.invoice_names("September"))
 
-        with change_settings("GST Settings", itc_reversal_period_basis="Posting Date"):
-            self.assertIn(invoice.name, self.invoice_names("July"))
+        self.assertIn(invoice.name, self.invoice_names("July", period_basis="Posting Date"))
 
     def test_ineligible_items_are_left_out_of_eligible_itc(self):
         """ITC of an item marked ineligible is counted as eligible."""
@@ -63,7 +66,7 @@ class TestITCReversalQueries(IntegrationTestCase):
         self.gstin = invoice.company_gstin
         return invoice
 
-    def invoice_names(self, month):
+    def invoice_names(self, month, period_basis=CLAIM_PERIOD_BASIS):
         month_end = get_last_day(getdate(f"2025-{get_period(month)[0]:02d}-01"))
         report = frappe._dict(
             company=COMPANY,
@@ -71,4 +74,4 @@ class TestITCReversalQueries(IntegrationTestCase):
             month_end=month_end,
             return_period=get_period(month, "2025"),
         )
-        return [invoice.name for invoice in get_invoices(report)]
+        return [invoice.name for invoice in get_invoices(report) if period_basis in invoice.period_bases]

@@ -64,8 +64,6 @@
   "column_break_cxmn",
   "restrict_changes_after_gstr_1",
   "role_allowed_to_modify",
-  "itc_reversal_section",
-  "itc_reversal_period_basis",
   "other_apis_section",
   "autofill_party_info",
   "archive_party_info_days",
@@ -560,19 +558,6 @@
    "options": "Role"
   },
   {
-   "fieldname": "itc_reversal_section",
-   "fieldtype": "Section Break",
-   "label": "ITC Reversal and Reclaim"
-  },
-  {
-   "default": "ITC Claim Period",
-   "description": "Decides which purchase invoices belong to a month in the ITC Reversal and Reclaim report",
-   "fieldname": "itc_reversal_period_basis",
-   "fieldtype": "Select",
-   "label": "ITC Month Based On",
-   "options": "ITC Claim Period\nPosting Date"
-  },
-  {
    "default": "0",
    "depends_on": "eval: india_compliance.is_api_enabled(doc)",
    "description": "Prevent any modifications to transactions once they have been reported in GSTR-1",
@@ -708,7 +693,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-09 12:00:00.000000",
+ "modified": "2026-12-01 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "GST India",
  "name": "GST Settings",
