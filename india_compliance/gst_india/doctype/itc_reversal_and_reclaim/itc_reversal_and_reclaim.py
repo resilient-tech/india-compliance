@@ -31,6 +31,7 @@ from india_compliance.gst_india.utils.itc_reversal.engine import (
     get_summary,
 )
 from india_compliance.gst_india.utils.itc_reversal.queries import CLAIM_PERIOD_BASIS, PERIOD_BASES
+from india_compliance.utils.change_log_utils import update_docs
 
 DOCTYPE = "ITC Reversal and Reclaim"
 GENERATED_EVENT = "itc_reversal_and_reclaim_generated"
@@ -284,3 +285,24 @@ def make_journal_entry(report, category, rows, reversal_account, posting_date):
     journal_entry._submit()
 
     return journal_entry.name
+
+
+@frappe.whitelist()
+def ignore_invoices(company: str, company_gstin: str, month: str, year: str, invoices: str | list) -> None:
+    frappe.has_permission(DOCTYPE, "write", throw=True)
+    report = get_report_context(company, company_gstin, month, year)
+
+    invoices = frappe.parse_json(invoices)
+    if not invoices:
+        return
+
+    for invoice in invoices:
+        frappe.has_permission("Purchase Invoice", "write", invoice, throw=True)
+
+    update_docs(
+        "Purchase Invoice",
+        {invoice: {"ignore_for_itc_reversal": 1} for invoice in invoices},
+        updater_reference={"doctype": DOCTYPE, "docname": DOCTYPE},
+    )
+
+    enqueue_generation(report)
