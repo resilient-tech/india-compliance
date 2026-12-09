@@ -194,6 +194,7 @@ def create_journal_entry(
     invoices: str | list,
     reversal_account: str,
     posting_date: str,
+    period_basis: str = CLAIM_PERIOD_BASIS,
 ) -> str:
     if category not in ACTIONS:
         frappe.throw(_("Invalid action {0}").format(category))
@@ -205,7 +206,7 @@ def create_journal_entry(
     frappe.has_permission(DOCTYPE, "write", throw=True)
     frappe.has_permission("Journal Entry", "create", throw=True)
     frappe.has_permission("Journal Entry", "write", throw=True)
-    report = get_report_context(company, company_gstin, month, year)
+    report = get_report_context(company, company_gstin, month, year, period_basis)
     validate_not_filed(report)
 
     last_posting_date = min(getdate(today()), report.month_end)
@@ -228,7 +229,9 @@ def create_journal_entry(
 
     rows = [
         row
-        for row in get_invoice_rows(report, invoice_names=invoices, for_update=True)
+        for row in get_rows_for_period_basis(
+            get_invoice_rows(report, invoice_names=invoices, for_update=True), report.period_basis
+        )
         if row["totals"][category]
     ]
     if not rows:

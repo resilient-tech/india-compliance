@@ -443,6 +443,7 @@ class ITCReversalAndReclaim {
                         company_gstin: frm.doc.company_gstin,
                         month: frm.doc.month,
                         year: frm.doc.year,
+                        period_basis: frm.doc.period_basis,
                         category,
                         invoices: rows.map((row) => row.purchase_invoice),
                         ...values,
