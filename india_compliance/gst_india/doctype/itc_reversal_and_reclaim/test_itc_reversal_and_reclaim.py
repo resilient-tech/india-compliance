@@ -20,7 +20,7 @@ from india_compliance.gst_india.utils.itc_reversal.engine import (
 from india_compliance.gst_india.utils.tests import create_purchase_invoice, gstr_3b_filed_on_portal
 
 COMPANY = "_Test Indian Registered Company"
-CONTRA_ACCOUNT = "GST Expense - _TIRC"
+REVERSAL_ACCOUNT = "GST Expense - _TIRC"
 USER = "itc-reversal-file@example.com"
 
 
@@ -163,7 +163,7 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
 
             with self.assertRaisesRegex(frappe.ValidationError, "Select at least one invoice"):
                 create_journal_entry(
-                    COMPANY, self.gstin, "July", "2025", REVERSAL_REQUIRED, [], CONTRA_ACCOUNT, "2025-07-15"
+                    COMPANY, self.gstin, "July", "2025", REVERSAL_REQUIRED, [], REVERSAL_ACCOUNT, "2025-07-15"
                 )
 
             with self.assertRaisesRegex(frappe.ValidationError, "cannot be a GST account"):
@@ -178,7 +178,7 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
                     "2025-07-15",
                 )
 
-    def test_contra_rows_are_split_by_invoice_cost_center(self):
+    def test_reversal_account_rows_are_split_by_invoice_cost_center(self):
         """All GST expense lands in the company default cost center, whatever cost center the invoices carry."""
         cost_center = frappe.get_doc(
             {
@@ -196,17 +196,24 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
 
         with time_machine.travel("2025-08-05", tick=False):
             reversal = create_journal_entry(
-                COMPANY, self.gstin, "July", "2025", REVERSAL_REQUIRED, invoices, CONTRA_ACCOUNT, "2025-07-31"
+                COMPANY,
+                self.gstin,
+                "July",
+                "2025",
+                REVERSAL_REQUIRED,
+                invoices,
+                REVERSAL_ACCOUNT,
+                "2025-07-31",
             )
 
-        contra_rows = frappe.get_all(
+        reversal_account_rows = frappe.get_all(
             "Journal Entry Account",
-            filters={"parent": reversal, "account": CONTRA_ACCOUNT},
+            filters={"parent": reversal, "account": REVERSAL_ACCOUNT},
             fields=["cost_center", "debit"],
             order_by="idx",
         )
         self.assertEqual(
-            {row.cost_center: row.debit for row in contra_rows},
+            {row.cost_center: row.debit for row in reversal_account_rows},
             {cost_center.name: 18, default_cost_center: 36},
         )
 
@@ -216,7 +223,14 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
 
         with time_machine.travel("2025-08-05", tick=False):
             reversal = create_journal_entry(
-                COMPANY, self.gstin, "July", "2025", REVERSAL_REQUIRED, invoices, CONTRA_ACCOUNT, "2025-07-31"
+                COMPANY,
+                self.gstin,
+                "July",
+                "2025",
+                REVERSAL_REQUIRED,
+                invoices,
+                REVERSAL_ACCOUNT,
+                "2025-07-31",
             )
 
         self.assertEqual(frappe.db.count("Journal Entry Account", {"parent": reversal}), 101)
@@ -248,5 +262,5 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
 
     def post(self, month, category, invoice, posting_date):
         return create_journal_entry(
-            COMPANY, self.gstin, month, "2025", category, [invoice.name], CONTRA_ACCOUNT, posting_date
+            COMPANY, self.gstin, month, "2025", category, [invoice.name], REVERSAL_ACCOUNT, posting_date
         )

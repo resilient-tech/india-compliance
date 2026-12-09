@@ -192,7 +192,7 @@ def create_journal_entry(
     year: str,
     category: str,
     invoices: str | list,
-    contra_account: str,
+    reversal_account: str,
     posting_date: str,
 ) -> str:
     if category not in ACTIONS:
@@ -220,11 +220,11 @@ def create_journal_entry(
     for invoice in invoices:
         frappe.has_permission("Purchase Invoice", "read", invoice, throw=True)
 
-    if frappe.get_cached_value("Account", contra_account, "company") != report.company:
-        frappe.throw(_("Account {0} does not belong to Company {1}").format(contra_account, report.company))
+    if frappe.get_cached_value("Account", reversal_account, "company") != report.company:
+        frappe.throw(_("Account {0} does not belong to Company {1}").format(reversal_account, report.company))
 
-    if contra_account in get_all_gst_accounts(report.company):
-        frappe.throw(_("Contra Account cannot be a GST account"), title=_("Invalid Contra Account"))
+    if reversal_account in get_all_gst_accounts(report.company):
+        frappe.throw(_("Reversal Account cannot be a GST account"), title=_("Invalid Reversal Account"))
 
     rows = [
         row
@@ -234,15 +234,15 @@ def create_journal_entry(
     if not rows:
         frappe.throw(_("Nothing to post for the selected invoices"), title=_("No Amount Due"))
 
-    journal_entry = make_journal_entry(report, category, rows, contra_account, posting_date)
+    journal_entry = make_journal_entry(report, category, rows, reversal_account, posting_date)
     enqueue_generation(report)
 
     return journal_entry
 
 
-def make_journal_entry(report, category, rows, contra_account, posting_date):
+def make_journal_entry(report, category, rows, reversal_account, posting_date):
     voucher_type, amount_field = ACTIONS[category]
-    contra_amount_field = (
+    reversal_amount_field = (
         "debit_in_account_currency"
         if amount_field == "credit_in_account_currency"
         else "credit_in_account_currency"
@@ -285,7 +285,7 @@ def make_journal_entry(report, category, rows, contra_account, posting_date):
     for cost_center, total in cost_center_totals.items():
         journal_entry.append(
             "accounts",
-            {"account": contra_account, contra_amount_field: flt(total, 2), "cost_center": cost_center},
+            {"account": reversal_account, reversal_amount_field: flt(total, 2), "cost_center": cost_center},
         )
 
     journal_entry.insert()
