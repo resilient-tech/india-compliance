@@ -6,10 +6,18 @@ frappe.ui.form.on("Journal Entry", {
     company: (frm) => set_gstin_options(frm, true),
 });
 
+function is_itc_invoice_link(doc, row) {
+    return (
+        ITC_VOUCHER_TYPES.includes(doc.voucher_type) &&
+        row.reference_type === "Purchase Invoice" &&
+        !row.party_type
+    );
+}
+
 function set_reference_name_query(frm) {
     frm.set_query("reference_name", "accounts", (doc, cdt, cdn) => {
         const row = frappe.get_doc(cdt, cdn);
-        if (!ITC_VOUCHER_TYPES.includes(doc.voucher_type) || row.reference_type !== "Purchase Invoice") {
+        if (!is_itc_invoice_link(doc, row)) {
             return erpnext.journal_entry.reference_name_query(row);
         }
 
@@ -17,12 +25,6 @@ function set_reference_name_query(frm) {
             ["Purchase Invoice", "docstatus", "=", 1],
             ["Purchase Invoice", "company", "=", doc.company],
             ["Purchase Invoice", "is_return", "=", 0],
-            [
-                "Purchase Invoice",
-                "outstanding_amount",
-                doc.voucher_type === "Reversal Of ITC" ? "!=" : "=",
-                0,
-            ],
         ];
         if (doc.company_gstin) {
             filters.push(["Purchase Invoice", "company_gstin", "=", doc.company_gstin]);
@@ -45,19 +47,11 @@ async function set_gstin_options(frm, set_value) {
     }
 }
 
-const [erpnext_reference_name_handler] = frappe.ui.form.get_event_handler_list(
-    "Journal Entry Account",
-    "reference_name",
-);
-frappe.ui.form.off("Journal Entry Account", "reference_name");
+erpnext.journal_entry.is_link_used_as_reference_only = is_itc_invoice_link;
 
 frappe.ui.form.on("Journal Entry Account", {
     account: toggle_gstin_for_journal_entry,
     accounts_remove: toggle_gstin_for_journal_entry,
-    reference_name(frm, cdt, cdn) {
-        if (ITC_VOUCHER_TYPES.includes(frm.doc.voucher_type)) return;
-        erpnext_reference_name_handler(frm, cdt, cdn);
-    },
 });
 
 function toggle_gstin_for_journal_entry(frm) {
