@@ -65,12 +65,6 @@ const FILTER_FIELDS = [
         parent: "ITC Reversal and Reclaim",
     },
     {
-        label: __("Unpaid at Day 180"),
-        fieldname: "unpaid_at_day_180",
-        fieldtype: "Currency",
-        parent: "ITC Reversal and Reclaim",
-    },
-    {
         label: __("Unpaid as on Report Date"),
         fieldname: "unpaid_now",
         fieldtype: "Currency",
@@ -440,12 +434,6 @@ class ITCReversalAndReclaim {
             { name: __("ITC Due Date"), fieldname: "day_180", fieldtype: "Date", width: 120 },
             { name: __("Invoice Value"), fieldname: "invoice_value", fieldtype: "Currency", width: 130 },
             { name: __("Eligible ITC"), fieldname: "eligible_itc", fieldtype: "Currency", width: 130 },
-            {
-                name: __("Unpaid at Day 180"),
-                fieldname: "unpaid_at_day_180",
-                fieldtype: "Currency",
-                width: 150,
-            },
             {
                 name: __("Unpaid as on {0}", [frappe.datetime.str_to_user(this.data.as_on)]),
                 fieldname: "unpaid_now",
