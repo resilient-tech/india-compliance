@@ -589,6 +589,11 @@ def validate_e_invoice_applicability(doc, gst_settings=None, throw=True):
     if not gst_settings.enable_e_invoice:
         return _throw(_("e-Invoice is not enabled in GST Settings"))
 
+    if any(row.gstin == doc.company_gstin for row in gst_settings.e_invoice_disabled_gstins):
+        return _throw(
+            _("e-Invoice is disabled for GSTIN {0} in GST Settings").format(frappe.bold(doc.company_gstin))
+        )
+
     if gst_settings.nil_exempt_e_invoice_treatment == "Do Not Generate" and not any(
         item.gst_treatment in TAXABLE_GST_TREATMENTS for item in doc.items
     ):

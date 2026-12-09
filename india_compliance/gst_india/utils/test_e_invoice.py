@@ -1245,6 +1245,21 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         self.assertEqual(frappe.db.get_value("Sales Invoice", si.name, "einvoice_status"), "Pending")
         frappe.db.set_single_value("GST Settings", "apply_e_invoice_only_for_selected_companies", 0)
 
+        # a GSTIN disabled in GST Settings gets no e-Invoice, and its pending invoices stop waiting
+        gst_settings = frappe.get_cached_doc("GST Settings")
+        gst_settings.append("e_invoice_disabled_gstins", {"company": si.company, "gstin": si.company_gstin})
+        self.assertRaisesRegex(
+            frappe.exceptions.ValidationError,
+            re.compile(r"^(e-Invoice is disabled for GSTIN .* in GST Settings)$"),
+            validate_e_invoice_applicability,
+            si,
+        )
+        update_e_invoice_status()
+        self.assertEqual(frappe.db.get_value("Sales Invoice", si.name, "einvoice_status"), "Not Applicable")
+        new_si = create_sales_invoice(customer_address="_Test Registered Customer-Billing", is_in_state=True)
+        self.assertEqual(new_si.einvoice_status, "Not Applicable")
+        frappe.clear_document_cache("GST Settings")
+
         # an unsupported doctype stops before the document is read
         for method, kwargs in (
             (generate_e_invoice, {}),

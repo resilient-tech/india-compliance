@@ -98,14 +98,17 @@ class GSTSettings(Document):
         )
 
         changed_fields = {field for field in fields_to_check if previous_doc.get(field) != self.get(field)}
-        companies_changed = not self.is_child_table_same("e_invoice_applicable_companies")
+        tables_changed = not (
+            self.is_child_table_same("e_invoice_applicable_companies")
+            and self.is_child_table_same("e_invoice_disabled_gstins")
+        )
 
-        if not (changed_fields or companies_changed):
+        if not (changed_fields or tables_changed):
             return
 
         # the Purchase Invoice date alone doesn't change any Sales Invoice status
         doctypes = E_INVOICE_DOCTYPES
-        if changed_fields == {"e_invoice_from_pi_applicable_from"} and not companies_changed:
+        if changed_fields == {"e_invoice_from_pi_applicable_from"} and not tables_changed:
             doctypes = ("Purchase Invoice",)
 
         # the job reads GST Settings, so it must see this save
@@ -565,6 +568,9 @@ def update_e_invoice_status(doctypes=E_INVOICE_DOCTYPES):
             update_pending_status(e_invoice_applicability_date, company, doctype)
             update_not_applicable_status(e_invoice_applicability_date, company, doctype)
 
+        if disabled_gstins := [row.gstin for row in gst_settings.e_invoice_disabled_gstins]:
+            update_not_applicable_status(doctype=doctype, company_gstins=disabled_gstins)
+
 
 def get_e_invoice_applicability_date(company, settings=None, throw=True, doctype="Sales Invoice"):
     if not settings:
@@ -636,7 +642,9 @@ def update_pending_status(e_invoice_applicability_date=None, company=None, docty
     query.run()
 
 
-def update_not_applicable_status(e_invoice_applicability_date=None, company=None, doctype="Sales Invoice"):
+def update_not_applicable_status(
+    e_invoice_applicability_date=None, company=None, doctype="Sales Invoice", company_gstins=None
+):
     invoice = frappe.qb.DocType(doctype)
     query = (
         frappe.qb.update(invoice)
@@ -649,6 +657,9 @@ def update_not_applicable_status(e_invoice_applicability_date=None, company=None
 
     if company:
         query = query.where(invoice.company == company)
+
+    if company_gstins:
+        query = query.where(invoice.company_gstin.isin(company_gstins))
 
     query.run()
 

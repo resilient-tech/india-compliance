@@ -27,10 +27,13 @@ frappe.ui.form.on("GST Settings", {
 
         frm.set_query("company", "gst_accounts", company_query);
         frm.set_query("company", "credentials", company_query);
-        frm.set_query("gstin", "credentials", (_, cdt, cdn) => {
-            const row = frappe.get_doc(cdt, cdn);
-            return india_compliance.get_gstin_query(row.company);
-        });
+        frm.set_query("company", "e_invoice_disabled_gstins", company_query);
+        for (const table of ["credentials", "e_invoice_disabled_gstins"]) {
+            frm.set_query("gstin", table, (_, cdt, cdn) => {
+                const row = frappe.get_doc(cdt, cdn);
+                return india_compliance.get_gstin_query(row.company);
+            });
+        }
     },
     onload: show_ic_api_promo,
     refresh(frm) {
