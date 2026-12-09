@@ -219,6 +219,7 @@ doc_events = {
     "Item Tax Template": {"validate": "india_compliance.gst_india.overrides.item_tax_template.validate"},
     "Journal Entry": {
         "validate": "india_compliance.gst_india.overrides.journal_entry.validate",
+        "before_cancel": "india_compliance.gst_india.overrides.journal_entry.before_cancel",
     },
     "Payment Entry": {
         "onload": "india_compliance.gst_india.overrides.payment_entry.onload",
