@@ -244,6 +244,10 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
 
             ignore_invoices(COMPANY, self.gstin, "July", "2025", [invoice.name])
             self.assertEqual(self.summary("July")[REVERSAL_REQUIRED]["total"], 0)
+
+            report = get_report(COMPANY, self.gstin, "July", "2025", include_ignored=True)["data"]
+            self.assertEqual(report["summary"][0]["total"], 18)
+            self.assertTrue(report["rows"][0]["is_ignored"])
             self.assertTrue(
                 frappe.db.exists(
                     "Version",

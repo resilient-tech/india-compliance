@@ -29,6 +29,7 @@ from india_compliance.gst_india.utils.itc_reversal.engine import (
     get_invoice_rows,
     get_rows_for_period_basis,
     get_summary,
+    leave_out_ignored,
 )
 from india_compliance.gst_india.utils.itc_reversal.queries import CLAIM_PERIOD_BASIS, PERIOD_BASES
 from india_compliance.utils.change_log_utils import update_docs
@@ -47,7 +48,12 @@ class ITCReversalandReclaim(Document):
 
 @frappe.whitelist()
 def get_report(
-    company: str, company_gstin: str, month: str, year: str, period_basis: str = CLAIM_PERIOD_BASIS
+    company: str,
+    company_gstin: str,
+    month: str,
+    year: str,
+    period_basis: str = CLAIM_PERIOD_BASIS,
+    include_ignored: bool = False,
 ) -> dict:
     frappe.has_permission(DOCTYPE, "read", throw=True)
     report = get_report_context(company, company_gstin, month, year, period_basis)
@@ -58,6 +64,9 @@ def get_report(
     elif file := get_report_file(report):
         data = get_decompressed_data(file.get_content(encodings=[]))
         rows = get_rows_for_period_basis(data["rows"], report.period_basis)
+        if not include_ignored:
+            rows = leave_out_ignored(rows)
+
         result["data"] = {**data, "rows": rows, "summary": get_summary(rows)}
 
     return result
@@ -219,8 +228,10 @@ def create_journal_entry(
 
     rows = [
         row
-        for row in get_rows_for_period_basis(
-            get_invoice_rows(report, invoice_names=invoices, for_update=True), report.period_basis
+        for row in leave_out_ignored(
+            get_rows_for_period_basis(
+                get_invoice_rows(report, invoice_names=invoices, for_update=True), report.period_basis
+            )
         )
         if row["totals"][category]
     ]

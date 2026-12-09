@@ -107,14 +107,10 @@ def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
             + reclaimed_till_month_end[tax_type],
         )
 
-        amounts[REVERSAL_REQUIRED][tax_type] = (
-            0
-            if invoice.ignore_for_itc_reversal
-            else max(
-                eligible_itc[tax_type] * ratio_at_day_180 - all_reversed_itc[tax_type],
-                reclaimed_but_unpaid,
-                0,
-            )
+        amounts[REVERSAL_REQUIRED][tax_type] = max(
+            eligible_itc[tax_type] * ratio_at_day_180 - all_reversed_itc[tax_type],
+            reclaimed_but_unpaid,
+            0,
         )
         amounts[ALREADY_REVERSED][tax_type] = (
             reversed_till_month_end[tax_type] - reversed_till_month_start[tax_type]
@@ -140,6 +136,7 @@ def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
         "invoice_value": invoice_value,
         "eligible_itc": flt(sum(eligible_itc.values()), 2),
         "unpaid_now": flt(invoice_value * ratio_now, 2),
+        "is_ignored": bool(invoice.ignore_for_itc_reversal),
         "period_bases": invoice.period_bases,
         "amounts": amounts,
         "totals": {category: flt(sum(amounts[category].values()), 2) for category in CATEGORIES},
@@ -166,6 +163,15 @@ def get_itc_totals(itc_entries, voucher_type, till_date=None):
 
 def get_rows_for_period_basis(rows, period_basis):
     return [row for row in rows if period_basis in row["period_bases"]]
+
+
+def leave_out_ignored(rows):
+    for row in rows:
+        if row["is_ignored"]:
+            row["amounts"][REVERSAL_REQUIRED] = dict.fromkeys(row["amounts"][REVERSAL_REQUIRED], 0)
+            row["totals"][REVERSAL_REQUIRED] = 0
+
+    return [row for row in rows if any(row["totals"].values())]
 
 
 def get_summary(rows):
