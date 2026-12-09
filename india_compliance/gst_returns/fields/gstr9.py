@@ -206,6 +206,13 @@ DIFFERENCE_ROWS = frozenset(("6J", "8D", "8I"))
 # s.16(4) CGST Act; Form GSTR-9 instructions, Notfn 13/2025-CT dt 17.09.2025, w.e.f. 22.09.2025
 NEXT_YEAR_MONTHS = 7
 
+# Filter By: which month a purchase's ITC counts in
+ITC_CLAIM_PERIOD = "ITC Claim Period"
+POSTING_DATE = "Posting Date"
+
+# by posting date a bill is claimed in the year it is posted, so ITC claimed in another year is unknown
+CLAIM_PERIOD_ROWS = frozenset(("6A1", "8C", "8H1", "13"))
+
 # shown on a collapsed section header
 SECTION_TOTALS = {"4": "4N", "5": "5M", "6": "6O", "7": "7I"}
 
@@ -231,6 +238,31 @@ SOURCES = {
     "10": "Debit notes posted April to October of next year against Sales Invoices of this year",
     "11": "Credit notes posted April to October of next year against Sales Invoices of this year",
     "17": "GSTR-1: HSN Summary, B2B and B2C together",
+    "4G": "GSTR-3B 3.1(d): Purchase Invoices with Reverse Charge, by posting date",
+    "6A1": "GSTR-3B 4(A): ITC Available on documents posted before this year, claimed in it",
+    "6B-IN": "GSTR-3B 4(A)(5) All Other ITC: inputs",
+    "6B-CG": "GSTR-3B 4(A)(5) All Other ITC: items marked Is Fixed Asset",
+    "6B-IS": "GSTR-3B 4(A)(5) All Other ITC: items with an HSN code starting 99",
+    "6C-IN": "GSTR-3B 4(A)(3) Reverse Charge from unregistered suppliers: inputs",
+    "6C-CG": "GSTR-3B 4(A)(3) Reverse Charge from unregistered suppliers: items marked Is Fixed Asset",
+    "6C-IS": "GSTR-3B 4(A)(3) Reverse Charge from unregistered suppliers: items with an HSN code starting 99",
+    "6D-IN": "GSTR-3B 4(A)(3) Reverse Charge from registered suppliers: inputs",
+    "6D-CG": "GSTR-3B 4(A)(3) Reverse Charge from registered suppliers: items marked Is Fixed Asset",
+    "6D-IS": "GSTR-3B 4(A)(3) Reverse Charge from registered suppliers: items with an HSN code starting 99",
+    "6E-IN": "GSTR-3B 4(A)(1) Import Of Goods (Bill of Entry, SEZ purchases): inputs",
+    "6E-CG": "GSTR-3B 4(A)(1) Import Of Goods (Bill of Entry, SEZ purchases): items marked Is Fixed Asset",
+    "6F": "GSTR-3B 4(A)(2) Import Of Service",
+    "6G": "GSTR-3B 4(A)(4) ISD Recipient Invoice",
+    "6H": "GSTR-3B 4(D)(1): Journal Entry Reclaim of ITC Reversal",
+    "7C+7D": "GSTR-3B 4(B)(1): Journal Entry Reversal Of ITC, As per rules 42 & 43 of CGST Rules",
+    "7E": "GSTR-3B 4(B)(1): items marked Is Ineligible for ITC, on documents posted this year",
+    "7H": "GSTR-3B 4(B)(2): Journal Entry Reversal Of ITC, Others",
+    "8C": "As 6B, on documents posted this year and claimed April to October next year",
+    "8G": "Bill of Entry and SEZ purchases (Import Of Goods), by posting date",
+    "8H1": "As 6E, on documents posted this year and claimed April to October next year",
+    "13": "ITC Available on documents posted this year and claimed April to October next year",
+    "16A": "Purchase Invoices from Registered Composition suppliers, by posting date",
+    "18": "Purchase Invoice and Bill of Entry items, as the HSN-wise summary of inward supplies",
 }
 
 
@@ -261,7 +293,8 @@ ADVANCES_ROW = "4F"
 
 # Tables 17 and 18 hold GSTR-1's HSN rows, which name the amounts as a document's totals
 HSN_OUTWARD_ROW = "17"
-HSN_ROWS = frozenset((HSN_OUTWARD_ROW, "18"))
+HSN_INWARD_ROW = "18"
+HSN_ROWS = frozenset((HSN_OUTWARD_ROW, HSN_INWARD_ROW))
 HSN_AMOUNT_FIELDS = {
     ItemField.TAXABLE_VALUE: DocField.TAXABLE_VALUE,
     ItemField.IGST: DocField.IGST,

@@ -50,8 +50,10 @@ class Sales:
 
     def add_advances(self):
         """4F: advances received less advances adjusted, as in GSTR-1 Tables 11A and 11B."""
-        # GSTR-3B's rows keep one line per Payment Entry, with GSTR-9's amount names
-        for advance in GSTR3BOutwardInvoices(self.books.filters).get_advance_adjustment_invoices():
+        # GSTR-3B's rows keep one line per Payment Entry, with GSTR-9's amount names; a copy of the filters,
+        # as it sets its own Filter By on them
+        filters = frappe._dict(self.books.filters)
+        for advance in GSTR3BOutwardInvoices(filters).get_advance_adjustment_invoices():
             self.books.add_gstr1_row(ADVANCES_ROW, advance, "Payment Entry")
 
     def add_next_year_notes(self):

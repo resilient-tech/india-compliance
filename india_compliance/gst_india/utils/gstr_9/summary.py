@@ -5,11 +5,13 @@ from frappe.utils import flt
 from india_compliance.gst_returns.fields.gstr1 import ItemField
 from india_compliance.gst_returns.fields.gstr9 import (
     AMOUNT_FIELDS,
+    CLAIM_PERIOD_ROWS,
     DIFFERENCE_ROWS,
     GSTR9_ROWS,
     HEADINGS,
     HSN_AMOUNT_FIELDS,
     HSN_ROWS,
+    ITC_CLAIM_PERIOD,
     SECTION_TOTALS,
     SOURCES,
     TAX_ONLY_ROWS,
@@ -23,9 +25,13 @@ TAX_FIELDS = tuple(field for field in AMOUNT_FIELDS if field != ItemField.TAXABL
 DOCUMENT_FIELDS = {field: field for field in AMOUNT_FIELDS}
 
 
-def get_summary(books):
+def get_summary(books, filter_by):
     # rows
     filled = set(SOURCES)
+    # by posting date, when ITC was claimed is unknown: those rows stay blank, not 0
+    if filter_by != ITC_CLAIM_PERIOD:
+        filled -= CLAIM_PERIOD_ROWS
+
     totals = {row.key: dict.fromkeys(AMOUNT_FIELDS, 0) for row in GSTR9_ROWS}
     for key, documents in books.items():
         fields = HSN_AMOUNT_FIELDS if key in HSN_ROWS else DOCUMENT_FIELDS
