@@ -11,8 +11,10 @@ from india_compliance.gst_india.utils.itc_reversal.engine import (
     RECLAIM_AVAILABLE,
     REVERSAL_REQUIRED,
     get_invoice_rows,
+    get_rows_for_period_basis,
     get_summary,
 )
+from india_compliance.gst_india.utils.itc_reversal.queries import CLAIM_PERIOD_BASIS
 from india_compliance.gst_india.utils.tests import (
     create_itc_reclaim_journal_entry,
     create_itc_reversal_journal_entry,
@@ -187,4 +189,5 @@ class TestITCReversalEngine(IntegrationTestCase):
             month_end=get_last_day(month_start),
             return_period=get_period(month, "2025"),
         )
-        return {row["description"]: row for row in get_summary(get_invoice_rows(report))}
+        rows = get_rows_for_period_basis(get_invoice_rows(report), CLAIM_PERIOD_BASIS)
+        return {row["description"]: row for row in get_summary(rows)}

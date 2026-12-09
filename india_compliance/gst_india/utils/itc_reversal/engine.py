@@ -135,6 +135,7 @@ def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
         "invoice_value": invoice_value,
         "eligible_itc": flt(sum(eligible_itc.values()), 2),
         "unpaid_now": flt(invoice_value * ratio_now, 2),
+        "period_bases": invoice.period_bases,
         "amounts": amounts,
         "totals": {category: flt(sum(amounts[category].values()), 2) for category in CATEGORIES},
     }
@@ -156,6 +157,10 @@ def get_itc_totals(itc_entries, voucher_type, till_date=None):
             total_till_date[entry.gst_tax_type] += amount
 
     return total, total_till_date
+
+
+def get_rows_for_period_basis(rows, period_basis):
+    return [row for row in rows if period_basis in row["period_bases"]]
 
 
 def get_summary(rows):
