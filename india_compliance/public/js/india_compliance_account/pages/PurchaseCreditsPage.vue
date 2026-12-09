@@ -24,7 +24,9 @@
                             {{ creditsMultiplier }})
                         </p>
                         <button
-                            class="btn btn-primary btn-lg mt-5 block mx-auto"
+                            class="es-button mt-5 block mx-auto"
+                            data-variant="solid"
+                            data-size="lg"
                             @click="handleButtonClick"
                             :disabled="isRedirecting"
                         >

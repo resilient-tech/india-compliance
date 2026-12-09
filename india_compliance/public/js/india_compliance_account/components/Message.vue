@@ -2,7 +2,7 @@
     <transition name="fade">
         <div class="form-message" v-if="!hideMessage" :class="color">
             <span v-html="message" />
-            <span class="close" @click="dismiss">&times;</span>
+            <span class="close float-right" @click="dismiss">&times;</span>
         </div>
     </transition>
 </template>
