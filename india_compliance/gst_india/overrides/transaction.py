@@ -50,6 +50,7 @@ from india_compliance.gst_india.utils import (
     is_oidar_gstin,
     is_overseas_doc,
     is_same_gstin_allowed,
+    is_sez_gstin,
     join_list_with_custom_separators,
     validate_gst_category,
     validate_gstin,
@@ -301,13 +302,6 @@ class GSTAccounts:
     def __init__(self, doc):
         self.doc = doc
 
-    @property
-    def _company_address_field(self):
-        if self.doc.doctype in CUSTOM_ADDRESS_FIELDS_DOCTYPES:
-            return "bill_to_address" if is_inward_transaction(self.doc) else "bill_from_address"
-
-        return "company_address" if self.is_sales_transaction else "billing_address"
-
     def validate(self, is_sales_transaction=False):
         self.is_sales_transaction = is_sales_transaction
 
@@ -426,11 +420,8 @@ class GSTAccounts:
         - Intra-State supplies should not have IGST account
         - If Intra-State, ensure both CGST and SGST accounts are used
         """
-        # a DTA supplier may charge an SEZ CGST and SGST by mistake, booked as received;
-        # a return reverses the taxes its invoice carried, including CGST and SGST from before this rule
-        if (not self.is_sales_transaction or self.doc.get("is_return")) and (
-            frappe.db.get_value("Address", self.doc.get(self._company_address_field), "gst_category") == "SEZ"
-        ):
+        # a local vendor often charges an SEZ CGST and SGST by mistake; the bill is booked as charged
+        if not self.is_sales_transaction and is_sez_gstin(self.doc.get("company_gstin")):
             return
 
         is_inter_state = is_inter_state_supply(self.doc)

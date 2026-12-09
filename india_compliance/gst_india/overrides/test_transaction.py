@@ -42,7 +42,7 @@ from india_compliance.gst_india.overrides.transaction import (
     validate_item_tax_template,
 )
 from india_compliance.gst_india.setup.property_setters import ADDRESS_FIELDS_BY_DOCTYPE
-from india_compliance.gst_india.utils import is_inter_state_supply, is_sez_gstin
+from india_compliance.gst_india.utils import is_inter_state_supply
 from india_compliance.gst_india.utils.e_waybill import (
     mark_e_waybill_as_cancelled,
     mark_e_waybill_as_generated,
@@ -2761,7 +2761,7 @@ class TestSEZCompany(IntegrationTestCase):
         self.assertIn(b2c_large.name, data[SubCategory.B2CL.value])
         self.assertEqual(supply_type("24", SEZ_GSTIN), "INTER")
 
-        # a purchase defaults to IGST, but a supplier's CGST and SGST are booked as charged
+        # a purchase defaults to IGST, but a local vendor's CGST and SGST are booked as charged
         purchase = create_transaction(
             doctype="Purchase Invoice",
             bill_no=frappe.generate_hash(length=5),
@@ -2775,21 +2775,3 @@ class TestSEZCompany(IntegrationTestCase):
 
         # its print shows the taxes as charged
         self.assertIn("CGST", get_gst_breakup(purchase)[0])
-
-        # an invoice from before the address was marked SEZ, with CGST and SGST, can still be reversed
-        self._set_company_gst_category("Registered Regular")
-        legacy = create_transaction(
-            doctype="Sales Invoice",
-            company_address=self.sez_address.name,
-            customer_address="_Test Registered Customer-Billing",
-            is_in_state=True,
-        )
-        self._set_company_gst_category("SEZ")
-
-        credit_note = make_sales_return(legacy.name)
-        credit_note.save()
-        self.assertEqual({tax.gst_tax_type for tax in credit_note.taxes}, {"cgst", "sgst"})
-
-    def _set_company_gst_category(self, gst_category):
-        frappe.db.set_value("Address", self.sez_address.name, "gst_category", gst_category)
-        frappe.local.request_cache.pop(is_sez_gstin.__wrapped__, None)
