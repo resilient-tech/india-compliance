@@ -42,13 +42,14 @@ from india_compliance.gst_india.overrides.transaction import (
     validate_item_tax_template,
 )
 from india_compliance.gst_india.setup.property_setters import ADDRESS_FIELDS_BY_DOCTYPE
-from india_compliance.gst_india.utils import is_sez_gstin
+from india_compliance.gst_india.utils import is_inter_state_supply, is_sez_gstin
 from india_compliance.gst_india.utils.e_waybill import (
     mark_e_waybill_as_cancelled,
     mark_e_waybill_as_generated,
 )
 from india_compliance.gst_india.utils.gstr_1 import SubCategory
 from india_compliance.gst_india.utils.gstr_1.gstr_1_books_map import GSTR1BooksData
+from india_compliance.gst_india.utils.gstr_1.gstr_1_data import GSTR1Conditions
 from india_compliance.gst_india.utils.gstr_1.sections._shared import supply_type
 from india_compliance.gst_india.utils.jinja import get_gst_breakup
 from india_compliance.gst_india.utils.tests import (
@@ -2688,6 +2689,32 @@ class TestSEZCompany(IntegrationTestCase):
     def tearDownClass(cls):
         frappe.db.rollback(save_point="before_test_sez_company")
         super().tearDownClass()
+
+    def test_one_inter_state_rule(self):
+        """Invoices, GSTR-1 and the rows without a party decide inter-state the same way, from both sides of an SEZ."""
+        cases = (
+            # company GSTIN, place of supply, party's GST category, inter-state
+            (SEZ_GSTIN, "24-Gujarat", "Registered Regular", True),  # by an SEZ, same state
+            ("24AAQCA8719H1ZC", "24-Gujarat", "SEZ", True),  # to an SEZ, same state
+            ("24AAQCA8719H1ZC", "24-Gujarat", "Registered Regular", False),
+            ("24AAQCA8719H1ZC", "27-Maharashtra", "Unregistered", True),
+        )
+
+        for company_gstin, place_of_supply, gst_category, expected in cases:
+            invoice = frappe._dict(
+                company_gstin=company_gstin, place_of_supply=place_of_supply, gst_category=gst_category
+            )
+            conditions = GSTR1Conditions()
+            conditions.invoice_conditions = {}
+
+            self.assertEqual(is_inter_state_supply(frappe._dict(invoice, doctype="Sales Invoice")), expected)
+            self.assertEqual(conditions.is_inter_state(invoice), expected)
+
+            # B2CS and advance rows carry no party, so only the company's side applies
+            if gst_category != "SEZ":
+                self.assertEqual(
+                    supply_type(place_of_supply[:2], company_gstin), "INTER" if expected else "INTRA"
+                )
 
     def test_sez_company_supplies_are_inter_state(self):
         # a sale to a customer in the SEZ's own state takes IGST

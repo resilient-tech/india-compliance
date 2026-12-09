@@ -3,7 +3,7 @@
 
 import frappe
 
-from india_compliance.gst_india.utils import get_gst_accounts_by_type, is_sez_gstin
+from india_compliance.gst_india.utils import get_gst_accounts_by_type, is_inter_state_supply
 from india_compliance.gst_india.utils.gstr3b.gstr3b_inward_data import GSTR3BInwardQuery
 from india_compliance.gst_india.utils.gstr_1.gstr_1_data import (
     GSTR1Query,
@@ -194,10 +194,7 @@ class GSTR3BOutwardInvoices(GSTR3BCategoryConditions):
     def get_advance_adjustment_rows(self, data, multiplier):
         rows = []
         for row in data:
-            company_gstin = row.get("company_gstin") or ""
-            is_intra_state = (row.get("place_of_supply") or "")[:2] == company_gstin[:2] and not is_sez_gstin(
-                company_gstin
-            )
+            is_intra_state = not is_inter_state_supply(frappe._dict(row, doctype="Payment Entry"))
             tax_amount = row["tax_amount"] * multiplier
             tax_rate = (
                 round((row["tax_amount"] / row["taxable_value"]) * 100, 2) if row["taxable_value"] else 0

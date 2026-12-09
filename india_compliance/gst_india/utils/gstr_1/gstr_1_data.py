@@ -17,7 +17,7 @@ from india_compliance.gst_india.constants import (
 from india_compliance.gst_india.utils import (
     get_escaped_name,
     get_full_gst_uom,
-    is_sez_gstin,
+    is_inter_state_supply,
     validate_invoice_number,
 )
 from india_compliance.gst_india.utils.gstr_1 import (
@@ -257,14 +257,7 @@ class GSTR1Conditions:
 
     @cache_invoice_condition
     def is_inter_state(self, invoice):
-        if is_sez_gstin(invoice.company_gstin):
-            return True
-
-        # if pos is not avaialble default to False
-        if not invoice.place_of_supply:
-            return False
-
-        return invoice.company_gstin[:2] != invoice.place_of_supply[:2]
+        return is_inter_state_supply(frappe._dict(invoice, doctype="Sales Invoice"))
 
     @cache_invoice_condition
     def is_b2cl_cn_dn(self, invoice):
