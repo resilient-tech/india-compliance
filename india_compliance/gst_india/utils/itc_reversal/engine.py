@@ -134,7 +134,6 @@ def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
         "day_180": day_180,
         "invoice_value": invoice_value,
         "eligible_itc": flt(sum(eligible_itc.values()), 2),
-        "unpaid_at_day_180": flt(invoice_value * ratio_at_day_180, 2),
         "unpaid_now": flt(invoice_value * ratio_now, 2),
         "amounts": amounts,
         "totals": {category: flt(sum(amounts[category].values()), 2) for category in CATEGORIES},
