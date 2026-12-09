@@ -493,10 +493,6 @@ class IMS extends reconciliation.reconciliation_tabs {
             $(".action-performed-summary").remove();
         }
 
-        $(function () {
-            $('[data-toggle="tooltip"]').tooltip();
-        });
-
         const actions_summary = {
             no_action: { count: 0, color: "#7c7c7c" },
             accepted: { count: 0, color: "#28a745" },

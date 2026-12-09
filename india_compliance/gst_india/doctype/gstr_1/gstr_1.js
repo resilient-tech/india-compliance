@@ -741,10 +741,6 @@ class GSTR1 {
             $(".gst-ledger-difference").remove();
         }
 
-        $(function () {
-            $('[data-toggle="tooltip"]').tooltip();
-        });
-
         const net_transactions = {
             IGST: gst_liability["total_igst_amount"] || 0,
             CGST: gst_liability["total_cgst_amount"] || 0,
