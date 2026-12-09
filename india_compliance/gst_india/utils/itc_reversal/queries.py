@@ -2,7 +2,7 @@ from collections import defaultdict
 
 import frappe
 from frappe.query_builder.functions import IfNull, Sum
-from frappe.utils import add_days, flt
+from frappe.utils import add_days, flt, getdate
 
 from india_compliance.gst_india.constants import GST_TAX_TYPES, ITC_VOUCHER_TYPES
 from india_compliance.gst_india.utils.itc_claim import ITC_CLAIM_PERIOD_DEFERRED, compare_periods
@@ -11,6 +11,8 @@ PAYMENT_DAYS = 180
 IMPORT_CLASSIFICATIONS = ("Import Of Goods", "Import Of Service")
 POS_RESTRICTED = "ITC restricted due to PoS rules"
 CLAIM_PERIOD_BASIS = "ITC Claim Period"
+POSTING_DATE_BASIS = "Posting Date"
+PERIOD_BASES = (CLAIM_PERIOD_BASIS, POSTING_DATE_BASIS)
 
 
 def get_invoices(report):
@@ -34,6 +36,7 @@ def get_invoices(report):
             pi.supplier_gstin,
             pi.bill_no,
             invoice_date.as_("invoice_date"),
+            pi.posting_date,
             pi.itc_claim_period,
             pi.base_grand_total,
             pi.base_rounded_total,
@@ -52,16 +55,18 @@ def get_invoices(report):
         .where(IfNull(pi.supplier_gstin, "").not_like(f"__{report.company_gstin[2:12]}%"))
     )
 
-    if frappe.get_cached_doc("GST Settings").itc_reversal_period_basis == CLAIM_PERIOD_BASIS:
-        query = query.where(IfNull(pi.itc_claim_period, "").notin(("", ITC_CLAIM_PERIOD_DEFERRED)))
+    invoices = query.run(as_dict=True)
+    for invoice in invoices:
+        invoice.period_bases = []
+        if invoice.itc_claim_period not in (None, "", ITC_CLAIM_PERIOD_DEFERRED) and (
+            compare_periods(invoice.itc_claim_period, report.return_period) <= 0
+        ):
+            invoice.period_bases.append(CLAIM_PERIOD_BASIS)
 
-        return [
-            invoice
-            for invoice in query.run(as_dict=True)
-            if compare_periods(invoice.itc_claim_period, report.return_period) <= 0
-        ]
+        if getdate(invoice.posting_date) <= report.month_end:
+            invoice.period_bases.append(POSTING_DATE_BASIS)
 
-    return query.where(pi.posting_date <= report.month_end).run(as_dict=True)
+    return [invoice for invoice in invoices if invoice.period_bases]
 
 
 def get_eligible_itc(names):
