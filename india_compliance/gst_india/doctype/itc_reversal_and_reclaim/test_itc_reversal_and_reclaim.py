@@ -37,6 +37,17 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
             1,
         )
 
+    def test_period_basis_is_applied_when_the_report_is_read(self):
+        """Switching the ITC month basis needs a second report, or shows invoices of the other basis."""
+        invoice = self.make_invoice()
+        frappe.db.set_value("Purchase Invoice", invoice.name, "itc_claim_period", "092025")
+
+        with time_machine.travel("2025-08-05", tick=False):
+            self.assertEqual(self.generate("July")[REVERSAL_REQUIRED]["total"], 0)
+
+            report = get_report(COMPANY, self.gstin, "July", "2025", "Posting Date")["data"]
+            self.assertEqual(report["summary"][0]["total"], 18)
+
     def test_report_shows_the_filing_status(self):
         """A month whose GSTR-3B is filed shows as Not Filed."""
         self.make_invoice()
@@ -61,6 +72,9 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
         for year in ("", "20xx"):
             with self.assertRaisesRegex(frappe.ValidationError, "is not a valid year"):
                 get_report_context(COMPANY, self.gstin, "July", year)
+
+        with self.assertRaisesRegex(frappe.ValidationError, "is not a valid ITC month basis"):
+            get_report_context(COMPANY, self.gstin, "July", "2025", "Bill Date")
 
     def test_report_file_is_kept_from_other_users(self):
         """Another user's file with the report's key is overwritten, or the report file is readable by them."""
