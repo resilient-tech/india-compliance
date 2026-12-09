@@ -587,8 +587,7 @@ Object.assign(india_compliance, {
 
     last_month_name() {
         const today = frappe.datetime.now_date(true);
-        const last_month = today.getMonth() - 1;
-        return this.MONTH[last_month];
+        return this.MONTH[(today.getMonth() + 11) % 12];
     },
 
     last_month_start() {
