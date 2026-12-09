@@ -165,6 +165,7 @@ frappe.ui.form.on("ITC Reversal and Reclaim", {
     year: load_report,
     month: load_report,
     period_basis: load_report,
+    include_ignored_invoices: load_report,
 });
 
 function apply_route_options(frm) {
@@ -193,6 +194,7 @@ async function load_report(frm, { ignore_running = false } = {}) {
                 year,
                 period_basis,
                 ignore_running: ignore_running ? 1 : 0,
+                include_ignored: frm.doc.include_ignored_invoices ? 1 : 0,
             },
         });
         frm.__report = message;
@@ -421,6 +423,7 @@ class ITCReversalAndReclaim {
                     ...amounts,
                     cess: (amounts.cess || 0) + (amounts.cess_non_advol || 0),
                     total: row.totals[category],
+                    is_ignored: row.is_ignored ? __("Yes") : __("No"),
                     ...Object.fromEntries(
                         Object.entries(row.totals).map(([name, value]) => [frappe.scrub(name), value]),
                     ),
@@ -671,6 +674,9 @@ class ITCReversalAndReclaim {
                 fieldtype: "Currency",
                 width: 180,
             },
+            ...(this.frm.doc.include_ignored_invoices
+                ? [{ name: __("Is Ignored"), fieldname: "is_ignored", width: 100 }]
+                : []),
             ...DETAILED_TOTALS[category].map((name) => ({
                 name: CATEGORY_LABEL[name],
                 fieldname: frappe.scrub(name),
