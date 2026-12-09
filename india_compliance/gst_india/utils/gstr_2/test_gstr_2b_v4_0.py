@@ -596,7 +596,6 @@ class TestGSTR2b(TestGSTRMixin, IntegrationTestCase):
     @patch("india_compliance.gst_india.utils.gstr_2.GSTR2bAPI")
     @patch("india_compliance.gst_india.utils.gstr_2.is_gstr_3b_filed_on_portal", return_value=False)
     def test_unhandled_portal_answer_is_reported_not_skipped(self, _, gstr_2b_api):
-        """Purchase Reconciliation said Successfully Imported for a month the portal refused."""
         not_generated, downloaded, unknown_answer, before_cutoff = "102020", "112020", "122020", "012021"
         supplier = self.test_data["data"]["docdata"]["b2b"][0]
         data = frappe._dict(
@@ -609,7 +608,9 @@ class TestGSTR2b(TestGSTRMixin, IntegrationTestCase):
         answers = {
             not_generated: frappe._dict(error_type="not_generated"),
             downloaded: frappe._dict(data=data),
-            unknown_answer: frappe._dict(error_type="unknown_portal_error"),
+            unknown_answer: frappe._dict(
+                error_type="unknown_portal_error", error=frappe._dict(message="Unexpected reply")
+            ),
             before_cutoff: frappe._dict(error_type="requested_before_cutoff_date"),
         }
         gstr_2b_api.return_value.get_data.side_effect = answers.get
@@ -618,10 +619,12 @@ class TestGSTR2b(TestGSTRMixin, IntegrationTestCase):
             download_gstr_2b(self.gstin, list(answers))
 
         message = str(error.exception)
-        self.assertIn(f"return period {unknown_answer} from the GST Portal. Please try again.", message)
-        self.assertIn(f"return period {before_cutoff} is not available yet.", message)
+        self.assertIn(f"return period {unknown_answer} from the GST Portal: Unexpected reply", message)
+        self.assertNotIn(before_cutoff, message)
 
         events = {call.args[0]: call.args[1] for call in publish.call_args_list}
+        self.assertIn(before_cutoff, events["gstr_2a_2b_download_message"]["message"])
+        self.assertEqual(events["gstr_2a_2b_download_message"]["indicator"], "orange")
         self.assertEqual(events["regenerate_gstr_2b"], {"gstin": self.gstin, "return_period": not_generated})
         self.assertNotIn("is_last_period", events["update_2a_2b_transactions_progress"])
 
@@ -639,6 +642,13 @@ class TestGSTR2b(TestGSTRMixin, IntegrationTestCase):
                 },
             )
         )
+
+        with patch("frappe.publish_realtime") as publish:
+            download_gstr_2b(self.gstin, [before_cutoff])
+
+        events = {call.args[0]: call.args[1] for call in publish.call_args_list}
+        self.assertEqual(events["gstr_2a_2b_download_message"]["indicator"], "orange")
+        self.assertTrue(events["update_2a_2b_transactions_progress"]["is_last_period"])
 
     def assert_every_file_kept(self, period):
         self.assertEqual(

@@ -156,6 +156,7 @@ def download_gstr_2b(gstin, return_periods):
     requests_made = 0
     queued_message = False
     regeneration_period = None
+    unavailable_periods = []
     download_errors = []
 
     api = GSTR2bAPI(gstin)
@@ -217,19 +218,14 @@ def download_gstr_2b(gstin, return_periods):
             continue
 
         if response.error_type == "requested_before_cutoff_date":
-            download_errors.append(
-                _("GSTR-2B for GSTIN {0} and return period {1} is not available yet.").format(
-                    gstin, return_period
-                )
-            )
+            unavailable_periods.append(return_period)
             continue
 
         if response.error_type:
             download_errors.append(
                 _(
-                    "Could not download GSTR-2B for GSTIN {0} and return period {1}"
-                    " from the GST Portal. Please try again."
-                ).format(gstin, return_period)
+                    "Could not download GSTR-2B for GSTIN {0} and return period {1} from the GST Portal: {2}"
+                ).format(gstin, return_period, response.error.message)
             )
             continue
 
@@ -258,6 +254,20 @@ def download_gstr_2b(gstin, return_periods):
 
     if not has_data and not download_errors:
         end_transaction_progress(return_period)
+
+    if unavailable_periods:
+        frappe.publish_realtime(
+            "gstr_2a_2b_download_message",
+            {
+                "title": _("GSTR-2B Not Available Yet"),
+                "message": _(
+                    "GSTR-2B for return periods {0} is not available on the GST Portal yet."
+                    " Please download it again later."
+                ).format(", ".join(unavailable_periods)),
+                "indicator": "orange",
+            },
+            user=frappe.session.user,
+        )
 
     if regeneration_period:
         frappe.publish_realtime(
