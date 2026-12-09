@@ -12,6 +12,8 @@
   "year",
   "column_break_month",
   "month",
+  "column_break_period_basis",
+  "period_basis",
   "data_section",
   "tabs_html",
   "tabs_empty_state"
@@ -60,6 +62,18 @@
    "reqd": 1
   },
   {
+   "fieldname": "column_break_period_basis",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "ITC Claim Period",
+   "fieldname": "period_basis",
+   "fieldtype": "Select",
+   "label": "ITC Month Based On",
+   "options": "ITC Claim Period\nPosting Date",
+   "reqd": 1
+  },
+  {
    "fieldname": "data_section",
    "fieldtype": "Section Break"
   },
@@ -78,7 +92,7 @@
  "hide_toolbar": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-30 13:55:09.617918",
+ "modified": "2026-12-09 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "GST India",
  "name": "ITC Reversal and Reclaim",
