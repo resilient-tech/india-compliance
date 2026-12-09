@@ -201,7 +201,7 @@ class TestTransaction(IntegrationTestCase):
             # no ITC, no Bill of Entry, nothing to reconcile
             self.assertDocumentEqual(
                 {
-                    "itc_classification": "All Other ITC",
+                    "itc_classification": "",
                     "ineligibility_reason": "",
                     "is_boe_applicable": 0,
                     "is_isd_applicable": 0,
@@ -378,7 +378,7 @@ class TestTransaction(IntegrationTestCase):
         doc = create_transaction(
             **self.transaction_details, supplier="_Test Foreign Supplier", is_out_of_scope_of_gst=1
         )
-        self.assertDocumentEqual({"itc_classification": "All Other ITC", "is_boe_applicable": 0}, doc)
+        self.assertDocumentEqual({"itc_classification": "", "is_boe_applicable": 0}, doc)
         self.assertEqual(doc.items[0].pending_boe_qty, 0)
 
         # an unregistered supplier above the RCM limit: no reverse charge is applied

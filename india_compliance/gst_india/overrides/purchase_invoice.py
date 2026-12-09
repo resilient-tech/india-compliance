@@ -79,13 +79,7 @@ def validate(doc, method=None):
     validate_reverse_charge(doc)
     validate_supplier_invoice_number(doc)
     validate_with_inward_supply(doc)
-
-    # no ITC is claimed on an out-of-scope invoice
-    if doc.is_out_of_scope_of_gst:
-        doc.itc_claim_period = None
-    else:
-        set_or_validate_itc_claim_period(doc)
-
+    set_or_validate_itc_claim_period(doc)
     set_reconciliation_status(doc)
     set_pending_boe_qty(doc)
     validate_fields_and_set_status_for_e_invoice(doc)
@@ -186,9 +180,9 @@ def is_b2b_invoice(doc):
 
 
 def set_itc_classification(doc):
-    # no ITC: kept off Import of Goods, so no Bill of Entry is asked for
+    # no ITC to classify, and so no Bill of Entry either
     if doc.is_out_of_scope_of_gst:
-        doc.itc_classification = "All Other ITC"
+        doc.itc_classification = ""
     # If the document contains single goods item then it will be categorized as Import of Goods,
     elif is_import_of_goods(doc):
         doc.itc_classification = "Import Of Goods"
