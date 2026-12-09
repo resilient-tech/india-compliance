@@ -17,6 +17,13 @@ const SUMMARY_GROUPS = [
     [__("Reclaim"), [CATEGORY.RECLAIM_AVAILABLE, CATEGORY.ALREADY_RECLAIMED]],
 ];
 
+const DETAILED_TOTALS = {
+    [CATEGORY.REVERSAL_REQUIRED]: [CATEGORY.REVERSAL_REQUIRED],
+    [CATEGORY.ALREADY_REVERSED]: [CATEGORY.ALREADY_REVERSED],
+    [CATEGORY.RECLAIM_AVAILABLE]: [CATEGORY.RECLAIM_AVAILABLE, CATEGORY.ALREADY_RECLAIMED],
+    [CATEGORY.ALREADY_RECLAIMED]: [CATEGORY.ALREADY_RECLAIMED],
+};
+
 const TAX_FIELDS = [
     ["igst", __("IGST")],
     ["cgst", __("CGST")],
@@ -445,7 +452,7 @@ class ITCReversalAndReclaim {
                 fieldtype: "Currency",
                 width: 180,
             },
-            ...Object.values(CATEGORY).map((name) => ({
+            ...DETAILED_TOTALS[category].map((name) => ({
                 name: CATEGORY_LABEL[name],
                 fieldname: frappe.scrub(name),
                 fieldtype: "Currency",
