@@ -46,7 +46,7 @@ const FILTER_FIELDS = [
         parent: "ITC Reversal and Reclaim",
     },
     {
-        label: __("180-Day Due Date"),
+        label: __("ITC Due Date"),
         fieldname: "day_180",
         fieldtype: "Date",
         parent: "ITC Reversal and Reclaim",
@@ -430,7 +430,7 @@ class ITCReversalAndReclaim {
             { name: __("Supplier GSTIN"), fieldname: "supplier_gstin", width: 160 },
             { name: __("Bill No"), fieldname: "bill_no", width: 120 },
             { name: __("Invoice Date"), fieldname: "invoice_date", fieldtype: "Date", width: 120 },
-            { name: __("180-Day Due Date"), fieldname: "day_180", fieldtype: "Date", width: 140 },
+            { name: __("ITC Due Date"), fieldname: "day_180", fieldtype: "Date", width: 120 },
             { name: __("Invoice Value"), fieldname: "invoice_value", fieldtype: "Currency", width: 130 },
             { name: __("Eligible ITC"), fieldname: "eligible_itc", fieldtype: "Currency", width: 130 },
             {
