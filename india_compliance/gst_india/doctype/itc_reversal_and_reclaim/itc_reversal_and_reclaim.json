@@ -6,11 +6,9 @@
  "field_order": [
   "form",
   "company",
-  "column_break_gstin",
   "company_gstin",
-  "column_break_year",
-  "year",
   "column_break_month",
+  "year",
   "month",
   "column_break_period_basis",
   "period_basis",
@@ -31,17 +29,13 @@
    "reqd": 1
   },
   {
-   "fieldname": "column_break_gstin",
-   "fieldtype": "Column Break"
-  },
-  {
    "fieldname": "company_gstin",
    "fieldtype": "Autocomplete",
    "label": "Company GSTIN",
    "reqd": 1
   },
   {
-   "fieldname": "column_break_year",
+   "fieldname": "column_break_month",
    "fieldtype": "Column Break"
   },
   {
@@ -49,10 +43,6 @@
    "fieldtype": "Autocomplete",
    "label": "Year",
    "reqd": 1
-  },
-  {
-   "fieldname": "column_break_month",
-   "fieldtype": "Column Break"
   },
   {
    "fieldname": "month",
