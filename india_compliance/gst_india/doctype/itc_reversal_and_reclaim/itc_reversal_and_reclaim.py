@@ -14,7 +14,12 @@ from india_compliance.gst_india.utils import (
     get_period,
     validate_company_access,
 )
-from india_compliance.gst_india.utils.itc_reversal.engine import get_invoice_rows, get_summary
+from india_compliance.gst_india.utils.itc_reversal.engine import (
+    get_invoice_rows,
+    get_rows_for_period_basis,
+    get_summary,
+)
+from india_compliance.gst_india.utils.itc_reversal.queries import CLAIM_PERIOD_BASIS, PERIOD_BASES
 
 DOCTYPE = "ITC Reversal and Reclaim"
 GENERATED_EVENT = "itc_reversal_and_reclaim_generated"
@@ -25,15 +30,19 @@ class ITCReversalandReclaim(Document):
 
 
 @frappe.whitelist()
-def get_report(company: str, company_gstin: str, month: str, year: str) -> dict:
+def get_report(
+    company: str, company_gstin: str, month: str, year: str, period_basis: str = CLAIM_PERIOD_BASIS
+) -> dict:
     frappe.has_permission(DOCTYPE, "read", throw=True)
-    report = get_report_context(company, company_gstin, month, year)
+    report = get_report_context(company, company_gstin, month, year, period_basis)
     result = {"filing_status": report.filing_status}
 
     if is_job_enqueued(report.job_id):
         result["generation_status"] = "In Process"
     elif file := get_report_file(report):
-        result["data"] = get_decompressed_data(file.get_content(encodings=[]))
+        data = get_decompressed_data(file.get_content(encodings=[]))
+        rows = get_rows_for_period_basis(data["rows"], report.period_basis)
+        result["data"] = {**data, "rows": rows, "summary": get_summary(rows)}
 
     return result
 
@@ -59,12 +68,10 @@ def generate(report):
     filters = {"company_gstin": report.company_gstin, "month": report.month, "year": report.year}
 
     try:
-        rows = get_invoice_rows(report)
         save_data(
             report,
             {
-                "rows": rows,
-                "summary": get_summary(rows),
+                "rows": get_invoice_rows(report),
                 "as_on": report.month_end,
                 "generated_on": now_datetime(),
             },
@@ -110,7 +117,7 @@ def save_data(report, data):
     ).insert(ignore_permissions=True).db_set("owner", "Administrator")
 
 
-def get_report_context(company, company_gstin, month, year):
+def get_report_context(company, company_gstin, month, year, period_basis=CLAIM_PERIOD_BASIS):
     if not company:
         frappe.throw(_("Company is required"))
 
@@ -122,6 +129,9 @@ def get_report_context(company, company_gstin, month, year):
 
     if not year.isdigit():
         frappe.throw(_("{0} is not a valid year").format(year))
+
+    if period_basis not in PERIOD_BASES:
+        frappe.throw(_("{0} is not a valid ITC month basis").format(period_basis))
 
     validate_company_access(company, "Purchase Invoice")
     month_start = getdate(f"{year}-{get_period(month)[0]:02d}-01")
@@ -142,6 +152,7 @@ def get_report_context(company, company_gstin, month, year):
         month_start=month_start,
         month_end=month_end,
         return_period=return_period,
+        period_basis=period_basis,
         filing_status=filing_status or "Not Filed",
         data_key=data_key,
         job_id=f"itc_reversal_and_reclaim:{data_key}",
