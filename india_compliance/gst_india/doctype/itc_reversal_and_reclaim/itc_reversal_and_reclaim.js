@@ -123,6 +123,7 @@ frappe.ui.form.on("ITC Reversal and Reclaim", {
     company_gstin: load_report,
     year: load_report,
     month: load_report,
+    period_basis: load_report,
 });
 
 function apply_route_options(frm) {
@@ -137,14 +138,14 @@ function apply_route_options(frm) {
 }
 
 async function load_report(frm) {
-    const { company, company_gstin, month, year } = frm.doc;
+    const { company, company_gstin, month, year, period_basis } = frm.doc;
     frm.doc.__itc_data = null;
     frm.__report = null;
 
-    if (company && company_gstin && month && year) {
+    if (company && company_gstin && month && year && period_basis) {
         const { message } = await frappe.call({
             method: "india_compliance.gst_india.doctype.itc_reversal_and_reclaim.itc_reversal_and_reclaim.get_report",
-            args: { company, company_gstin, month, year },
+            args: { company, company_gstin, month, year, period_basis },
         });
         frm.__report = message;
         frm.doc.__itc_data = message.data || null;
