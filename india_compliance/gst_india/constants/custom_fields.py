@@ -1165,6 +1165,16 @@ CUSTOM_FIELDS = {
             "depends_on": "eval:doc.is_isd_applicable",
         },
         {
+            "fieldname": "ignore_for_itc_reversal",
+            "label": "Ignore for ITC Reversal",
+            "fieldtype": "Check",
+            "insert_after": "isd_credit_distributed_percent",
+            "print_hide": 1,
+            "no_copy": 1,
+            "allow_on_submit": 1,
+            "description": "Exclude this invoice from ITC reversal report",
+        },
+        {
             "fieldname": "is_boe_applicable",
             "label": "Is BOE Applicable",
             "fieldtype": "Check",
