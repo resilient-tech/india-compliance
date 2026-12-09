@@ -27,15 +27,15 @@ CATEGORIES = (
 )
 
 
-def get_invoice_rows(report):
-    invoices = get_invoices(report)
+def get_invoice_rows(report, invoice_names=None, for_update=False):
+    invoices = get_invoices(report, invoice_names, for_update)
     if not invoices:
         return []
 
     names = [invoice.name for invoice in invoices]
     eligible_itc = get_eligible_itc(names)
     payments = get_payments(names)
-    itc_entries = get_itc_entries(names)
+    itc_entries = get_itc_entries(names, for_update)
 
     rows = []
     for invoice in invoices:
@@ -130,6 +130,7 @@ def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
         "supplier": invoice.supplier,
         "supplier_gstin": invoice.supplier_gstin,
         "bill_no": invoice.bill_no,
+        "cost_center": invoice.cost_center,
         "invoice_date": invoice.invoice_date,
         "day_180": day_180,
         "invoice_value": invoice_value,

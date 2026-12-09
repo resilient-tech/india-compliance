@@ -1,20 +1,31 @@
+from collections import defaultdict
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import get_last_day, getdate, now_datetime
+from frappe.utils import flt, get_last_day, getdate, now_datetime, today
 from frappe.utils.background_jobs import is_job_enqueued
 
 from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
     get_compressed_data,
     get_decompressed_data,
 )
+from india_compliance.gst_india.overrides.journal_entry import (
+    RECLAIM_VOUCHER_TYPE,
+    RECLAIMABLE_REVERSAL_TYPE,
+    REVERSAL_VOUCHER_TYPE,
+)
 from india_compliance.gst_india.utils import (
     MONTHS,
+    get_all_gst_accounts,
+    get_gst_accounts_by_type,
     get_gstin_list,
     get_period,
     validate_company_access,
 )
 from india_compliance.gst_india.utils.itc_reversal.engine import (
+    RECLAIM_AVAILABLE,
+    REVERSAL_REQUIRED,
     get_invoice_rows,
     get_rows_for_period_basis,
     get_summary,
@@ -23,6 +34,10 @@ from india_compliance.gst_india.utils.itc_reversal.queries import CLAIM_PERIOD_B
 
 DOCTYPE = "ITC Reversal and Reclaim"
 GENERATED_EVENT = "itc_reversal_and_reclaim_generated"
+ACTIONS = {
+    REVERSAL_REQUIRED: (REVERSAL_VOUCHER_TYPE, "credit_in_account_currency"),
+    RECLAIM_AVAILABLE: (RECLAIM_VOUCHER_TYPE, "debit_in_account_currency"),
+}
 
 
 class ITCReversalandReclaim(Document):
@@ -157,3 +172,123 @@ def get_report_context(company, company_gstin, month, year, period_basis=CLAIM_P
         data_key=data_key,
         job_id=f"itc_reversal_and_reclaim:{data_key}",
     )
+
+
+def validate_not_filed(report):
+    if report.filing_status == "Filed":
+        frappe.throw(
+            _("GSTR-3B for {0} {1} is filed. ITC Reversal and Reclaim can no longer change.").format(
+                report.month, report.year
+            ),
+            title=_("GSTR-3B Filed"),
+        )
+
+
+@frappe.whitelist()
+def create_journal_entry(
+    company: str,
+    company_gstin: str,
+    month: str,
+    year: str,
+    category: str,
+    invoices: str | list,
+    contra_account: str,
+    posting_date: str,
+) -> str:
+    if category not in ACTIONS:
+        frappe.throw(_("Invalid action {0}").format(category))
+
+    invoices = frappe.parse_json(invoices)
+    if not invoices:
+        frappe.throw(_("Select at least one invoice"))
+
+    frappe.has_permission(DOCTYPE, "write", throw=True)
+    frappe.has_permission("Journal Entry", "create", throw=True)
+    frappe.has_permission("Journal Entry", "write", throw=True)
+    report = get_report_context(company, company_gstin, month, year)
+    validate_not_filed(report)
+
+    last_posting_date = min(getdate(today()), report.month_end)
+    if not report.month_start <= getdate(posting_date) <= last_posting_date:
+        frappe.throw(
+            _("Posting Date must be between {0} and {1}").format(
+                frappe.format(report.month_start, "Date"), frappe.format(last_posting_date, "Date")
+            ),
+            title=_("Invalid Posting Date"),
+        )
+
+    for invoice in invoices:
+        frappe.has_permission("Purchase Invoice", "read", invoice, throw=True)
+
+    if frappe.get_cached_value("Account", contra_account, "company") != report.company:
+        frappe.throw(_("Account {0} does not belong to Company {1}").format(contra_account, report.company))
+
+    if contra_account in get_all_gst_accounts(report.company):
+        frappe.throw(_("Contra Account cannot be a GST account"), title=_("Invalid Contra Account"))
+
+    rows = [
+        row
+        for row in get_invoice_rows(report, invoice_names=invoices, for_update=True)
+        if row["totals"][category]
+    ]
+    if not rows:
+        frappe.throw(_("Nothing to post for the selected invoices"), title=_("No Amount Due"))
+
+    journal_entry = make_journal_entry(report, category, rows, contra_account, posting_date)
+    enqueue_generation(report)
+
+    return journal_entry
+
+
+def make_journal_entry(report, category, rows, contra_account, posting_date):
+    voucher_type, amount_field = ACTIONS[category]
+    contra_amount_field = (
+        "debit_in_account_currency"
+        if amount_field == "credit_in_account_currency"
+        else "credit_in_account_currency"
+    )
+    gst_accounts = get_gst_accounts_by_type(report.company, "Input")
+
+    journal_entry = frappe.new_doc("Journal Entry")
+    journal_entry.update(
+        {
+            "voucher_type": voucher_type,
+            "company": report.company,
+            "company_gstin": report.company_gstin,
+            "posting_date": posting_date,
+            "user_remark": _("{0} as per ITC Reversal and Reclaim for {1} {2}").format(
+                _(voucher_type), _(report.month), report.year
+            ),
+        }
+    )
+    if voucher_type == REVERSAL_VOUCHER_TYPE:
+        journal_entry.ineligibility_reason = RECLAIMABLE_REVERSAL_TYPE
+
+    default_cost_center = frappe.get_cached_value("Company", report.company, "cost_center")
+    cost_center_totals = defaultdict(float)
+    for row in rows:
+        for tax_type, amount in row["amounts"][category].items():
+            if not amount:
+                continue
+
+            journal_entry.append(
+                "accounts",
+                {
+                    "account": gst_accounts[f"{tax_type}_account"],
+                    amount_field: amount,
+                    "reference_type": "Purchase Invoice",
+                    "reference_name": row["purchase_invoice"],
+                },
+            )
+            cost_center_totals[row["cost_center"] or default_cost_center] += amount
+
+    for cost_center, total in cost_center_totals.items():
+        journal_entry.append(
+            "accounts",
+            {"account": contra_account, contra_amount_field: flt(total, 2), "cost_center": cost_center},
+        )
+
+    journal_entry.insert()
+    journal_entry._submit()
+
+    return journal_entry.name
