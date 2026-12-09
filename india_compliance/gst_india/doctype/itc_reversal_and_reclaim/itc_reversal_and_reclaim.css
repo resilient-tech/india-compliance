@@ -1,0 +1,7 @@
+div[data-page-route="ITC Reversal and Reclaim"] .datatable .dt-scrollable {
+    height: calc(100vh - 345px);
+}
+
+div[data-page-route="ITC Reversal and Reclaim"] .filter-selector {
+    margin-bottom: 0;
+}
