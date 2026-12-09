@@ -615,18 +615,22 @@ class TestGSTR2b(TestGSTRMixin, IntegrationTestCase):
         }
         gstr_2b_api.return_value.get_data.side_effect = answers.get
 
-        with patch("frappe.publish_realtime") as publish, self.assertRaises(frappe.ValidationError) as error:
+        with patch("frappe.publish_realtime") as publish:
             download_gstr_2b(self.gstin, list(answers))
 
-        message = str(error.exception)
-        self.assertIn(f"return period {unknown_answer} from the GST Portal: Unexpected reply", message)
-        self.assertNotIn(before_cutoff, message)
-
         events = {call.args[0]: call.args[1] for call in publish.call_args_list}
-        self.assertIn(before_cutoff, events["gstr_2a_2b_download_message"]["message"])
-        self.assertEqual(events["gstr_2a_2b_download_message"]["indicator"], "orange")
+        messages = {
+            call.args[1]["indicator"]: call.args[1]["message"]
+            for call in publish.call_args_list
+            if call.args[0] == "gstr_2a_2b_download_message"
+        }
+        self.assertIn(
+            f"return period {unknown_answer} from the GST Portal: Unexpected reply", messages["red"]
+        )
+        self.assertNotIn(before_cutoff, messages["red"])
+        self.assertIn(before_cutoff, messages["orange"])
         self.assertEqual(events["regenerate_gstr_2b"], {"gstin": self.gstin, "return_period": not_generated})
-        self.assertNotIn("is_last_period", events["update_2a_2b_transactions_progress"])
+        self.assertTrue(events["update_2a_2b_transactions_progress"]["is_last_period"])
 
         self.assertEqual(
             frappe.db.get_value(self.doctype, {"bill_no": "AFTER-UNHANDLED-ANSWER"}, "return_period_2b"),
@@ -642,13 +646,6 @@ class TestGSTR2b(TestGSTRMixin, IntegrationTestCase):
                 },
             )
         )
-
-        with patch("frappe.publish_realtime") as publish:
-            download_gstr_2b(self.gstin, [before_cutoff])
-
-        events = {call.args[0]: call.args[1] for call in publish.call_args_list}
-        self.assertEqual(events["gstr_2a_2b_download_message"]["indicator"], "orange")
-        self.assertTrue(events["update_2a_2b_transactions_progress"]["is_last_period"])
 
     def assert_every_file_kept(self, period):
         self.assertEqual(

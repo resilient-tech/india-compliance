@@ -252,7 +252,7 @@ def download_gstr_2b(gstin, return_periods):
     if queued_message:
         publish_2a_2b_queued_message()
 
-    if not has_data and not download_errors:
+    if not has_data:
         end_transaction_progress(return_period)
 
     if unavailable_periods:
@@ -269,6 +269,17 @@ def download_gstr_2b(gstin, return_periods):
             user=frappe.session.user,
         )
 
+    if download_errors:
+        frappe.publish_realtime(
+            "gstr_2a_2b_download_message",
+            {
+                "title": _("GSTR-2B Download Failed"),
+                "message": "<br>".join(download_errors),
+                "indicator": "red",
+            },
+            user=frappe.session.user,
+        )
+
     if regeneration_period:
         frappe.publish_realtime(
             "regenerate_gstr_2b",
@@ -278,9 +289,6 @@ def download_gstr_2b(gstin, return_periods):
             },
             user=frappe.session.user,
         )
-
-    if download_errors:
-        frappe.throw("<br>".join(download_errors))
 
 
 def is_gstr_3b_filed_on_portal(gstin, return_period):
