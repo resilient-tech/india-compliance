@@ -304,7 +304,7 @@ class TestTransaction(IntegrationTestCase):
 
         self.assertRaisesRegex(
             frappe.exceptions.ValidationError,
-            re.compile(r"Cannot change the party after submit"),
+            re.compile(r"move the document into or out of the scope of GST"),
             same_gstin.save,
         )
 
@@ -314,7 +314,7 @@ class TestTransaction(IntegrationTestCase):
             in_scope.customer_address = "_Test Same GSTIN Customer-Billing"
             self.assertRaisesRegex(
                 frappe.exceptions.ValidationError,
-                re.compile(r"Cannot change the party after submit"),
+                re.compile(r"move the document into or out of the scope of GST"),
                 in_scope.save,
             )
 

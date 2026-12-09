@@ -2135,8 +2135,8 @@ def sync_address_dependent_fields_after_submit(doc, method=None):
     ):
         frappe.throw(
             _(
-                "Cannot change the party after submit: the document would move into or out of the scope"
-                " of GST (same Company and Party GSTIN). Cancel and amend it instead."
+                "This change would move the document into or out of the scope of GST, which isn't"
+                " allowed after submit. Cancel and amend it instead."
             ),
             title=_("Cannot Update After Submit"),
         )
