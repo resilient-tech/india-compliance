@@ -7,9 +7,9 @@ const CATEGORY = {
 
 const CATEGORY_LABEL = {
     [CATEGORY.REVERSAL_REQUIRED]: __("Reversal Required"),
-    [CATEGORY.ALREADY_REVERSED]: __("Already Reversed"),
+    [CATEGORY.ALREADY_REVERSED]: __("Reversed"),
     [CATEGORY.RECLAIM_AVAILABLE]: __("Reclaim Available"),
-    [CATEGORY.ALREADY_RECLAIMED]: __("Already Reclaimed"),
+    [CATEGORY.ALREADY_RECLAIMED]: __("Reclaimed"),
 };
 
 const SUMMARY_GROUPS = [
