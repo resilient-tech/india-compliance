@@ -410,8 +410,8 @@ class ITCReversalAndReclaim {
             title: CATEGORY_LABEL[category],
             fields: [
                 {
-                    fieldname: "contra_account",
-                    label: __("Contra Account"),
+                    fieldname: "reversal_account",
+                    label: __("Reversal Account"),
                     fieldtype: "Link",
                     options: "Account",
                     reqd: 1,
