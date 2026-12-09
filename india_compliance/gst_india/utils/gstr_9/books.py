@@ -26,7 +26,7 @@ class GSTR9Books:
         self.documents = {}
         self.hsn = {}
 
-    def get_books(self):
+    def get_books(self, on_month=None):
         sources = [source(self) for source in DATA_SOURCES]
 
         # one month of item rows in memory at a time; the year keeps one line per document
@@ -35,6 +35,9 @@ class GSTR9Books:
             self.filters.update(from_date=self.month, to_date=get_last_day(self.month))
             for source in sources:
                 source.add_month()
+
+            if on_month:
+                on_month(months_into_year + 1)
 
         # few rows each, so one read for the year rather than one a month
         self.filters.update(from_date=self.from_date, to_date=self.to_date)
