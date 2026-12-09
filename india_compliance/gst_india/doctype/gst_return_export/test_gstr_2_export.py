@@ -13,6 +13,7 @@ import frappe
 import openpyxl
 from frappe import parse_json, read_file
 from frappe.core.doctype.file.utils import delete_file
+from frappe.core.doctype.user.test_user import get_or_create_user
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, add_to_date, now_datetime
 
@@ -1033,15 +1034,10 @@ class TestGSTINNameLookup(IntegrationTestCase):
 class TestExportPermissions(IntegrationTestCase):
     """No export permission, no service."""
 
-    USER = "export-noperms@example.com"
-
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        if not frappe.db.exists("User", cls.USER):
-            frappe.get_doc({"doctype": "User", "email": cls.USER, "first_name": "No Perms"}).insert(
-                ignore_permissions=True
-            )
+        cls.user = get_or_create_user("export-noperms@example.com")
 
     def tearDown(self):
         frappe.set_user("Administrator")
@@ -1051,17 +1047,17 @@ class TestExportPermissions(IntegrationTestCase):
             export_file,
         )
 
-        frappe.set_user(self.USER)
+        frappe.set_user(self.user)
         with self.assertRaises(frappe.PermissionError):
             export_file(GSTIN_2B, "GSTR-2B", "2020-03-01", "2020-03-31")
 
     def test_download_requires_permission(self):
-        frappe.set_user(self.USER)
+        frappe.set_user(self.user)
         with self.assertRaises(frappe.PermissionError):
             download_export_file(GSTIN_2B, "GSTR-2B", "2020-03-01", "2020-03-31")
 
     def test_period_bounds_require_permission(self):
         doc_ = frappe.get_doc(DOCTYPE)
-        frappe.set_user(self.USER)
+        frappe.set_user(self.user)
         with self.assertRaises(frappe.PermissionError):
             doc_.get_period_bounds("GSTR-2B")
