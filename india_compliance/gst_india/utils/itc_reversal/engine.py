@@ -108,10 +108,14 @@ def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
             held_itc_till_month_end * ratio_now - net_reversed_till_month_end,
         )
 
-        amounts[REVERSAL_REQUIRED][tax_type] = max(
-            held_itc * ratio_at_day_180 - reversed_itc[tax_type],
-            reclaimed_but_unpaid,
-            0,
+        amounts[REVERSAL_REQUIRED][tax_type] = (
+            0
+            if invoice.ignore_for_itc_reversal
+            else max(
+                held_itc * ratio_at_day_180 - reversed_itc[tax_type],
+                reclaimed_but_unpaid,
+                0,
+            )
         )
         amounts[ALREADY_REVERSED][tax_type] = (
             reversed_till_month_end[tax_type] - reversed_till_month_start[tax_type]

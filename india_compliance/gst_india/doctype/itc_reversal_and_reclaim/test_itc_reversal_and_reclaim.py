@@ -13,6 +13,7 @@ from india_compliance.gst_india.doctype.itc_reversal_and_reclaim.itc_reversal_an
     generate_report,
     get_report,
     get_report_context,
+    ignore_invoices,
     make_journal_entry,
     post_in_batches,
 )
@@ -457,6 +458,40 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
                 ]
             ),
         )
+
+    def test_ignored_invoice_is_left_out_of_reversal(self):
+        """An ignored invoice still shows as Reversal Required, can be reversed, or leaves no trail."""
+        invoice = self.make_invoice()
+
+        with time_machine.travel("2025-08-05", tick=False):
+            self.assertEqual(self.generate("July")[REVERSAL_REQUIRED]["total"], 18)
+
+            ignore_invoices(COMPANY, self.gstin, "July", "2025", [invoice.name])
+            self.assertEqual(self.summary("July")[REVERSAL_REQUIRED]["total"], 0)
+            self.assertTrue(
+                frappe.db.exists(
+                    "Version",
+                    {
+                        "ref_doctype": "Purchase Invoice",
+                        "docname": invoice.name,
+                        "data": ("like", "%ignore_for_itc_reversal%"),
+                    },
+                )
+            )
+            self.assertRaises(
+                frappe.ValidationError, self.post, "July", REVERSAL_REQUIRED, invoice, "2025-07-31"
+            )
+
+            with gstr_3b_filed_on_portal(self.gstin, "072025"):
+                self.assertRaises(
+                    frappe.ValidationError,
+                    ignore_invoices,
+                    COMPANY,
+                    self.gstin,
+                    "July",
+                    "2025",
+                    [invoice.name],
+                )
 
     def set_tax_rows(self, invoice, rows):
         # (account, cost center, project, tax amount) per row; a second row for an account is added
