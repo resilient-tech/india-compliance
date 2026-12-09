@@ -334,6 +334,13 @@ class ITCReversalAndReclaim {
         this.setup_datatable(rows, this.get_detailed_columns(category), false, this.can_act_on(category));
 
         this.set_actions([category], () => this.datatable.get_checked_items(), "selected");
+        if (category === CATEGORY.REVERSAL_REQUIRED && !this.is_gstr3b_filed) {
+            this.add_action(
+                __("Ignore Selected"),
+                () => this.datatable.get_checked_items(),
+                (rows) => this.ignore_invoices(rows),
+            );
+        }
         this.setup_footer(false);
     }
 
@@ -397,6 +404,37 @@ class ITCReversalAndReclaim {
 
                 action(rows);
             });
+    }
+
+    ignore_invoices(rows) {
+        const { frm } = this;
+        const { company, company_gstin, month, year } = frm.doc;
+
+        frappe.confirm(
+            __(
+                "Ignore {0} invoice(s) for ITC reversal? They will no longer show under Reversal Required. To bring one back, untick Ignore for ITC Reversal on the Purchase Invoice.",
+                [rows.length],
+            ),
+            async () => {
+                await frappe.call({
+                    method: "india_compliance.gst_india.doctype.itc_reversal_and_reclaim.itc_reversal_and_reclaim.ignore_invoices",
+                    args: {
+                        company,
+                        company_gstin,
+                        month,
+                        year,
+                        invoices: rows.map((row) => row.purchase_invoice),
+                    },
+                    freeze: true,
+                });
+
+                frappe.show_alert({
+                    message: __("Invoices ignored. Regenerating the report in the background."),
+                    indicator: "blue",
+                });
+                show_generation_in_process(frm);
+            },
+        );
     }
 
     async show_action_dialog(category, rows) {
