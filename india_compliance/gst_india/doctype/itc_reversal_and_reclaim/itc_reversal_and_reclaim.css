@@ -14,3 +14,7 @@ div[data-page-route="ITC Reversal and Reclaim"] .filter-selector {
     background: var(--surface-amber-2);
     color: var(--ink-amber-8);
 }
+
+div[data-page-route="ITC Reversal and Reclaim"] [data-fieldname="include_ignored_invoices"] .checkbox {
+    padding-top: 28px;
+}
