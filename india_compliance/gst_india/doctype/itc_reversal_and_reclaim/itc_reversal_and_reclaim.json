@@ -1,0 +1,112 @@
+{
+ "actions": [],
+ "creation": "2026-11-25 17:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "form",
+  "company",
+  "column_break_gstin",
+  "company_gstin",
+  "column_break_year",
+  "year",
+  "column_break_month",
+  "month",
+  "data_section",
+  "tabs_html",
+  "tabs_empty_state"
+ ],
+ "fields": [
+  {
+   "fieldname": "form",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_gstin",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "company_gstin",
+   "fieldtype": "Autocomplete",
+   "label": "Company GSTIN",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_year",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "year",
+   "fieldtype": "Autocomplete",
+   "label": "Year",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_month",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "month",
+   "fieldtype": "Select",
+   "label": "Month",
+   "options": "January\nFebruary\nMarch\nApril\nMay\nJune\nJuly\nAugust\nSeptember\nOctober\nNovember\nDecember",
+   "reqd": 1
+  },
+  {
+   "fieldname": "data_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "depends_on": "eval: doc.__itc_data",
+   "fieldname": "tabs_html",
+   "fieldtype": "HTML"
+  },
+  {
+   "depends_on": "eval: !doc.__itc_data",
+   "fieldname": "tabs_empty_state",
+   "fieldtype": "HTML",
+   "options": "<div class=\"ic-empty-state\">\n<img alt=\"No Data\" src=\"/assets/frappe/images/ui-states/list-empty-state.svg\">\n\t<p class=\"text-muted\">{{ __(\"Generate to view the data\") }}</p>\n</div>"
+  }
+ ],
+ "hide_toolbar": 1,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-11-30 13:55:09.617918",
+ "modified_by": "Administrator",
+ "module": "GST India",
+ "name": "ITC Reversal and Reclaim",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "export": 1,
+   "read": 1,
+   "role": "Accounts Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "export": 1,
+   "read": 1,
+   "role": "Accounts User",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "export": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
