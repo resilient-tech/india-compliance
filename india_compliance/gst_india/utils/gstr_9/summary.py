@@ -53,6 +53,17 @@ def get_summary(books, filter_by):
     return [get_summary_row(row, totals, filled, books) for row in GSTR9_ROWS]
 
 
+def get_parts(key, sign=1):
+    """The rows with documents that a sub-total or check adds up, each with the sign it is added with."""
+    if key not in TOTALS:
+        return [(key, sign)]
+
+    added, subtracted = TOTALS[key]
+    return [part for k in added for part in get_parts(k, sign)] + [
+        part for k in subtracted for part in get_parts(k, -sign)
+    ]
+
+
 def get_summary_row(row, totals, filled, books):
     # a section heading shows its section's total; a row books cannot fill (amendments, TRAN credits,
     # rules 37 to 39...) shows no amount, not a zero

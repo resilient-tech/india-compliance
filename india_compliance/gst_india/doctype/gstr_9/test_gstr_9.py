@@ -50,6 +50,13 @@ class TestGSTR9(IntegrationTestCase):
         self.assertEqual(self.get_taxable_value(summary, "4A"), 100)
         self.assertEqual(len(summary["books"]["4A"]), 1)
 
+        # a total row opens the documents of the rows it adds up, with their signs: 5N takes 4G off again
+        self.assertEqual(
+            sum(sign * (self.get_taxable_value(summary, part) or 0) for part, sign in summary["parts"]["5N"]),
+            self.get_taxable_value(summary, "5N"),
+        )
+        self.assertIn(("4G", -1), summary["parts"]["5N"])
+
         # a saved year opens as saved; Regenerate reads the books again
         self.make_sales_invoice()
         self.assertEqual(

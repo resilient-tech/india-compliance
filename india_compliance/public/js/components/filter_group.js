@@ -20,8 +20,10 @@ india_compliance.FILTER_OPERATORS = {
     },
 };
 
-const FILTER_GROUP_BUTTON = $(
-    `
+// a fresh button per filter group: one shared element would move between pages
+const get_filter_group_button = () =>
+    $(
+        `
     <div class="custom-button-group">
         <div class="filter-selector">
             <div class="btn-group">
@@ -42,7 +44,7 @@ const FILTER_GROUP_BUTTON = $(
         </div>
     </div>
     `,
-);
+    );
 
 class _Filter extends frappe.ui.Filter {
     set_conditions_from_config() {
@@ -70,11 +72,11 @@ india_compliance.FilterGroup = class FilterGroup extends frappe.ui.FilterGroup {
     constructor(opts) {
         if (!opts.parent) frappe.throw(__("india_compliance.FilterGroup: Parent element not found"));
 
-        FILTER_GROUP_BUTTON.appendTo(opts.parent);
+        const $button = get_filter_group_button().appendTo(opts.parent);
 
         Object.assign(opts, {
-            filter_button: FILTER_GROUP_BUTTON.find(".filter-button"),
-            filter_x_button: FILTER_GROUP_BUTTON.find(".filter-x-button"),
+            filter_button: $button.find(".filter-button"),
+            filter_x_button: $button.find(".filter-x-button"),
         });
 
         super(opts);
