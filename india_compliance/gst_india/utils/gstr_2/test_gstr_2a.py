@@ -368,6 +368,43 @@ class TestGSTR2a(TestGSTRMixin, IntegrationTestCase):
         self.assertTrue(frappe.db.exists(self.doctype, doc.name))
 
     @patch("india_compliance.gst_india.utils.gstr_2.GSTR2aAPI")
+    def test_ret12501_system_failure_keeps_unfiled_cdnr_documents(self, gstr_2a_api):
+        """RET12501 is a system failure, not "no documents" (#5145): the download
+        must fail before saving, so unfiled CDNR documents are not deleted."""
+        self.assertEqual(ReturnsAPI.IGNORED_ERROR_CODES["RET12501"], "system_failure")
+
+        period = "122020"
+        self.addCleanup(
+            frappe.db.delete,
+            self.log_doctype,
+            {"gstin": self.gstin, "return_type": ReturnType.GSTR2A.value, "return_period": period},
+        )
+        supplier = {
+            "ctin": "01AAAAP1208Q1ZS",
+            "flprdr1": "Dec-20",
+            "nt": [{"ntty": "C", "nt_num": "SYSFAIL-CN-1", "nt_dt": "24-12-2020", "val": 100}],
+        }
+
+        responses = {"CDN": frappe._dict(cdn=[supplier])}
+        gstr_2a_api.return_value.get_data.side_effect = lambda action, return_period: responses.get(
+            action, frappe._dict(error_type="no_docs_found")
+        )
+
+        download_gstr_2a(self.gstin, [period])
+        doc = self.get_doc(GSTRCategory.CDNR, bill_no="SYSFAIL-CN-1")
+        self.addCleanup(
+            frappe.db.delete, self.doctype, {"company_gstin": self.gstin, "sup_return_period": period}
+        )
+
+        responses["CDN"] = frappe._dict(error_type="system_failure")
+        with self.assertRaisesRegex(frappe.ValidationError, "GSTR-2A CDNR data"):
+            download_gstr_2a(self.gstin, [period])
+
+        self.assertTrue(frappe.db.exists(self.doctype, doc.name))
+        raw = get_raw_return_data(self.gstin, ReturnType.GSTR2A.value, period)
+        self.assertEqual(raw["cdn"][0]["nt"][0]["nt_num"], "SYSFAIL-CN-1")
+
+    @patch("india_compliance.gst_india.utils.gstr_2.GSTR2aAPI")
     def test_failed_category_leaves_the_month_to_download(self, gstr_2a_api):
         downloaded, failed = "102020", "112020"
         logs = {"gstin": self.gstin, "return_type": ReturnType.GSTR2A.value}

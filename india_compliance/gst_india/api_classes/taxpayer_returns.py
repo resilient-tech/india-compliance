@@ -13,7 +13,7 @@ class ReturnsAPI(TaxpayerBaseAPI):
     IGNORED_ERROR_CODES: ClassVar[dict] = {
         **TaxpayerBaseAPI.IGNORED_ERROR_CODES,
         "RET11416": "no_docs_found",
-        "RET12501": "no_docs_found",  # random `system failure` for CDNR
+        "RET12501": "system_failure",  # system failure for CDNR; must not be treated as no_docs_found
         "RET13508": "no_docs_found",
         "RET13509": "no_docs_found",
         "RET13510": "no_docs_found",
