@@ -209,7 +209,13 @@ def enqueue_generate_e_waybill(*, doctype: str, docname: str, values: str | dict
     frappe.msgprint(_("e-Waybill generation will complete in the background shortly."), alert=True)
 
 
-def _generate_e_waybill_in_background(*, doctype, docname, sub_supply_type=None, sub_supply_desc=None):
+def _generate_e_waybill_in_background(
+    *,
+    doctype,
+    docname,
+    sub_supply_type=None,
+    sub_supply_desc=None,
+):
     """Generate from the saved document, applying only transient supply attributes.
 
     Manual generation always throws, so validation failures reach
