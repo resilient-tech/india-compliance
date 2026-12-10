@@ -72,6 +72,8 @@ class GSTR9Books:
     def add_gstr1_row(self, key, row, voucher_type):
         """A row of the GSTR-1 query, which names cess `total_cess_amount`."""
         row[ItemField.CESS] = row.total_cess_amount
+        # a sale is returned in the month it is posted
+        row.itc_claim_period = getdate(row.posting_date).strftime("%m%Y")
         self.add(key, row, voucher_type, row.invoice_no, row.get("billing_address_gstin"), row.customer_name)
 
     def add_gstr3b_row(self, key, row):
