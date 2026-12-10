@@ -487,6 +487,7 @@ class ITCReversalAndReclaim {
             data,
             options: {
                 checkboxColumn: with_checkbox,
+                checkedRowStatus: false,
                 treeView: is_summary,
                 showTotalRow: !is_summary,
                 noDataMessage: __("No Data"),
