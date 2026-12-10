@@ -18,8 +18,8 @@ from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
 )
 from india_compliance.gst_india.utils import get_gstin_list, validate_gstin_permission
 from india_compliance.gst_india.utils.gstr_9.books import GSTR9Books
-from india_compliance.gst_india.utils.gstr_9.summary import get_summary
-from india_compliance.gst_returns.fields.gstr9 import ITC_CLAIM_PERIOD, POSTING_DATE
+from india_compliance.gst_india.utils.gstr_9.summary import get_parts, get_summary
+from india_compliance.gst_returns.fields.gstr9 import ITC_CLAIM_PERIOD, POSTING_DATE, SOURCES, TOTALS
 
 DOCTYPE = "GSTR-9"
 MONTHS = 12
@@ -63,7 +63,13 @@ class GSTR9(Document):
 
             # a summary whose books file is gone (a partial restore) is generated again below
             if books := log.get_json_for("books"):
-                return {**summary, "books": books}
+                # the page drills down in the browser: what each total adds up, and where each row comes from
+                return {
+                    **summary,
+                    "books": books,
+                    "parts": {key: get_parts(key) for key in TOTALS},
+                    "sources": SOURCES,
+                }
 
         # queue
         frappe.has_permission(RETURN_LOG, "write", throw=True)
