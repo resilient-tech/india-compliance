@@ -413,6 +413,52 @@ class TestEWaybill(IntegrationTestCase):
         self.assertEqual(worker_doc._sub_supply_desc, "Machining")
         generate.assert_called_once_with(worker_doc, throw=True)
 
+    @responses.activate
+    def test_enqueue_generate_e_waybill_dn_handoff_end_to_end(self):
+        """Dialog → enqueue → deferred worker → portal: the DN supply type from
+        the dialog values reaches generation, or the request matcher fails (#5421)."""
+        module = "india_compliance.gst_india.utils.e_waybill"
+        dn = self._create_delivery_note("dn_with_same_gstin")
+        test_data = copy.deepcopy(self.e_waybill_test_data.get("dn_with_same_gstin"))
+
+        self._mock_e_waybill_response(
+            data=test_data.get("response_data"),
+            match_list=[
+                matchers.query_string_matcher(test_data.get("params")),
+                matchers.json_params_matcher(test_data.get("request_data")),
+            ],
+        )
+        get_e_waybill_test_data = self.e_waybill_test_data.get("get_e_waybill")
+        self._mock_e_waybill_response(
+            data=get_e_waybill_test_data.get("response_data"),
+            match_list=[
+                matchers.query_string_matcher(get_e_waybill_test_data.get("request_data")),
+            ],
+            method="GET",
+            api="getewaybill",
+        )
+
+        captured = {}
+
+        def fake_enqueue(action, doc, failure_message, **kwargs):
+            captured.update(action=action, kwargs=kwargs)
+
+        with patch(f"{module}.run_after_response_or_enqueue", side_effect=fake_enqueue):
+            enqueue_generate_e_waybill(
+                doctype="Delivery Note",
+                docname=dn.name,
+                values=frappe.as_json(test_data.get("values")),
+            )
+            # run the deferred action the way the worker would
+            captured["action"](**captured["kwargs"])
+
+        self.assertDocumentEqual(
+            {
+                "name": test_data.get("response_data").get("result").get("ewayBillNo"),
+            },
+            frappe.get_doc("e-Waybill Log", {"reference_name": dn.name}),
+        )
+
     def test_enqueue_generate_e_waybill_failure_is_reported(self):
         """A validation failure in the deferred job is logged and alerted via
         run_or_report_failure, not swallowed (#5421)."""
