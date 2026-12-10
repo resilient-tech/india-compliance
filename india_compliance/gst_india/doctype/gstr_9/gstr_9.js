@@ -2,6 +2,7 @@
 // For license information, please see license.txt
 
 const DOCTYPE = "GSTR-9";
+const EXPORT_PATH = "india_compliance.gst_india.doctype.gstr_9.gstr_9_export";
 const MONTHS = 12;
 const PROGRESS_TITLE = __("Preparing GSTR-9");
 
@@ -272,8 +273,16 @@ class BooksTab extends india_compliance.ReturnTabManager {
         super.refresh_data(data, summary_data, status);
     }
 
-    // downloads come with the export
-    setup_actions() {}
+    setup_actions() {
+        this.add_tab_custom_button(__("Download Excel"), () => this.download_offline_tool_excel());
+    }
+
+    // ACTIONS
+
+    download_offline_tool_excel() {
+        const { company_gstin, year } = this.instance.frm.doc;
+        open_url_post(`/api/method/${EXPORT_PATH}.download_offline_tool_excel`, { company_gstin, year });
+    }
 
     refresh_view(view, category, filters) {
         super.refresh_view(view, category, filters);
