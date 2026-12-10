@@ -325,22 +325,24 @@ class TestGSTReturnLog(IntegrationTestCase):
         self.assertEqual(filed_upto(), "2099-05-31")
 
         # a new log from the tracker is created and moves the lock
+        # (082099 is unused by other tests in this class, which share one transaction)
+        self.assertFalse(frappe.db.exists("GST Return Log", f"GSTR1-082099-{self.GSTIN}"))
         process_gstr_1_returns_info(
             company,
             self.GSTIN,
             [
                 {
                     "rtntype": "GSTR1",
-                    "ret_prd": "062099",
+                    "ret_prd": "082099",
                     "status": "Filed",
                     "valid": "Y",
                     "arn": "AA2401260000100",
-                    "dof": "10-07-2099",
+                    "dof": "10-09-2099",
                 }
             ],
         )
-        self.assertTrue(frappe.db.exists("GST Return Log", f"GSTR1-062099-{self.GSTIN}"))
-        self.assertEqual(filed_upto(), "2099-06-30")
+        self.assertTrue(frappe.db.exists("GST Return Log", f"GSTR1-082099-{self.GSTIN}"))
+        self.assertEqual(filed_upto(), "2099-08-31")
 
     def test_comment_names_the_user_by_email(self):
         from frappe.core.doctype.user.test_user import test_user
