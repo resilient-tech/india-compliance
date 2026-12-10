@@ -96,7 +96,8 @@ class TestGSTSettings(IntegrationTestCase):
 
     def test_validate_gst_account_not_income_or_expense(self):
         """GST accounts must not be Income/Expense accounts: Period Closing Voucher
-        closes those, so configuring one as a GST account fails there (#4089)."""
+        closes those, so configuring one as a GST account fails there (#4089).
+        Every offending account (incl. cess fields) is listed together."""
         doc = frappe.get_doc("GST Settings")
         doc.append(
             "gst_accounts",
@@ -104,6 +105,8 @@ class TestGSTSettings(IntegrationTestCase):
                 "company": "_Test Indian Registered Company",
                 "account_type": "Output Refund",
                 "cgst_account": "Sales - _TIRC",
+                "igst_account": "Cost of Goods Sold - _TIRC",
+                "cess_account": "Service - _TIRC",
             },
         )
 
@@ -113,8 +116,12 @@ class TestGSTSettings(IntegrationTestCase):
         ) as error:
             doc.save()
 
-        self.assertIn("Sales - _TIRC", str(error.exception))
-        self.assertIn("Income", str(error.exception))
+        message = str(error.exception)
+        self.assertIn("Sales - _TIRC", message)
+        self.assertIn("Cost of Goods Sold - _TIRC", message)
+        self.assertIn("Service - _TIRC", message)
+        self.assertIn("Income", message)
+        self.assertIn("Expense", message)
 
     @change_settings(
         "GST Settings",
