@@ -140,7 +140,7 @@ class GSTSettings(Document):
 
         # the 02:00 download needs a live login
         if self.enable_auto_reconciliation:
-            self.auto_renew_returns_login = 1
+            self.keep_gst_login_till_api_access_ends = 1
 
         if self.enable_e_invoice and not self.e_invoice_from_pi_applicable_from:
             self.e_invoice_from_pi_applicable_from = max(
