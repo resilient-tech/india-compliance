@@ -40,7 +40,7 @@ class TestReturnsLogin(IntegrationTestCase):
                 "sandbox_mode": 0,
                 "gstn_public_certificate": make_certificate(),
                 "enable_auto_reconciliation": 0,
-                "auto_renew_returns_login": 0,
+                "keep_gst_login_till_api_access_ends": 0,
             },
         )
 
@@ -99,9 +99,9 @@ class TestReturnsLogin(IntegrationTestCase):
         auto_refresh_authtoken()
         self.assertEqual(self.sent_actions(), [])
 
-        frappe.db.set_single_value("GST Settings", "auto_renew_returns_login", 1)
+        frappe.db.set_single_value("GST Settings", "keep_gst_login_till_api_access_ends", 1)
         auto_refresh_authtoken()
-        frappe.db.set_single_value("GST Settings", "auto_renew_returns_login", 0)
+        frappe.db.set_single_value("GST Settings", "keep_gst_login_till_api_access_ends", 0)
         self.assertEqual(self.sent_actions(), ["REFRESHTOKEN"])
         self.assertEqual(self.session_expiry(), self.at(hours=16, minutes=10))
 

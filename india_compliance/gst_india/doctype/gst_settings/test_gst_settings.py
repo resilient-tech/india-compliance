@@ -38,12 +38,14 @@ class TestGSTSettings(IntegrationTestCase):
 
             self.assertEqual(frappe.db.get_value("Scheduled Job Type", job, "stopped"), 1)
 
-    def test_auto_reconciliation_keeps_returns_login_all_day(self):
+    def test_auto_reconciliation_keeps_gst_login_till_api_access_ends(self):
         # its 02:00 download needs a live login
         with change_settings(
-            "GST Settings", {"enable_auto_reconciliation": 1, "auto_renew_returns_login": 0}
+            "GST Settings", {"enable_auto_reconciliation": 1, "keep_gst_login_till_api_access_ends": 0}
         ):
-            self.assertEqual(frappe.db.get_single_value("GST Settings", "auto_renew_returns_login"), 1)
+            self.assertEqual(
+                frappe.db.get_single_value("GST Settings", "keep_gst_login_till_api_access_ends"), 1
+            )
 
 >>>>>>> 55e7140 (feat(gst-settings): add option to auto-renew the GST Returns login)
     def test_validate_duplicate_account(self):
