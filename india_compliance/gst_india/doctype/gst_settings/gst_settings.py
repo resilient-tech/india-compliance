@@ -45,7 +45,6 @@ E_INVOICE_START_DATE = "2021-01-01"
 RETRY_E_INVOICE_E_WAYBILL_JOB = (
     "india_compliance.gst_india.utils.e_invoice.retry_e_invoice_e_waybill_generation"
 )
-AUTO_REFRESH_AUTHTOKEN_JOB = "india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_reconciliation_tool.auto_refresh_authtoken"
 
 >>>>>>> 55e7140 (feat(gst-settings): add option to auto-renew the GST Returns login)
 
@@ -70,7 +69,6 @@ class GSTSettings(Document):
 
         self.clear_api_auth_session()
         self.update_retry_e_invoice_e_waybill_scheduled_job()
-        self.update_auto_refresh_authtoken_scheduled_job()
         self.update_e_invoice_status()
         self.validate_unique_states()
 
@@ -169,6 +167,7 @@ class GSTSettings(Document):
             not self.enable_retry_einv_ewb_generation,
         )
 
+<<<<<<< HEAD
     def update_auto_refresh_authtoken_scheduled_job(self):
         if not self.has_value_changed("auto_renew_returns_login"):
             return
@@ -184,6 +183,8 @@ class GSTSettings(Document):
 >>>>>>> 55e7140 (feat(gst-settings): add option to auto-renew the GST Returns login)
         )
 
+=======
+>>>>>>> f36b44a (fix(gst-returns): renew the Returns login by timer only, 8 AM to 8 PM by default)
     def get_gstin_with_credentials(self, service=None):
         if not service:
             return
