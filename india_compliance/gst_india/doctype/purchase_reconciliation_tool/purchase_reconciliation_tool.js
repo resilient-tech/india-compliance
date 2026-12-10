@@ -893,8 +893,7 @@ class ImportDialog {
                     onchange: () => {
                         const attached_file = this.dialog.get_value("attach_file");
                         if (!attached_file) {
-                            this.file_gstin = null;
-                            this.fetch_import_history();
+                            this.clear_file_gstin();
                             return;
                         }
                         this.update_return_period();
@@ -987,6 +986,21 @@ class ImportDialog {
         this.has_no_pending_download = typeof message.pending_download == "string";
     }
 
+    clear_file_gstin() {
+        if (!this.file_gstin) return;
+
+        this.file_gstin = null;
+        this.company_gstin = this.frm.doc.company_gstin;
+        // upload-only read-only fields; absent on the download dialog
+        if (this.dialog.fields_dict.upload_gstin) {
+            this.dialog.set_value("upload_gstin", "");
+            this.dialog.set_value("upload_period", "");
+            this.dialog.set_value("company_gstin", this.company_gstin);
+            this.dialog.refresh();
+        }
+        this.fetch_import_history();
+    }
+
     async update_return_period() {
         const file_path = this.dialog.get_value("attach_file");
         const { message } = await this.frm._call("get_return_period_from_file", {
@@ -1006,6 +1020,9 @@ class ImportDialog {
         this.file_gstin = message.gstin;
         await this.dialog.set_value("upload_gstin", message.gstin);
         await this.dialog.set_value("upload_period", message.period);
+        // point the dialog at the file's GSTIN so history (hidden for "All") shows
+        this.company_gstin = message.gstin;
+        await this.dialog.set_value("company_gstin", message.gstin);
         this.dialog.refresh();
         this.fetch_import_history();
     }
@@ -1031,8 +1048,7 @@ class ImportDialog {
                 ],
                 onchange: () => {
                     this.return_type = this.dialog.get_value("return_type");
-                    this.file_gstin = null;
-                    this.fetch_import_history();
+                    this.clear_file_gstin();
                     this.setup_dialog_actions();
                 },
             },

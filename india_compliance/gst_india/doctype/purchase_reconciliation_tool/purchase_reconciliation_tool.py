@@ -129,7 +129,7 @@ class PurchaseReconciliationTool(Document):
         """
         if return_type == ReturnType.GSTR2A:
             # a GSTR-1 file has the same gstin/fp/b2b shape; its sum/hsn sections give it away
-            if json_data.get("sum") or json_data.get("hsn"):
+            if "sum" in json_data or "hsn" in json_data:
                 frappe.throw(_("This appears to be a GSTR-1 file. Please upload a GSTR-2A JSON file."))
 
             gstin, period = json_data.get("gstin"), json_data.get("fp")
@@ -164,9 +164,7 @@ class PurchaseReconciliationTool(Document):
             save_gstr_2b(gstin, period, json_data)
 
         frappe.msgprint(
-            _("GSTR data uploaded successfully for GSTIN {0}, period {1}").format(
-                gstin, format_period(period)
-            ),
+            _("GSTR data uploaded successfully for GSTIN {0}, period {1}").format(gstin, period),
             alert=True,
         )
 
