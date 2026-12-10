@@ -296,8 +296,6 @@ class TestEWaybill(IntegrationTestCase):
 
     def test_enqueue_generate_e_waybill_passes_transient_supply_attributes(self):
         """Delivery Note supply selection crosses as transients, not raw values (#4845)."""
-        from india_compliance.gst_india.constants.e_waybill import SUB_SUPPLY_TYPES
-
         module = "india_compliance.gst_india.utils.e_waybill"
         with (
             patch(f"{module}.load_doc"),
