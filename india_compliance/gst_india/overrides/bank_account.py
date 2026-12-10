@@ -8,10 +8,10 @@ def validate(doc, method=None):
     if not doc.get("ifsc_code"):
         return
 
+    # Validate whenever an IFSC is recorded, including party bank accounts
+    # (which have no company): the field only holds Indian IFSC codes, and
+    # empty values stay allowed so existing records are not blocked on save
     doc.ifsc_code = doc.ifsc_code.strip().upper()
-
-    if frappe.get_cached_value("Company", doc.company, "country") != "India":
-        return
 
     if not IFSC_CODE.match(doc.ifsc_code):
         frappe.throw(

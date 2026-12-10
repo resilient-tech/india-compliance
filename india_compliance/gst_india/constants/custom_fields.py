@@ -486,7 +486,6 @@ CUSTOM_FIELDS = {
             "fieldtype": "Data",
             "insert_after": "branch_code",
             "in_list_view": 1,
-            "length": 11,
             "translatable": 0,
         },
     ],

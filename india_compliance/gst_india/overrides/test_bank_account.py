@@ -41,6 +41,19 @@ class TestBankAccountIFSCCode(IntegrationTestCase):
             doc.insert,
         )
 
+    def test_party_account_ifsc_is_validated_without_company(self):
+        # Supplier/customer bank accounts have no company; their IFSC must still validate
+        invalid = self.make_bank_account(
+            company=None, party_type="Supplier", party="_Test Registered Supplier", ifsc_code="SBIN1234567"
+        )
+        self.assertRaisesRegex(frappe.ValidationError, "IFSC Code.*is invalid", invalid.insert)
+
+        valid = self.make_bank_account(
+            company=None, party_type="Supplier", party="_Test Registered Supplier", ifsc_code=" sbin0123456 "
+        )
+        valid.insert(ignore_permissions=True)
+        self.assertEqual(valid.ifsc_code, "SBIN0123456")
+
     def test_empty_ifsc_is_allowed(self):
         doc = self.make_bank_account()
         doc.insert(ignore_permissions=True)
