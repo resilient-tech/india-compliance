@@ -483,7 +483,10 @@ def update_vehicle_info(*, doctype: str, docname: str, values: str | dict | frap
         frappe.clear_last_message()
         frappe.throw(
             _(
-                "Vehicle details cannot be updated because this e-Waybill is cancelled or discarded. Part B must be updated within 15 days of generating Part A; after that the e-Waybill expires on the portal. Please mark this e-Waybill as Cancelled from the document, and then generate a fresh e-Waybill."
+                "Vehicle details cannot be updated because this e-Waybill is cancelled or discarded."
+                " Part B must be updated within 15 days of generating Part A; after that the e-Waybill"
+                " expires on the portal. Please mark this e-Waybill as Cancelled from the document,"
+                " and then generate a fresh e-Waybill."
             )
         )
 
