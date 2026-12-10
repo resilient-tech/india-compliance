@@ -226,14 +226,18 @@ class TestEWaybill(IntegrationTestCase):
 
         with patch("india_compliance.gst_india.utils.e_waybill.EWaybillAPI") as ewaybill_api:
             ewaybill_api.create.return_value = api
-            self.assertRaisesRegex(
-                frappe.ValidationError,
-                re.compile(r"within 15 days of generating Part A"),
-                update_vehicle_info,
-                doctype="Sales Invoice",
-                docname=si.name,
-                values=frappe._dict(vehicle_data.get("values")),
-            )
+            with self.assertRaises(frappe.ValidationError) as error:
+                update_vehicle_info(
+                    doctype="Sales Invoice",
+                    docname=si.name,
+                    values=frappe._dict(vehicle_data.get("values")),
+                )
+
+        message = str(error.exception)
+        self.assertIn("within 15 days of generating Part A", message)
+        # recovery: the doc still carries the discarded e-Waybill number, so the
+        # user must clear it via Mark as Cancelled before generating afresh
+        self.assertIn("mark this e-Waybill as Cancelled", message)
 
     @responses.activate
     def test_update_transporter(self):
