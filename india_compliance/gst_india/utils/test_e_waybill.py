@@ -2529,8 +2529,20 @@ class TestSubcontractingInwardEWaybill(IntegrationTestCase):
 class TestEWaybillLookup(IntegrationTestCase):
     """link_matching_e_waybill: pick this doc's live e-Waybill out of a day's list"""
 
-    def lookup(self, portal_rows, docname="SINV-TEST", doctype="Sales Invoice", **fields):
+    def lookup(
+        self, portal_rows, docname="SINV-TEST", doctype="Sales Invoice", details_by_ewb_no=None, **fields
+    ):
         doc = frappe._dict(doctype=doctype, name=docname, **fields)
+        rows_by_ewb_no = {row.get("ewbNo"): row for row in portal_rows}
+
+        def get_e_waybill(ewb_no):
+            details = frappe._dict(rows_by_ewb_no.get(ewb_no) or {})
+            details.setdefault("fromGstin", doc.get("company_gstin") or doc.get("supplier_gstin"))
+            details.setdefault("toGstin", doc.get("billing_address_gstin") or doc.get("company_gstin"))
+            details.setdefault("docType", "INV")
+            details.setdefault("totInvValue", doc.get("base_grand_total") or doc.get("grand_total") or 0)
+            details.update((details_by_ewb_no or {}).get(ewb_no) or {})
+            return details
 
         with (
             patch.object(EWaybillAPI, "create") as create,
@@ -2539,6 +2551,8 @@ class TestEWaybillLookup(IntegrationTestCase):
             ) as log_generation,
         ):
             create.return_value.get_e_waybills_by_date.return_value = portal_rows
+            create.return_value.get_e_waybill.side_effect = get_e_waybill
+            self.create_mock = create
             linked = link_matching_e_waybill(doc, "2026-01-05")
             date_sent = create.return_value.get_e_waybills_by_date.call_args.args[0]
 
@@ -2561,7 +2575,8 @@ class TestEWaybillLookup(IntegrationTestCase):
                     "ewbDate": "05/01/2026",
                     "docDate": "05/01/2026",
                 },
-            ]
+            ],
+            posting_date="2026-01-05",
         )
 
         self.assertTrue(linked)
@@ -2612,10 +2627,19 @@ class TestEWaybillLookup(IntegrationTestCase):
     def test_purchase_invoice_matches_on_bill_no(self):
         # a purchase goes out under the supplier's bill no
         linked, log_generation, _ = self.lookup(
-            [{"docNo": "SUP/778", "status": "ACT", "ewbNo": 123, "ewbDate": "05/01/2026"}],
+            [
+                {
+                    "docNo": "SUP/778",
+                    "status": "ACT",
+                    "ewbNo": 123,
+                    "ewbDate": "05/01/2026",
+                    "docDate": "05/01/2026",
+                }
+            ],
             docname="PINV-TEST",
             doctype="Purchase Invoice",
             bill_no="SUP/778",
+            bill_date="2026-01-05",
         )
 
         self.assertTrue(linked)
@@ -2624,14 +2648,129 @@ class TestEWaybillLookup(IntegrationTestCase):
     def test_purchase_return_matches_on_our_name(self):
         # a return goes out under our name
         linked, _, _ = self.lookup(
-            [{"docNo": "PINV-RET", "status": "ACT", "ewbNo": 456, "ewbDate": "05/01/2026"}],
+            [
+                {
+                    "docNo": "PINV-RET",
+                    "status": "ACT",
+                    "ewbNo": 456,
+                    "ewbDate": "05/01/2026",
+                    "docDate": "05/01/2026",
+                }
+            ],
             docname="PINV-RET",
             doctype="Purchase Invoice",
             bill_no="SUP/778",
+            bill_date="2026-01-05",
             is_return=1,
+            details_by_ewb_no={456: {"docType": "OTH"}},
         )
 
         self.assertTrue(linked)
+
+    def test_links_the_matching_supplier_row(self):
+        # two suppliers share bill no 101 on the same day; only Supplier B's row matches this purchase
+        linked, log_generation, _ = self.lookup(
+            [
+                {
+                    "docNo": "101",
+                    "status": "ACT",
+                    "ewbNo": 111,
+                    "ewbDate": "05/01/2026",
+                    "docDate": "05/01/2026",
+                },
+                {
+                    "docNo": "101",
+                    "status": "ACT",
+                    "ewbNo": 222,
+                    "ewbDate": "05/01/2026",
+                    "docDate": "05/01/2026",
+                },
+            ],
+            docname="PINV-TEST",
+            doctype="Purchase Invoice",
+            bill_no="101",
+            bill_date="2026-01-05",
+            supplier_gstin="29ABCDE1234F1Z5",
+            company_gstin="24ABCDE1234F1Z5",
+            base_grand_total=1000,
+            details_by_ewb_no={
+                111: {"fromGstin": "29ZZZZZ9999Z9Z9"},
+                222: {
+                    "fromGstin": "29ABCDE1234F1Z5",
+                    "toGstin": "24ABCDE1234F1Z5",
+                    "docType": "INV",
+                    "totInvValue": 1000,
+                },
+            },
+        )
+
+        self.assertTrue(linked)
+        self.assertEqual(log_generation.call_args.args[1]["ewayBillNo"], 222)
+        self.assertEqual(self.create_mock.return_value.get_e_waybill.call_count, 2)
+
+    def test_multiple_full_matches_link_nothing(self):
+        linked, log_generation, _ = self.lookup(
+            [
+                {
+                    "docNo": "SINV-TEST",
+                    "status": "ACT",
+                    "ewbNo": 111,
+                    "ewbDate": "05/01/2026",
+                    "docDate": "05/01/2026",
+                },
+                {
+                    "docNo": "SINV-TEST",
+                    "status": "ACT",
+                    "ewbNo": 222,
+                    "ewbDate": "05/01/2026",
+                    "docDate": "05/01/2026",
+                },
+            ],
+            posting_date="2026-01-05",
+            company_gstin="24ABCDE1234F1Z5",
+            billing_address_gstin="29ABCDE1234F1Z5",
+            base_grand_total=500,
+        )
+
+        self.assertFalse(linked)
+        log_generation.assert_not_called()
+
+    def test_docdate_mismatch_is_ignored_without_details_call(self):
+        linked, log_generation, _ = self.lookup(
+            [
+                {
+                    "docNo": "SINV-TEST",
+                    "status": "ACT",
+                    "ewbNo": 123,
+                    "ewbDate": "05/01/2026",
+                    "docDate": "04/01/2026",
+                }
+            ],
+            posting_date="2026-01-05",
+        )
+
+        self.assertFalse(linked)
+        log_generation.assert_not_called()
+        self.create_mock.return_value.get_e_waybill.assert_not_called()
+
+    def test_amount_mismatch_is_not_linked(self):
+        linked, log_generation, _ = self.lookup(
+            [
+                {
+                    "docNo": "SINV-TEST",
+                    "status": "ACT",
+                    "ewbNo": 123,
+                    "ewbDate": "05/01/2026",
+                    "docDate": "05/01/2026",
+                }
+            ],
+            posting_date="2026-01-05",
+            base_grand_total=500,
+            details_by_ewb_no={123: {"totInvValue": 999}},
+        )
+
+        self.assertFalse(linked)
+        log_generation.assert_not_called()
 
     def test_empty_day_is_an_empty_list(self):
         # portal errors on a day with none, callers should just see []

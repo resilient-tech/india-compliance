@@ -10,6 +10,7 @@ from frappe.utils import (
     add_to_date,
     cint,
     escape_html,
+    flt,
     format_date,
     get_datetime,
     get_datetime_str,
@@ -37,6 +38,7 @@ from india_compliance.gst_india.constants import (
 )
 from india_compliance.gst_india.constants.e_waybill import (
     ADDRESS_FIELDS,
+    ADDRESS_GSTIN_FIELD_MAP,
     BUYING_DOCTYPES,
     CANCEL_REASON_CODES,
     CONSIGNMENT_STATUS,
@@ -826,17 +828,29 @@ def find_matching_e_waybill(*, doctype: str, docname: str, e_waybill_date: str):
     """Permission check not required as load_doc checks permissions."""
     doc = load_doc(doctype, docname, "submit")
 
-    if not link_matching_e_waybill(doc, e_waybill_date):
+    matches = _get_matching_e_waybill_rows(doc, e_waybill_date)
+
+    if len(matches) == 1:
+        _link_e_waybill(doc, matches[0])
+        return send_updated_doc(doc)
+
+    if len(matches) > 1:
         frappe.msgprint(
-            _(
-                "We couldn't find a matching e-Waybill for the date {0}. Please verify the date and try again."
-            ).format(frappe.bold(format_date(e_waybill_date))),
+            _("Multiple e-Waybills match this document: {0}. Please link the correct one manually.").format(
+                ", ".join(str(row.get("ewbNo")) for row in matches)
+            ),
             _("Warning"),
             indicator="yellow",
         )
         return
 
-    return send_updated_doc(doc)
+    frappe.msgprint(
+        _(
+            "We couldn't find a matching e-Waybill for the date {0}. Please verify the date and try again."
+        ).format(frappe.bold(format_date(e_waybill_date))),
+        _("Warning"),
+        indicator="yellow",
+    )
 
 
 def get_e_waybill_doc_no(doc):
@@ -848,25 +862,149 @@ def get_e_waybill_doc_no(doc):
 
 
 def link_matching_e_waybill(doc, e_waybill_date):
-    """Link this doc's active e-Waybill for the date, if the portal has one. True when linked."""
-    response = EWaybillAPI.create(doc).get_e_waybills_by_date(format_date(e_waybill_date, "dd/mm/yyyy"))
+    """Link this doc's active e-Waybill for the date, if exactly one fully matches. True when linked."""
+    matches = _get_matching_e_waybill_rows(doc, e_waybill_date)
 
-    doc_no = get_e_waybill_doc_no(doc)
-    result = next(
-        (row for row in response if row.get("docNo") == doc_no and row.get("status") == "ACT"), None
-    )
-
-    if not result:
+    if len(matches) != 1:
         return False
 
-    result = frappe._dict(result)
+    _link_e_waybill(doc, matches[0])
+    return True
+
+
+def _link_e_waybill(doc, row):
+    result = frappe._dict(row)
 
     # to the shape log_and_process expects for generation without IRN
     result["ewayBillNo"] = result["ewbNo"]
     result["ewayBillDate"] = result["ewbDate"]
 
     log_and_process_e_waybill_generation(doc, result)
+
+
+def _get_matching_e_waybill_rows(doc, e_waybill_date):
+    """Active e-Waybills for the date that fully match doc.
+
+    Rows from GetEwayBillsByDate carry only docNo/docDate, which another supplier can
+    share, so each candidate is verified with GetEwayBill against the document's
+    from/to GSTINs, docType and total invoice value.
+    """
+    api = EWaybillAPI.create(doc)
+    response = api.get_e_waybills_by_date(format_date(e_waybill_date, "dd/mm/yyyy"))
+
+    doc_no = get_e_waybill_doc_no(doc)
+    doc_date = _get_ewaybill_lookup_doc_date(doc)
+
+    matches = []
+    for row in response or []:
+        if row.get("docNo") != doc_no or row.get("status") != "ACT":
+            continue
+
+        row_date = _parse_ewaybill_date(row.get("docDate"))
+        if doc_date and row_date and row_date != doc_date:
+            continue
+
+        details = api.get_e_waybill(row.get("ewbNo"))
+        if _is_matching_e_waybill_details(doc, details):
+            matches.append(row)
+
+    return matches
+
+
+def _is_matching_e_waybill_details(doc, details):
+    if not details:
+        return False
+
+    from_gstin, to_gstin = _get_expected_ewaybill_gstins(doc)
+    if from_gstin and details.get("fromGstin") != from_gstin:
+        return False
+
+    if to_gstin and details.get("toGstin") != to_gstin:
+        return False
+
+    expected_doc_type = _get_expected_ewaybill_doc_type(doc)
+    if expected_doc_type and details.get("docType") != expected_doc_type:
+        return False
+
+    expected_total = _get_expected_ewaybill_total(doc)
+    if expected_total is not None and flt(details.get("totInvValue"), 2) != flt(expected_total, 2):
+        return False
+
     return True
+
+
+def _get_ewaybill_lookup_doc_date(doc):
+    """Date the portal records as docDate: bill_date for a purchase, posting/transaction date otherwise."""
+    date = doc.get("bill_date") if doc.doctype == "Purchase Invoice" else None
+    date = date or doc.get("posting_date") or doc.get("transaction_date")
+    return getdate(date) if date else None
+
+
+def _parse_ewaybill_date(value):
+    if not value:
+        return None
+
+    try:
+        return datetime.strptime(str(value), "%d/%m/%Y").date()
+    except ValueError:
+        return None
+
+
+def _get_expected_ewaybill_gstins(doc):
+    address_fields = ADDRESS_FIELDS.get(doc.doctype) or {}
+
+    def gstin_for(address_field):
+        gstin_fieldname = ADDRESS_GSTIN_FIELD_MAP.get(address_field)
+        gstin = doc.get(gstin_fieldname) if gstin_fieldname else None
+        # Only compare determinable GSTINs; URP/SEZ/overseas registrations differ on the portal
+        return gstin if gstin and len(str(gstin)) == 15 else None
+
+    return gstin_for(address_fields.get("bill_from")), gstin_for(address_fields.get("bill_to"))
+
+
+def _get_expected_ewaybill_doc_type(doc):
+    # Same defaults as EWaybillData.update_transaction_details, plus its BIL exceptions
+    if doc.get("gst_category") and is_foreign_doc(doc) and not doc.get("is_export_with_gst"):
+        return "BIL"
+
+    items = doc.get("items") or []
+    if (
+        doc.doctype in ("Sales Invoice", "Purchase Invoice")
+        and not doc.get("is_return")
+        and items
+        and all(getattr(item, "gst_treatment", None) not in TAXABLE_GST_TREATMENTS for item in items)
+    ):
+        return "BIL"
+
+    doc_types = {
+        ("Sales Invoice", 0): "INV",
+        ("Sales Invoice", 1): "CHL",
+        ("Delivery Note", 0): "CHL",
+        ("Delivery Note", 1): "CHL",
+        ("Purchase Invoice", 0): "INV",
+        ("Purchase Invoice", 1): "OTH",
+        ("Purchase Receipt", 0): "INV",
+        ("Purchase Receipt", 1): "CHL",
+        ("Stock Entry", 0): "CHL",
+        ("Stock Entry", 1): "CHL",
+        ("Subcontracting Receipt", 0): "CHL",
+        ("Subcontracting Receipt", 1): "CHL",
+        ("Asset Movement", 0): "CHL",
+        ("Asset Movement", 1): "CHL",
+    }
+
+    return doc_types.get((doc.doctype, int(is_inward_transaction(doc))))
+
+
+def _get_expected_ewaybill_total(doc):
+    grand_total_fieldname = (
+        "base_grand_total" if doc.get("disable_rounded_total", 1) else "base_rounded_total"
+    )
+    total = doc.get(grand_total_fieldname)
+    if total is None:
+        total = doc.get("grand_total")
+
+    return abs(flt(total)) if total is not None else None
 
 
 @frappe.whitelist()
