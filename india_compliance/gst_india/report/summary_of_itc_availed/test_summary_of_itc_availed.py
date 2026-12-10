@@ -8,6 +8,7 @@ from india_compliance.gst_india.doctype.bill_of_entry.bill_of_entry import (
 from india_compliance.gst_india.doctype.isd_distribution_invoice.test_isd_distribution_invoice import (
     create_recipient_invoice,
     make_isd_pi,
+    make_pos_restricted_isd_pi,
     make_source_item,
     setup_isd_fixtures,
 )
@@ -196,7 +197,10 @@ class TestSummaryOfITCAvailed(IntegrationTestCase):
         Table 4(a) on the portal, so Summary of ITC Availed must leave it out as well."""
 
         def domestic_total_all_heads():
-            _, data = execute(_filters(getdate()))
+            filters = _filters(getdate())
+            # the invoice is billed to the ISD registration, not the filter GSTIN
+            filters.pop("company_gstin")
+            _, data = execute(filters)
             return sum(
                 (row.get("igst_amount") or 0) + (row.get("cgst_amount") or 0) + (row.get("sgst_amount") or 0)
                 for row in data
@@ -205,7 +209,7 @@ class TestSummaryOfITCAvailed(IntegrationTestCase):
 
         before = domestic_total_all_heads()
 
-        pi = make_isd_pi(self.isd_address.name, inter_state=True)
+        pi = make_pos_restricted_isd_pi(self.isd_address.name)
         self.assertEqual(pi.ineligibility_reason, "ITC restricted due to PoS rules")
         self.assertEqual(pi.is_isd_applicable, 1)
 

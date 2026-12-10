@@ -257,6 +257,17 @@ def make_ineligible_isd_pi(billing_address, **kwargs):
     return make_isd_pi(billing_address, **kwargs)
 
 
+def make_pos_restricted_isd_pi(billing_address, **kwargs):
+    """An ISD-applicable Purchase Invoice whose place of supply (Karnataka) differs from the
+    ISD's state (Gujarat), so its ITC is restricted due to PoS rules (#5380). The ordinary
+    inter-state factory cannot be used here: its PoS follows the billing address, and that
+    invoice stays distributable (see test_igst_pi_same_state_distribution_stays_igst)."""
+    kwargs.setdefault("is_in_state", False)
+    kwargs.setdefault("is_out_state", True)
+    kwargs.setdefault("place_of_supply", "29-Karnataka")
+    return make_isd_pi(billing_address, **kwargs)
+
+
 # ---------------------------------------------------------------------------
 # GL helpers (module level so the ISD Recipient Invoice tests can reuse them)
 # ---------------------------------------------------------------------------
@@ -795,7 +806,7 @@ class IntegrationTestISDDistributionInvoice(IntegrationTestCase):
     def test_pos_restricted_invoice_is_applicable_but_not_distributable(self):
         """PoS-restricted credit belongs in GSTR-6 Table 3 but is never distributed (#5380):
         the portal leaves it out of Table 4(a), so Rule 39(1)(b) caps distribution at zero for it."""
-        pos_pi = make_isd_pi(self.isd_address.name, inter_state=True)
+        pos_pi = make_pos_restricted_isd_pi(self.isd_address.name)
         self.assertEqual(pos_pi.ineligibility_reason, "ITC restricted due to PoS rules")
         self.assertEqual(pos_pi.is_isd_applicable, 1)
 
@@ -1560,7 +1571,7 @@ class IntegrationTestISDBulkDistribution(IntegrationTestCase):
         self.assertFalse(expected)
 
     def test_pos_restricted_invoice_is_not_distributed_in_bulk(self):
-        self.bulk_pi = make_isd_pi(self.isd_address.name, inter_state=True)
+        self.bulk_pi = make_pos_restricted_isd_pi(self.isd_address.name)
         self.assertEqual(self.bulk_pi.ineligibility_reason, "ITC restricted due to PoS rules")
         self.assertEqual(self.bulk_pi.is_isd_applicable, 1)
 
