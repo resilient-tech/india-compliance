@@ -41,7 +41,9 @@ frappe.ui.form.on(DOCTYPE, {
     },
 
     after_save(frm) {
-        if (is_e_waybill_applicable(frm) && !is_e_waybill_generatable(frm))
+        const party_address =
+            frm.doc.purpose === "Receipt" ? frm.doc.bill_from_address : frm.doc.bill_to_address;
+        if (is_e_waybill_applicable(frm) && !party_address)
             frappe.show_alert(
                 {
                     message: __("Party Address is required to create e-Waybill"),

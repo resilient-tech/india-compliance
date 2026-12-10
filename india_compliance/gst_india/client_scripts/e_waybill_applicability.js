@@ -56,11 +56,19 @@ class EwaybillApplicability {
         return is_ewb_applicable;
     }
 
+    get_e_waybill_doc_no() {
+        // mirrors get_e_waybill_doc_no on the server: the number sent to the portal
+        const doc = this.frm.doc;
+        if (doc.doctype === "Purchase Invoice" && !doc.is_return) return doc.bill_no || doc.name;
+
+        return doc.name;
+    }
+
     is_e_waybill_generatable(show_message = false) {
         let is_ewb_applicable = this.is_e_waybill_applicable(show_message);
         let message_list = [];
 
-        let is_invalid_invoice_number = india_compliance.validate_invoice_number(this.frm.doc.name);
+        let is_invalid_invoice_number = india_compliance.validate_invoice_number(this.get_e_waybill_doc_no());
 
         if (is_invalid_invoice_number.length > 0) {
             is_ewb_applicable = false;
