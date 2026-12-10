@@ -699,16 +699,33 @@ def enqueue_update_e_waybill(
 
 
 def _update_e_waybill_in_background(*, doctype, docname, values, vehicle, transporter):
-    """Run vehicle then transporter update in one job, preserving portal ordering."""
+    """Run vehicle then transporter update in one job, preserving portal ordering.
+
+    Each step runs in a savepoint: the actions db_set vehicle/transporter fields before
+    calling the portal, and a portal rejection must roll those writes back (the sync
+    request path did this via request rollback; run_or_report_failure commits instead).
+    An earlier successful step is kept when a later step fails.
+    """
     if vehicle:
         vehicle_values = frappe._dict(frappe.parse_json(values))
         if transporter:
             # fetch after the transporter update instead, as the sequential dialog flow did
             vehicle_values.update_e_waybill_data = 0
-        update_vehicle_info(doctype=doctype, docname=docname, values=vehicle_values)
+
+        frappe.db.savepoint("ewaybill_vehicle_update")
+        try:
+            update_vehicle_info(doctype=doctype, docname=docname, values=vehicle_values)
+        except Exception:
+            frappe.db.rollback(save_point="ewaybill_vehicle_update")
+            raise
 
     if transporter:
-        update_transporter(doctype=doctype, docname=docname, values=values)
+        frappe.db.savepoint("ewaybill_transporter_update")
+        try:
+            update_transporter(doctype=doctype, docname=docname, values=values)
+        except Exception:
+            frappe.db.rollback(save_point="ewaybill_transporter_update")
+            raise
 
 
 @frappe.whitelist()
@@ -719,7 +736,7 @@ def enqueue_extend_validity(*, doctype: str, docname: str, values: str | dict | 
     """
     doc = load_doc(doctype, docname, "submit")
     run_after_response_or_enqueue(
-        extend_validity,
+        _extend_validity_in_background,
         doc,
         _("e-Waybill validity extension failed"),
         doctype=doctype,
@@ -727,6 +744,26 @@ def enqueue_extend_validity(*, doctype: str, docname: str, values: str | dict | 
         values=frappe.as_json(frappe.parse_json(values)),
     )
     frappe.msgprint(_("e-Waybill validity extension will complete in the background shortly."), alert=True)
+
+
+def _extend_validity_in_background(*, doctype, docname, values):
+    """Extend validity in a job: roll back saved transport fields on portal rejection
+    (as the sync request path did), and publish the updated doc on success, since
+    extend_validity's send_updated_doc is a no-op outside a request."""
+    frappe.db.savepoint("ewaybill_extend_validity")
+    try:
+        updated = extend_validity(doctype=doctype, docname=docname, values=values)
+    except Exception:
+        frappe.db.rollback(save_point="ewaybill_extend_validity")
+        raise
+
+    notify_user(
+        _("e-Waybill validity extended successfully"),
+        indicator="green",
+        alert=True,
+        doc=frappe.get_doc(doctype, docname),
+    )
+    return updated
 
 
 def get_e_waybills_to_extend():

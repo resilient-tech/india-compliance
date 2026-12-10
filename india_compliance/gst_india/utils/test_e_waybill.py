@@ -49,6 +49,7 @@ from india_compliance.gst_india.utils.e_invoice import (
 )
 from india_compliance.gst_india.utils.e_waybill import (
     EWaybillData,
+    _extend_validity_in_background,
     _generate_e_waybill,
     _get_e_waybill_threshold,
     _update_e_waybill_in_background,
@@ -57,7 +58,6 @@ from india_compliance.gst_india.utils.e_waybill import (
     enqueue_cancel_e_waybill,
     enqueue_extend_validity,
     enqueue_update_e_waybill,
-    extend_validity,
     fetch_e_waybill_data,
     generate_e_waybill,
     get_e_waybills_to_extend,
@@ -298,8 +298,25 @@ class TestEWaybill(IntegrationTestCase):
 
         load_doc.assert_called_once_with("Sales Invoice", "SI-TEST", "submit")
         args, kwargs = enqueue.call_args
-        self.assertIs(args[0], extend_validity)
+        self.assertIs(args[0], _extend_validity_in_background)
         self.assertEqual(kwargs["docname"], "SI-TEST")
+
+    def test_extend_validity_in_background_rolls_back_on_failure(self):
+        """A portal rejection rolls back the transport fields saved before the call (#5422)."""
+        module = "india_compliance.gst_india.utils.e_waybill"
+        with (
+            patch(f"{module}.extend_validity", side_effect=frappe.ValidationError("rejected")),
+            patch.object(frappe.db, "rollback") as rollback,
+        ):
+            self.assertRaises(
+                frappe.ValidationError,
+                _extend_validity_in_background,
+                doctype="Sales Invoice",
+                docname="SI-TEST",
+                values="{}",
+            )
+
+        rollback.assert_called_once_with(save_point="ewaybill_extend_validity")
 
     def test_enqueue_update_e_waybill_queues_background_job(self):
         module = "india_compliance.gst_india.utils.e_waybill"
@@ -343,6 +360,27 @@ class TestEWaybill(IntegrationTestCase):
         # fetch is deferred to the transporter step, as in the sequential dialog flow
         vehicle_values = update_vehicle.call_args.kwargs["values"]
         self.assertEqual(frappe.parse_json(vehicle_values).get("update_e_waybill_data"), 0)
+
+    def test_update_e_waybill_in_background_rolls_back_failed_vehicle_step(self):
+        """A rejected vehicle update rolls back its writes and skips the transporter step."""
+        module = "india_compliance.gst_india.utils.e_waybill"
+        with (
+            patch(f"{module}.update_vehicle_info", side_effect=frappe.ValidationError("rejected")),
+            patch(f"{module}.update_transporter") as update_transporter,
+            patch.object(frappe.db, "rollback") as rollback,
+        ):
+            self.assertRaises(
+                frappe.ValidationError,
+                _update_e_waybill_in_background,
+                doctype="Sales Invoice",
+                docname="SI-TEST",
+                values='{"vehicle_no": "GJ01AA1234"}',
+                vehicle=1,
+                transporter=1,
+            )
+
+        update_transporter.assert_not_called()
+        rollback.assert_called_once_with(save_point="ewaybill_vehicle_update")
 
     @change_settings("GST Settings", {"fetch_e_waybill_data": 1})
     @responses.activate

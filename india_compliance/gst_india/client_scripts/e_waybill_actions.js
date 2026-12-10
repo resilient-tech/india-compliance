@@ -1022,7 +1022,9 @@ async function show_update_e_waybill_dialog(frm, { vehicle = false, transporter 
         primary_action(values) {
             if (both && values.page === "vehicle") return show_page("transporter");
 
-            update_e_waybill(frm, values, steps).then(() => d.hide());
+            // returning the promise makes Frappe disable the button until the enqueue
+            // request finishes, so a double click cannot queue the update twice
+            return update_e_waybill(frm, values, steps).then(() => d.hide());
         },
     });
     // HACK!
