@@ -1008,6 +1008,10 @@ class ImportDialog {
             file_path,
         });
 
+        // the attachment may have changed while the request was pending; the
+        // newer onchange call owns the dialog state now
+        if (this.dialog.get_value("attach_file") !== file_path) return;
+
         if (!message?.period) {
             this.dialog.get_field("attach_file").clear_attachment();
             frappe.throw(
