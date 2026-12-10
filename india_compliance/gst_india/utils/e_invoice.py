@@ -312,7 +312,10 @@ def _generate_e_invoice_in_background(docname: str, doctype: str = "Sales Invoic
         frappe.throw(message)
 
     otp_message = _(
-        "An e-Invoice already exists for this document, but its details are older than two days and can only be fetched from the GST Portal after OTP authentication. Please authenticate the OTP (any taxpayer-portal action prompts for it) and generate the e-Invoice again."
+        "An e-Invoice already exists for this document, but its details are older than two days"
+        " and can only be fetched from the GST Portal after OTP authentication."
+        " Please authenticate the OTP (any taxpayer-portal action prompts for it)"
+        " and generate the e-Invoice again."
     )
 
     try:
@@ -335,7 +338,8 @@ def _generate_e_invoice_in_background(docname: str, doctype: str = "Sales Invoic
     if isinstance(continued, dict) and continued.get("error_code") == "2283":
         fail_with_alert(
             _(
-                "An e-Invoice already exists for this document, but its details could not be fetched from the GST Portal. Please try generating the e-Invoice again."
+                "An e-Invoice already exists for this document, but its details could not be fetched"
+                " from the GST Portal. Please try generating the e-Invoice again."
             )
         )
 
