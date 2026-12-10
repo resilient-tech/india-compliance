@@ -63,11 +63,17 @@ def section_rank(section):
 
 
 def section_totals(section, rows):
+    def signed_amount(row, field):
+        # Credit notes carry unsigned amounts in the readers; net them against debit notes
+        # so section rows show the net effect on ITC instead of adding both as plus amounts
+        amount = flt(row.get(field))
+        return -amount if row.get("doc_type") in ("Credit Note", "ISD Credit Note") else amount
+
     return {
         "section": section,
         "documents": len(rows),
-        "taxable_value": flt(sum(flt(row.get("taxable_value")) for row in rows)),
-        **{t: flt(sum(flt(row.get(t)) for row in rows)) for t in TAX_FIELDS},
+        "taxable_value": flt(sum(signed_amount(row, "taxable_value") for row in rows)),
+        **{t: flt(sum(signed_amount(row, t) for row in rows)) for t in TAX_FIELDS},
     }
 
 

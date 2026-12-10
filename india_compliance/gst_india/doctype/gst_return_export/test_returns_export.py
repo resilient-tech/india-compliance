@@ -19,6 +19,7 @@ from india_compliance.gst_india.doctype.gst_return_export.return_adapters import
     GSTR2BAdapter,
     ReturnAdapter,
     section_rank,
+    section_totals,
 )
 from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
     get_raw_return_data,
@@ -69,6 +70,41 @@ class TestSummaryHelpers(IntegrationTestCase):
 
     def test_section_rank_unknown_goes_last(self):
         self.assertEqual(section_rank("ZZZ"), len(SECTION_ORDER))
+
+    def test_section_totals_sign_credit_notes(self):
+        """Credit notes net against debit notes instead of adding as plus amounts (#5161)."""
+        rows = [
+            {"doc_type": "Debit Note", "taxable_value": 1000, "igst": 100, "cgst": 0, "sgst": 0, "cess": 0},
+            {"doc_type": "Credit Note", "taxable_value": 3000, "igst": 300, "cgst": 0, "sgst": 0, "cess": 0},
+        ]
+
+        totals = section_totals("CDNR", rows)
+
+        self.assertEqual(totals["documents"], 2)
+        self.assertEqual(totals["taxable_value"], -2000)
+        self.assertEqual(totals["igst"], -200)
+
+    def test_section_totals_sign_isd_credit_notes_only(self):
+        rows = [
+            {"doc_type": "ISD Invoice", "taxable_value": 1000, "igst": 0, "cgst": 90, "sgst": 90, "cess": 0},
+            {
+                "doc_type": "ISD Credit Note",
+                "taxable_value": 400,
+                "igst": 0,
+                "cgst": 36,
+                "sgst": 36,
+                "cess": 0,
+            },
+            {"doc_type": "Invoice", "taxable_value": 500, "igst": 90, "cgst": 0, "sgst": 0, "cess": 0},
+        ]
+
+        totals = section_totals("ISD", rows)
+
+        self.assertEqual(totals["documents"], 3)
+        self.assertEqual(totals["taxable_value"], 1100)
+        self.assertEqual(totals["cgst"], 54)
+        self.assertEqual(totals["sgst"], 54)
+        self.assertEqual(totals["igst"], 90)
 
 
 class TestRangeSummary(IntegrationTestCase):
