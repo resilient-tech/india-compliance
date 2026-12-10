@@ -29,6 +29,9 @@ from india_compliance.gst_india.utils import get_data_file_path, merge_dicts
 from india_compliance.gst_india.utils.gstr_2 import save_gstr_2a, save_gstr_2b
 from india_compliance.gst_india.utils.gstr_utils import ReturnType
 from india_compliance.gst_returns.fields.gstr2 import RawField2b as raw2b
+from india_compliance.patches.v16.clear_gst_return_section_summaries import (
+    execute as clear_gst_return_section_summaries,
+)
 
 GSTIN = "01AABCE2207R1Z5"
 PERIOD_2B = "032020"
@@ -284,6 +287,18 @@ class TestComputeSummary2B(IntegrationTestCase):
         self.assertEqual(len(summaries), 1)
         self.assertEqual(summaries[0]["period"], PERIOD_2B)
         self.assertEqual(summaries[0]["sections"], stored["sections"])
+
+    def test_clear_section_summaries_patch_rebuilds_totals(self):
+        """Cached summaries built before credit-note netting (#5161) are dropped by the
+        patch and rebuilt from stored raw data on next open."""
+        self.adapter.build_and_store_summary(PERIOD_2B)
+        log = self.adapter._log_name(PERIOD_2B)
+        self.assertTrue(frappe.db.get_value("GST Return Log", log, "section_summary"))
+
+        clear_gst_return_section_summaries()
+
+        self.assertFalse(frappe.db.get_value("GST Return Log", log, "section_summary"))
+        self.assertTrue(self.adapter.get_summaries([PERIOD_2B]))
 
     def test_sync_status_tracks_stored_payload(self):
         """Synced = raw stored; a month without raw is not synced."""
