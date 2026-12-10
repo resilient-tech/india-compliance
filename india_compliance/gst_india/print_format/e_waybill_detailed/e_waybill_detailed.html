@@ -131,7 +131,7 @@
             <div class="table-heading" >Goods Details</div>
 
             <table class="table custom-margin">
-                <tbody class="table-element">
+                <thead>
                     <tr class="bold">
                         <td>
                            HSN Code
@@ -149,6 +149,8 @@
                            Tax Rate (C + S + I + Cess + Cess Non. Advol)
                         </td>
                     </tr>
+                </thead>
+                <tbody class="table-element">
                     {% for item in data.itemList %}
                         <tr>
                             <td>
@@ -269,7 +271,7 @@
             <div class="table-heading" >Vehicle Details</div>
 
             <table class="table custom-margin">
-                <tbody class="table-element">
+                <thead>
                     <tr class="bold">
                         <td>
                             Mode
@@ -293,6 +295,8 @@
                             Multi Veh. Info (If any)
                         </td>
                     </tr>
+                </thead>
+                <tbody class="table-element">
                     {% if data.VehiclListDetails %}
                         {% for detail in data.VehiclListDetails %}
                             <tr>

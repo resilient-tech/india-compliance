@@ -54,11 +54,14 @@ td {
     padding: 5px;
 }
 
+@page {
+    margin: 10mm;
+}
+
 @media print {
     .print-format {
         padding: 0;
-        margin-top: 10mm;
-        margin-bottom: 10mm;
+        margin: 0;
     }
 }
 
@@ -122,4 +125,21 @@ td {
 
 .custom-margin {
     margin: 15px 0 20px;
+}
+
+/* Print layout (#5386) */
+.print-format thead {
+    display: table-header-group;
+}
+
+.print-format td,
+.print-format th {
+    overflow-wrap: anywhere;
+}
+
+.print-format tr,
+.print-format .table-heading,
+.print-format .middle {
+    page-break-inside: avoid;
+    break-inside: avoid;
 }

@@ -102,7 +102,7 @@
         </section>
 
         <section>
-            <div>
+            <div class="section-heading">
                 <strong>Part - A</strong>
             </div>
             <table class="table custom-margin">
@@ -206,11 +206,11 @@
 
         <section>
             {% if data.VehiclListDetails|length > 0 %}
-            <div>
+            <div class="section-heading">
                 <strong>Part - B</strong>
             </div>
             <table class="table custom-margin">
-                <tbody class="table-element">
+                <thead>
                     <tr class="bold">
                         <td>Mode</td>
                         <td>
@@ -229,6 +229,8 @@
                             (If any)
                         </td>
                     </tr>
+                </thead>
+                <tbody class="table-element">
 
                     {% for detail in data.VehiclListDetails %}
                     <tr>

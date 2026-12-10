@@ -25,11 +25,14 @@ table, th, td {
     border-collapse: collapse;
 }
 
+@page {
+    margin: 10mm;
+}
+
 @media print {
     .print-format {
         padding: 0;
-        margin-top: 10mm;
-        margin-bottom: 10mm;
+        margin: 0;
     }
 }
 
@@ -89,4 +92,21 @@ table, th, td {
 
 .custom-margin {
     margin: 5px 0 15px;
+}
+
+/* Print layout (#5386) */
+.print-format thead {
+    display: table-header-group;
+}
+
+.print-format td,
+.print-format th {
+    overflow-wrap: anywhere;
+}
+
+.print-format tr,
+.print-format .section-heading,
+.print-format .middle {
+    page-break-inside: avoid;
+    break-inside: avoid;
 }
