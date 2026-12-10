@@ -222,10 +222,12 @@ class TestGSTR3BReport(IntegrationTestCase):
 
     def test_net_input_gst_balance_from_ledger(self):
         """Input GST accounts show Debit - Credit movement for the period (#5279),
-        while the default Output type keeps the GSTR-1 behaviour (Credit - Debit)."""
-        create_purchase_invoice(is_in_state=True, rate=100, qty=1)
-        create_sales_invoice(is_in_state=True)
+        while the default Output type keeps the GSTR-1 behaviour (Credit - Debit).
 
+        Earlier tests in this class post GST entries for the same company/GSTIN/month
+        and only the class as a whole is rolled back, while setUp deletes the invoice
+        documents but not their GL entries. So assert the change from balances
+        captured before creating the invoices, not absolute totals."""
         today = getdate()
         args = {
             "company": "_Test Indian Registered Company",
@@ -233,28 +235,36 @@ class TestGSTR3BReport(IntegrationTestCase):
             "month_or_quarter": get_month(today),
             "year": today.year,
         }
-
-        input_balance = get_net_gst_liability(**args, account_type="Input")
-        self.assertEqual(input_balance["total_cgst_amount"], 9.0)
-        self.assertEqual(input_balance["total_sgst_amount"], 9.0)
-        self.assertEqual(input_balance["total_igst_amount"], 0.0)
-        self.assertEqual(input_balance["total_cess_amount"], 0.0)
-
-        output_balance = get_net_gst_liability(**args)
-        self.assertEqual(output_balance["total_cgst_amount"], 9.0)
-        self.assertEqual(output_balance["total_sgst_amount"], 9.0)
-        self.assertEqual(output_balance["total_igst_amount"], 0.0)
-        self.assertEqual(output_balance["total_cess_amount"], 0.0)
-
         # GSTR 3B Report stores quarters as labels (e.g. "Apr - Jun")
         quarters = ("Jan - Mar", "Apr - Jun", "Jul - Sep", "Oct - Dec")
         quarter = quarters[(today.month - 1) // 3]
-        quarter_balance = get_net_gst_liability(
-            **{**args, "month_or_quarter": quarter},
-            account_type="Input",
-        )
-        self.assertEqual(quarter_balance["total_cgst_amount"], 9.0)
-        self.assertEqual(quarter_balance["total_sgst_amount"], 9.0)
+        quarter_args = {**args, "month_or_quarter": quarter}
+
+        input_before = get_net_gst_liability(**args, account_type="Input")
+        output_before = get_net_gst_liability(**args)
+        quarter_before = get_net_gst_liability(**quarter_args, account_type="Input")
+
+        create_purchase_invoice(is_in_state=True, rate=100, qty=1)
+        create_sales_invoice(is_in_state=True)
+
+        def assert_delta(after, before, tax_type, amount):
+            self.assertEqual(flt(after[f"total_{tax_type}_amount"] - before[f"total_{tax_type}_amount"]), amount)
+
+        input_balance = get_net_gst_liability(**args, account_type="Input")
+        assert_delta(input_balance, input_before, "cgst", 9.0)
+        assert_delta(input_balance, input_before, "sgst", 9.0)
+        assert_delta(input_balance, input_before, "igst", 0.0)
+        assert_delta(input_balance, input_before, "cess", 0.0)
+
+        output_balance = get_net_gst_liability(**args)
+        assert_delta(output_balance, output_before, "cgst", 9.0)
+        assert_delta(output_balance, output_before, "sgst", 9.0)
+        assert_delta(output_balance, output_before, "igst", 0.0)
+        assert_delta(output_balance, output_before, "cess", 0.0)
+
+        quarter_balance = get_net_gst_liability(**quarter_args, account_type="Input")
+        assert_delta(quarter_balance, quarter_before, "cgst", 9.0)
+        assert_delta(quarter_balance, quarter_before, "sgst", 9.0)
 
     def test_gst_rounding(self):
         gst_settings = frappe.get_cached_doc("GST Settings")

@@ -157,21 +157,23 @@ async function set_input_gst_balances(frm) {
         CESS: gst_balance["total_cess_amount"] || 0,
     };
 
+    const currency = erpnext.get_currency(company);
+
     const ledger_balance_cards = Object.entries(net_transactions)
         .map(
             ([type, net_amount]) => `
             <div>
-                <h5>${type} Account</h5>
+                <h5>${type} ${__("Account")}</h5>
                 <h4 class="text-center">
-                    ${format_currency(net_amount)}</h4>
+                    ${format_currency(net_amount, currency)}</h4>
             </div>`,
         )
         .join("");
 
     placeholder.html(`
         <div class="m-2 text-center" style="font-size: 13px">
-            <span>Net Input GST Balance (Debit - Credit) as per ledger</span>
-            <span class="text-muted">(includes set-off and reversal entries, so it may differ from Table 4 ITC)</span>
+            <span>${__("Net Input GST Balance (Debit - Credit) as per ledger")}</span>
+            <span class="text-muted">${__("(includes set-off and reversal entries, so it may differ from Table 4 ITC)")}</span>
         </div>
         <div class="m-3 d-flex justify-content-around align-items-center">
             ${ledger_balance_cards}

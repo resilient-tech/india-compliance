@@ -22,6 +22,7 @@ from india_compliance.gst_india.utils import (
     MONTHS,
     get_gst_accounts_by_type,
     get_period,
+    validate_company_access,
     validate_gstin_permission,
 )
 from india_compliance.gst_india.utils.gstin_info import (
@@ -430,6 +431,11 @@ def get_net_gst_liability(
         frappe.throw(_("Invalid account type {0}").format(frappe.bold(account_type)))
 
     frappe.has_permission("GSTR-1" if account_type == "Output" else "GSTR 3B Report", throw=True)
+
+    if account_type == "Input":
+        # has_permission above only checks the role; also enforce Company
+        # restrictions applicable to GSTR 3B Report, like the decorator does for GST Return Log
+        validate_company_access(company, "GSTR 3B Report")
 
     if month_or_quarter in MONTHS:
         from_date, to_date = get_gstr_1_from_and_to_date(month_or_quarter, year, filing_preference)
