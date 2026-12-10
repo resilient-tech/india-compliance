@@ -1,9 +1,9 @@
 import json
 
 import frappe
+from frappe.custom.doctype.custom_field.custom_field import delete_custom_fields
 
 from india_compliance.gst_india.utils import parse_datetime
-from india_compliance.utils.custom_fields import delete_custom_fields
 
 user = None
 
@@ -324,4 +324,4 @@ def delete_e_invoice_fields():
             },
         ]
     }
-    delete_custom_fields(FIELDS_TO_DELETE)
+    delete_custom_fields(FIELDS_TO_DELETE, bypass_hooks=True)

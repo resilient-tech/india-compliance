@@ -1,4 +1,6 @@
 import frappe
+from frappe.custom.doctype.custom_field.custom_field import delete_custom_fields
+from frappe.custom.doctype.property_setter.property_setter import bulk_delete_property_setters
 
 from india_compliance.gst_india.setup import (
     EDUCATION_CUSTOM_FIELDS,
@@ -8,11 +10,10 @@ from india_compliance.gst_india.setup import (
     get_all_custom_fields,
     get_property_setters,
 )
-from india_compliance.utils.custom_fields import delete_custom_fields
 
 
 def before_uninstall():
-    delete_custom_fields(get_all_custom_fields())
+    delete_custom_fields(get_all_custom_fields(), bypass_hooks=True)
     delete_hrms_custom_fields()
     delete_education_custom_fields()
     delete_healthcare_custom_fields()
@@ -22,31 +23,29 @@ def before_uninstall():
 
 
 def delete_hrms_custom_fields():
-    delete_custom_fields(HRMS_CUSTOM_FIELDS)
+    delete_custom_fields(HRMS_CUSTOM_FIELDS, bypass_hooks=True)
 
 
 def delete_education_custom_fields():
-    delete_custom_fields(EDUCATION_CUSTOM_FIELDS)
+    delete_custom_fields(EDUCATION_CUSTOM_FIELDS, bypass_hooks=True)
 
 
 def delete_healthcare_custom_fields():
-    delete_custom_fields(HEALTHCARE_CUSTOM_FIELDS)
+    delete_custom_fields(HEALTHCARE_CUSTOM_FIELDS, bypass_hooks=True)
 
 
 def delete_property_setters():
-    field_map = {
-        "doctype": "doc_type",
-        "fieldname": "field_name",
-    }
-
     property_setters = get_property_setters(include_defaults=True)
 
-    for property_setter in property_setters:
-        for key, fieldname in field_map.items():
-            if key in property_setter:
-                property_setter[fieldname] = property_setter.pop(key)
+    bulk_delete_property_setters([ps for ps in property_setters if ps.get("fieldname")], bypass_hooks=True)
 
-        frappe.db.delete("Property Setter", property_setter)
+    # DocType-level setters have no fieldname, which the bulk helper requires;
+    # delete those by exact filter, as before
+    for property_setter in property_setters:
+        if not property_setter.get("fieldname"):
+            filters = {**property_setter, "doc_type": property_setter["doctype"]}
+            del filters["doctype"]
+            frappe.db.delete("Property Setter", filters)
 
 
 def delete_accounting_dimension_fields():
@@ -56,7 +55,7 @@ def delete_accounting_dimension_fields():
     )
 
     fieldnames = frappe.get_all("Accounting Dimension", fields=["fieldname"])
-    delete_custom_fields({doctype: fieldnames for doctype in doctypes})
+    delete_custom_fields({doctype: fieldnames for doctype in doctypes}, bypass_hooks=True)
 
 
 def remove_fields_from_item_variant_settings():

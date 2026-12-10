@@ -1,6 +1,7 @@
 import click
 import frappe
 import frappe.defaults
+from frappe.custom.doctype.custom_field.custom_field import delete_custom_fields
 from frappe.query_builder import Case
 from frappe.query_builder.functions import IfNull
 from frappe.utils import get_datetime, random_string
@@ -14,9 +15,6 @@ from india_compliance.gst_india.overrides.transaction import (
 from india_compliance.gst_india.utils import (
     get_all_gst_accounts,
     get_gst_accounts_by_type,
-)
-from india_compliance.patches.post_install.update_e_invoice_fields_and_logs import (
-    delete_custom_fields,
 )
 
 TRANSACTION_ITEM_DOCTYPES = (
@@ -62,7 +60,7 @@ def execute():
     update_gst_details_for_transactions(companies)
 
     remove_old_item_variant_settings()
-    delete_custom_fields(FIELDS_TO_DELETE)
+    delete_custom_fields(FIELDS_TO_DELETE, bypass_hooks=True)
 
 
 def get_indian_companies():
