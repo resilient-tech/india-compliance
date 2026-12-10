@@ -38,10 +38,12 @@ class TestGSTR9(IntegrationTestCase):
         with patch("frappe.publish_realtime") as publish_realtime:
             self.assertEqual(gstr9.generate(COMPANY_GSTIN, YEAR, ITC_CLAIM_PERIOD), {"in_progress": True})
 
-        events = [
-            call.args[0] for call in publish_realtime.call_args_list if call.args[0].startswith("gstr9_")
-        ]
-        self.assertEqual(events, ["gstr9_progress"] * 12 + ["gstr9_generated"])
+        calls = [call for call in publish_realtime.call_args_list if call.args[0].startswith("gstr9_")]
+        self.assertEqual([call.args[0] for call in calls], ["gstr9_progress"] * 12 + ["gstr9_generated"])
+        # to everyone on the page: a colleague waiting on the same year sees it finish
+        self.assertTrue(
+            all(call.kwargs.get("docname") == "GSTR-9" and "user" not in call.kwargs for call in calls)
+        )
         self.assertEqual(frappe.db.get_value("GST Return Log", LOG_NAME, "generation_status"), "Generated")
 
         summary = gstr9.generate(COMPANY_GSTIN, YEAR, ITC_CLAIM_PERIOD)
