@@ -43,7 +43,6 @@ E_INVOICE_START_DATE = "2021-01-01"
 RETRY_E_INVOICE_E_WAYBILL_JOB = (
     "india_compliance.gst_india.utils.e_invoice.retry_e_invoice_e_waybill_generation"
 )
-AUTO_REFRESH_AUTHTOKEN_JOB = "india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_reconciliation_tool.auto_refresh_authtoken"
 
 
 class GSTSettings(Document):
@@ -67,7 +66,6 @@ class GSTSettings(Document):
 
         self.clear_api_auth_session()
         self.update_retry_e_invoice_e_waybill_scheduled_job()
-        self.update_auto_refresh_authtoken_scheduled_job()
         self.update_e_invoice_status()
         self.validate_unique_states()
 
@@ -164,17 +162,6 @@ class GSTSettings(Document):
             {"method": RETRY_E_INVOICE_E_WAYBILL_JOB},
             "stopped",
             cint(not self.enable_retry_einv_ewb_generation),
-        )
-
-    def update_auto_refresh_authtoken_scheduled_job(self):
-        if not self.has_value_changed("auto_renew_returns_login"):
-            return
-
-        frappe.db.set_value(
-            "Scheduled Job Type",
-            {"method": AUTO_REFRESH_AUTHTOKEN_JOB},
-            "stopped",
-            cint(not self.auto_renew_returns_login),
         )
 
     def get_gstin_with_credentials(self, service=None):

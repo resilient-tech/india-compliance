@@ -29,9 +29,6 @@ from india_compliance.gst_india.utils.cryptography import (
 # `expiry` is the API access period set on the portal
 AUTH_TOKEN_LIFE_MINUTES = 360
 
-# each renew is a paid call: a break under 3 hours keeps the login, an 8-hour day costs about 2 renews
-RENEW_ON_USE_AFTER_MINUTES = 180
-
 
 def otp_handler(func):
     @wraps(func)
@@ -307,6 +304,7 @@ class TaxpayerAuthenticate(BaseAPI):
             },
             {"auth_token": None, "session_ip": None},
         )
+        frappe.clear_document_cache("GST Settings")
 
         if not frappe.flags.in_test:
             frappe.db.commit()  # nosemgrep - executed in after enqueue
@@ -364,20 +362,6 @@ class TaxpayerBaseAPI(TaxpayerAuthenticate):
         otp=None,
     ):
         auth_token = self.get_auth_token()
-
-        # renew while a user works, unless the timer renews; jobs run long without a commit and side by side
-        if (
-            auth_token
-            and not otp
-            and not self.settings.auto_renew_returns_login
-            and not getattr(frappe.local, "job", None)
-            and self.session_expiry
-            < add_to_date(
-                None, minutes=AUTH_TOKEN_LIFE_MINUTES - RENEW_ON_USE_AFTER_MINUTES, as_datetime=True
-            )
-        ):
-            response = self.refresh_auth_token()
-            auth_token = None if response.error_type == "authorization_failed" else self.auth_token
 
         if not auth_token or otp:
             response = self.autheticate_with_otp(otp=otp)

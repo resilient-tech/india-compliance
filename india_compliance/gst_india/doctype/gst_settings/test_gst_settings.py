@@ -7,7 +7,6 @@ from frappe.tests import IntegrationTestCase, change_settings
 from frappe.utils.data import getdate
 
 from india_compliance.gst_india.doctype.gst_settings.gst_settings import (
-    AUTO_REFRESH_AUTHTOKEN_JOB,
     RETRY_E_INVOICE_E_WAYBILL_JOB,
 )
 
@@ -34,22 +33,12 @@ class TestGSTSettings(IntegrationTestCase):
 
             self.assertEqual(frappe.db.get_value("Scheduled Job Type", job, "stopped"), 1)
 
-    def test_auto_renew_returns_login_follows_settings(self):
-        job = frappe.db.get_value("Scheduled Job Type", {"method": AUTO_REFRESH_AUTHTOKEN_JOB})
-        self.assertTrue(job, f"Scheduled Job Type is missing for {AUTO_REFRESH_AUTHTOKEN_JOB}")
-
+    def test_auto_reconciliation_keeps_returns_login_all_day(self):
+        # its 02:00 download needs a live login
         with change_settings(
-            "GST Settings", {"enable_auto_reconciliation": 0, "auto_renew_returns_login": 0}
+            "GST Settings", {"enable_auto_reconciliation": 1, "auto_renew_returns_login": 0}
         ):
-            self.assertEqual(frappe.db.get_value("Scheduled Job Type", job, "stopped"), 1)
-
-            with change_settings("GST Settings", {"auto_renew_returns_login": 1}):
-                self.assertEqual(frappe.db.get_value("Scheduled Job Type", job, "stopped"), 0)
-
-            # auto reconciliation downloads at night, so it keeps the login renewed
-            with change_settings("GST Settings", {"enable_auto_reconciliation": 1}):
-                self.assertEqual(frappe.db.get_single_value("GST Settings", "auto_renew_returns_login"), 1)
-                self.assertEqual(frappe.db.get_value("Scheduled Job Type", job, "stopped"), 0)
+            self.assertEqual(frappe.db.get_single_value("GST Settings", "auto_renew_returns_login"), 1)
 
     def test_validate_duplicate_account(self):
         doc = frappe.get_doc("GST Settings")
