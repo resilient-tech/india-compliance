@@ -174,16 +174,6 @@ def get_report_context(company, company_gstin, month, year, period_basis=CLAIM_P
     )
 
 
-def validate_not_filed(report):
-    if report.filing_status == "Filed":
-        frappe.throw(
-            _("GSTR-3B for {0} {1} is filed. ITC Reversal and Reclaim can no longer change.").format(
-                report.month, report.year
-            ),
-            title=_("GSTR-3B Filed"),
-        )
-
-
 @frappe.whitelist()
 def create_journal_entry(
     company: str,
@@ -207,7 +197,6 @@ def create_journal_entry(
     frappe.has_permission("Journal Entry", "create", throw=True)
     frappe.has_permission("Journal Entry", "write", throw=True)
     report = get_report_context(company, company_gstin, month, year, period_basis)
-    validate_not_filed(report)
 
     last_posting_date = min(getdate(today()), report.month_end)
     if not report.month_start <= getdate(posting_date) <= last_posting_date:
