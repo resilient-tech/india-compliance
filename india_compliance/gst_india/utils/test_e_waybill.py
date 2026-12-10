@@ -405,7 +405,10 @@ class TestEWaybill(IntegrationTestCase):
             enqueue_generate_e_waybill(
                 doctype="Delivery Note",
                 docname="DN-TEST",
-                values='{"vehicle_no": "GJ01AA1234", "sub_supply_type": "Job Work", "sub_supply_desc": "Machining"}',
+                values=(
+                    '{"vehicle_no": "GJ01AA1234", "sub_supply_type": "Job Work",'
+                    ' "sub_supply_desc": "Machining"}'
+                ),
             )
             captured["action"](**captured["kwargs"])
 
@@ -471,7 +474,10 @@ class TestEWaybill(IntegrationTestCase):
         with (
             patch(f"{module}.load_doc", side_effect=[request_doc, MagicMock()]),
             patch(f"{module}.run_after_response_or_enqueue", side_effect=fake_enqueue),
-            patch(f"{module}._generate_e_waybill", side_effect=frappe.ValidationError("bad vehicle")),
+            patch(
+                f"{module}._generate_e_waybill",
+                side_effect=frappe.ValidationError("bad vehicle"),
+            ),
             patch("india_compliance.gst_india.utils.notify_user") as notify_user,
             patch.object(frappe, "log_error") as log_error,
             patch.object(frappe, "get_doc", return_value=MagicMock()),
