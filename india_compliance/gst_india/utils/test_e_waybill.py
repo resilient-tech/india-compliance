@@ -50,6 +50,7 @@ from india_compliance.gst_india.utils.e_invoice import (
 from india_compliance.gst_india.utils.e_waybill import (
     EWaybillData,
     _generate_e_waybill,
+    _generate_e_waybill_in_background,
     _get_e_waybill_threshold,
     auto_cancel_e_waybill_for_doc,
     cancel_e_waybill,
@@ -263,7 +264,12 @@ class TestEWaybill(IntegrationTestCase):
         self.assertEqual(changed.get("gst_transporter_id"), "05AAACG2140A1ZL")
 
     def test_enqueue_generate_e_waybill_queues_generation(self):
-        """Manual generation saves dialog values, then queues generate_e_waybill (#4845)."""
+        """Manual generation saves dialog values, then queues deferred generation (#4845).
+
+        Persisted dialog fields must not cross the handoff: replaying them in a
+        queued job could rewrite the doc after another queued request generated.
+        Only transient supply attributes are passed, and they are None here.
+        """
         module = "india_compliance.gst_india.utils.e_waybill"
         with (
             patch(f"{module}.load_doc") as load_doc,
@@ -281,11 +287,34 @@ class TestEWaybill(IntegrationTestCase):
         update_transaction.assert_called_once()
         enqueue.assert_called_once()
         args, kwargs = enqueue.call_args
-        self.assertIs(args[0], generate_e_waybill)
+        self.assertIs(args[0], _generate_e_waybill_in_background)
         self.assertEqual(kwargs["doctype"], "Sales Invoice")
         self.assertEqual(kwargs["docname"], "SI-TEST")
-        # values pass through so the worker re-applies them (transient supply-type attrs)
-        self.assertEqual(frappe.parse_json(kwargs["values"]), {"vehicle_no": "GJ01AA1234"})
+        self.assertNotIn("values", kwargs)
+        self.assertIsNone(kwargs["sub_supply_type"])
+        self.assertIsNone(kwargs["sub_supply_desc"])
+
+    def test_enqueue_generate_e_waybill_passes_transient_supply_attributes(self):
+        """Delivery Note supply selection crosses as transients, not raw values (#4845)."""
+        from india_compliance.gst_india.constants.e_waybill import SUB_SUPPLY_TYPES
+
+        module = "india_compliance.gst_india.utils.e_waybill"
+        with (
+            patch(f"{module}.load_doc"),
+            patch(f"{module}.update_transaction"),
+            patch(f"{module}.commit"),
+            patch(f"{module}.run_after_response_or_enqueue") as enqueue,
+        ):
+            enqueue_generate_e_waybill(
+                doctype="Delivery Note",
+                docname="DN-TEST",
+                values='{"sub_supply_type": "Others", "sub_supply_desc": "Job work"}',
+            )
+
+        kwargs = enqueue.call_args.kwargs
+        self.assertEqual(kwargs["sub_supply_type"], SUB_SUPPLY_TYPES["Others"])
+        self.assertEqual(kwargs["sub_supply_desc"], "Job work")
+        self.assertNotIn("values", kwargs)
 
     def test_enqueue_generate_e_waybill_without_values_skips_update(self):
         module = "india_compliance.gst_india.utils.e_waybill"
@@ -298,7 +327,63 @@ class TestEWaybill(IntegrationTestCase):
 
         update_transaction.assert_not_called()
         enqueue.assert_called_once()
-        self.assertIsNone(enqueue.call_args.kwargs["values"])
+        kwargs = enqueue.call_args.kwargs
+        self.assertIsNone(kwargs["sub_supply_type"])
+        self.assertIsNone(kwargs["sub_supply_desc"])
+
+    def test_generate_e_waybill_in_background_applies_transients(self):
+        """The deferred job applies transient supply attrs and always throws (#4845)."""
+        module = "india_compliance.gst_india.utils.e_waybill"
+        doc = MagicMock()
+        with (
+            patch(f"{module}.load_doc", return_value=doc) as load_doc,
+            patch(f"{module}._generate_e_waybill") as generate,
+        ):
+            _generate_e_waybill_in_background(
+                doctype="Delivery Note",
+                docname="DN-TEST",
+                sub_supply_type="Others",
+                sub_supply_desc="Job work",
+            )
+
+        load_doc.assert_called_once_with("Delivery Note", "DN-TEST", "submit")
+        self.assertEqual(doc._sub_supply_type, "Others")
+        self.assertEqual(doc._sub_supply_desc, "Job work")
+        generate.assert_called_once_with(doc, throw=True)
+
+    @responses.activate
+    def test_generate_e_waybill_in_background_generates_from_saved_doc(self):
+        """End to end: deferred generation uses the saved doc and portal mocks (#4845)."""
+        si = self.create_sales_invoice_for("goods_item_with_ewaybill")
+        test_data = self.e_waybill_test_data.goods_item_with_ewaybill
+
+        self._mock_e_waybill_response(
+            data=test_data.get("response_data"),
+            match_list=[
+                matchers.query_string_matcher(test_data.get("params")),
+                matchers.json_params_matcher(test_data.get("request_data")),
+            ],
+        )
+        get_e_waybill_test_data = self.e_waybill_test_data.get("get_e_waybill")
+        self._mock_e_waybill_response(
+            data=get_e_waybill_test_data.get("response_data"),
+            match_list=[
+                matchers.query_string_matcher(get_e_waybill_test_data.get("request_data")),
+            ],
+            method="GET",
+            api="getewaybill",
+        )
+
+        # as the enqueue request does: persist dialog values, then hand off
+        update_transaction(si, frappe._dict(test_data.get("values")))
+        _generate_e_waybill_in_background(doctype="Sales Invoice", docname=si.name)
+
+        self.assertDocumentEqual(
+            {
+                "name": test_data.get("response_data").get("result").get("ewayBillNo"),
+            },
+            frappe.get_doc("e-Waybill Log", {"reference_name": si.name}),
+        )
 
     @change_settings("GST Settings", {"fetch_e_waybill_data": 1})
     @responses.activate

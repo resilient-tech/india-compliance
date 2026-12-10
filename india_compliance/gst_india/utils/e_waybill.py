@@ -178,24 +178,52 @@ def enqueue_generate_e_waybill(*, doctype: str, docname: str, values: str | dict
     Permission check not required as load_doc checks permissions.
     """
     doc = load_doc(doctype, docname, "submit")
+    sub_supply_type = sub_supply_desc = None
+
     if values:
-        update_transaction(doc, frappe.parse_json(values))
+        parsed_values = frappe.parse_json(values)
+        update_transaction(doc, parsed_values)
         commit()  # save details even if generation fails
         doc.load_doc_before_save()
 
-    # Pass values through so the worker re-applies them: update_transaction sets transient
-    # _sub_supply_type/_sub_supply_desc that a fresh load_doc in the job would lose, and
-    # a present values argument keeps throw=True so failures reach run_or_report_failure's
-    # Error Log instead of the auto-generation "generate manually" path
+        # Only the transient supply attributes cross the handoff (mirroring
+        # update_transaction): persisted fields are already saved above and must
+        # not be replayed by a queued job, or a second queued request could
+        # rewrite them after the first one generated. A fresh load_doc in the
+        # worker would lose these attrs, sending an empty subSupplyType.
+        if doctype in ("Delivery Note", "Stock Entry", "Subcontracting Receipt", "Asset Movement"):
+            if parsed_values.get("sub_supply_type"):
+                sub_supply_type = SUB_SUPPLY_TYPES[parsed_values.sub_supply_type]
+        if doctype in ("Delivery Note", "Stock Entry", "Asset Movement"):
+            sub_supply_desc = parsed_values.get("sub_supply_desc")
+
     run_after_response_or_enqueue(
-        generate_e_waybill,
+        _generate_e_waybill_in_background,
         doc,
         _("e-Waybill generation failed"),
         doctype=doctype,
         docname=docname,
-        values=frappe.as_json(frappe.parse_json(values)) if values else None,
+        sub_supply_type=sub_supply_type,
+        sub_supply_desc=sub_supply_desc,
     )
     frappe.msgprint(_("e-Waybill generation will complete in the background shortly."), alert=True)
+
+
+def _generate_e_waybill_in_background(*, doctype, docname, sub_supply_type=None, sub_supply_desc=None):
+    """Generate from the saved document, applying only transient supply attributes.
+
+    Manual generation always throws, so validation failures reach
+    run_or_report_failure's Error Log instead of the auto-generation
+    throw=False "generate manually" path.
+    """
+    doc = load_doc(doctype, docname, "submit")
+
+    if sub_supply_type is not None:
+        doc._sub_supply_type = sub_supply_type
+    if sub_supply_desc is not None:
+        doc._sub_supply_desc = sub_supply_desc
+
+    _generate_e_waybill(doc, throw=True)
 
 
 def _generate_e_waybill(doc, throw=True):
