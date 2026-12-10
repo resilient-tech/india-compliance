@@ -18,8 +18,10 @@ from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import GST
 from india_compliance.gst_india.doctype.gstr_9.gstr_9_export import (
     AMOUNT_COLUMNS,
     GSTR9Exporter,
+    UploadJSON,
     download_details_excel,
     download_offline_tool_excel,
+    get_upload_json,
 )
 from india_compliance.gst_india.doctype.gstr_9.test_gstr_9 import LOG_NAME, remove_log_files
 from india_compliance.gst_india.utils import get_data_file_path
@@ -29,7 +31,11 @@ from india_compliance.gst_india.utils.gstr_9.test_gstr_9_books import (
     YEAR,
     make_fiscal_years,
 )
-from india_compliance.gst_india.utils.tests import create_sales_invoice
+from india_compliance.gst_india.utils.tests import (
+    create_itc_reversal_journal_entry,
+    create_purchase_invoice,
+    create_sales_invoice,
+)
 from india_compliance.gst_returns.fields.gstr1 import ItemField
 from india_compliance.gst_returns.fields.gstr9 import GSTR9_ROWS, HSN_ROWS, ITC_CLAIM_PERIOD
 
@@ -43,15 +49,16 @@ class TestGSTR9Export(IntegrationTestCase):
         make_fiscal_years()
 
     def setUp(self):
-        frappe.db.delete("Sales Invoice", filters={"company": COMPANY})
+        for doctype in ("Sales Invoice", "Purchase Invoice", "Journal Entry"):
+            frappe.db.delete(doctype, filters={"company": COMPANY})
         frappe.db.delete("File", {"attached_to_doctype": "GST Return Log", "attached_to_name": LOG_NAME})
         frappe.db.delete("GST Return Log", LOG_NAME)
 
-    def test_excel_downloads_workflow(self):
-        """The GSTR-9 Report no longer opens in the GSTN offline tool as if a user had typed the books in, or the
-        Details View no longer adds up to it."""
+    def test_downloads_workflow(self):
+        """The GSTR-9 Report no longer opens in the GSTN offline tool as if a user had typed the books in, the
+        upload JSON differs from what the tool writes from it, or the Details View no longer adds up to it."""
         # a year not generated yet has nothing to download
-        for download in (download_offline_tool_excel, download_details_excel):
+        for download in (download_offline_tool_excel, download_details_excel, get_upload_json):
             with self.assertRaises(frappe.ValidationError):
                 download(COMPANY_GSTIN, YEAR)
 
@@ -69,6 +76,16 @@ class TestGSTR9Export(IntegrationTestCase):
         credit_note.save().submit()
         self.make_sales_invoice(
             customer="_Test Unregistered Customer", item_code="_Test Service Item", rate=200, is_in_state=1
+        )
+
+        # ITC on inputs 6B, another reversal 7H, a purchase from a composition supplier 16A
+        self.make_purchase_invoice(rate=1000, is_in_state=1)
+        self.make_purchase_invoice(supplier="_Test Registered Composition Supplier", rate=250)
+        create_itc_reversal_journal_entry(
+            tax_amount=7,
+            ineligibility_reason="Others",
+            company_gstin=COMPANY_GSTIN,
+            posting_date="2024-11-30",
         )
 
         gstr9 = frappe.get_doc({"doctype": "GSTR-9", "company": COMPANY, "company_gstin": COMPANY_GSTIN})
@@ -131,7 +148,7 @@ class TestGSTR9Export(IntegrationTestCase):
 
         # every row of the form; each row filled from books adds up its documents, Tables 17 and 18 their HSN rows
         self.assertEqual([row["Table"] for row in summary], [row.table for row in GSTR9_ROWS])
-        self.assertEqual({row["Table"] for row in documents}, {"4A", "4B", "4I"})
+        self.assertEqual({row["Table"] for row in documents}, {"4A", "4B", "4I", "6B", "7H", "16A"})
         for row in summary:
             if not row["Source"]:
                 continue
@@ -161,8 +178,8 @@ class TestGSTR9Export(IntegrationTestCase):
 
         # Table 17: the goods net of their credit note, and the service
         self.assertEqual(
-            sorted((item["Table"], item["Quantity"], item["Taxable Value"]) for item in hsn),
-            [("17", 0, 200), ("17", 1, 100)],
+            sorted((item["Quantity"], item["Taxable Value"]) for item in hsn if item["Table"] == "17"),
+            [(0, 200), (1, 100)],
         )
 
         # a Regenerate ending between reading the summary and the books is refused, not mixed into one file
@@ -174,25 +191,93 @@ class TestGSTR9Export(IntegrationTestCase):
                 gstr9.generate(COMPANY_GSTIN, YEAR, ITC_CLAIM_PERIOD, regenerate=True)
             return data
 
-        with (
-            patch.object(GSTReturnLog, "get_json_for", regenerate_after_summary),
-            self.assertRaisesRegex(frappe.ValidationError, "regenerated while downloading"),
-        ):
-            download_offline_tool_excel(COMPANY_GSTIN, YEAR)
+        for download in (download_offline_tool_excel, download_details_excel, get_upload_json):
+            with (
+                patch.object(GSTReturnLog, "get_json_for", regenerate_after_summary),
+                self.assertRaisesRegex(frappe.ValidationError, "regenerated while downloading"),
+            ):
+                download(COMPANY_GSTIN, YEAR)
 
-        with (
-            patch.object(GSTReturnLog, "get_json_for", regenerate_after_summary),
-            self.assertRaisesRegex(frappe.ValidationError, "regenerated while downloading"),
-        ):
-            download_details_excel(COMPANY_GSTIN, YEAR)
+        # the upload JSON: what the tool writes from the GSTR-9 Report (Export_JSON)
+        response = get_upload_json(COMPANY_GSTIN, YEAR)
+        self.assertEqual(response["filename"], f"GSTR-9-{COMPANY_GSTIN}-{YEAR}.json")
+        payload = response["data"]
+        self.assertEqual((payload["gstin"], payload["fp"]), (COMPANY_GSTIN, "032025"))
+        self.assertEqual(
+            list(payload),
+            [
+                "gstin",
+                "fp",
+                "table4",
+                "table5",
+                "table6",
+                "table7",
+                "table8",
+                "table10",
+                "table16",
+                "table17",
+                "table18",
+            ],
+        )
 
-        # a year whose books file is gone, as after a restore without files, is not downloaded with empty HSN sheets
+        # amounts a row cannot carry are left out; a credit note positive; no totals
+        table4 = payload["table4"]
+        self.assertEqual(table4["b2b"], {"txval": 200, "iamt": 36, "camt": 0, "samt": 0, "csamt": 0})
+        self.assertEqual(table4["exp"], {"txval": 0, "iamt": 0, "csamt": 0})
+        self.assertEqual(table4["cr_nt"], {"txval": 100, "iamt": 18, "camt": 0, "samt": 0, "csamt": 0})
+        self.assertNotIn("amd_pos", table4)
+        self.assertEqual(payload["table5"]["zero_rtd"], {"txval": 0})
+
+        # Table 6 rows by type and described reversals are lists; the rules 42 and 43 reversal goes in rule42
+        self.assertEqual(
+            payload["table6"]["supp_non_rchrg"][0],
+            {"itc_typ": "ip", "iamt": 0, "camt": 90, "samt": 90, "csamt": 0},
+        )
+        self.assertEqual([entry["itc_typ"] for entry in payload["table6"]["iog"]], ["ip", "cg"])
+        self.assertEqual(
+            payload["table7"]["other"],
+            [{"desc": "Other reversals", "iamt": 0, "camt": 7, "samt": 7, "csamt": 0}],
+        )
+        self.assertIn("rule42", payload["table7"])
+        self.assertNotIn("rule43", payload["table7"])
+        self.assertEqual(payload["table16"], {"comp_supp": {"txval": 250}})
+
+        # HSN: no description; a service has no unit or quantity, goods carry the unit's code
+        items = {item["hsn_sc"]: item for item in payload["table17"]["items"]}
+        self.assertEqual(
+            items.pop("999900"),
+            {"hsn_sc": "999900", "txval": 200, "rt": 18, "iamt": 0, "camt": 18, "samt": 18, "csamt": 0},
+        )
+        self.assertEqual(
+            list(items.values()),
+            [
+                {
+                    "hsn_sc": "61149090",
+                    "uqc": "NOS",
+                    "qty": 1,
+                    "txval": 100,
+                    "rt": 18,
+                    "iamt": 18,
+                    "camt": 0,
+                    "samt": 0,
+                    "csamt": 0,
+                }
+            ],
+        )
+
+        # the tool refuses a negative amount in Tables 7 and 16
+        self.make_purchase_invoice(
+            supplier="_Test Registered Composition Supplier", rate=300, qty=-1, is_return=1
+        )
+        gstr9.generate(COMPANY_GSTIN, YEAR, ITC_CLAIM_PERIOD, regenerate=True)
+        with self.assertRaisesRegex(frappe.ValidationError, "16A"):
+            get_upload_json(COMPANY_GSTIN, YEAR)
+
+        # a year whose books file is gone, as after a restore without files, is not downloaded with empty HSN rows
         os.remove(get_file_doc("GST Return Log", LOG_NAME, "books").get_full_path())
-        with self.assertRaises(frappe.ValidationError):
-            download_offline_tool_excel(COMPANY_GSTIN, YEAR)
-
-        with self.assertRaises(frappe.ValidationError):
-            download_details_excel(COMPANY_GSTIN, YEAR)
+        for download in (download_offline_tool_excel, download_details_excel, get_upload_json):
+            with self.assertRaises(frappe.ValidationError):
+                download(COMPANY_GSTIN, YEAR)
 
     def test_offline_tool_template_coverage(self):
         """A sheet, row code, Type or HSN column the maps miss is left empty in every download."""
@@ -223,11 +308,29 @@ class TestGSTR9Export(IntegrationTestCase):
         # Table 6's split rows are found by their Type
         self.assertLessEqual({key for key in row_keys if "-" in key}, filled_keys)
 
+        # the JSON has a key for every row a user of the tool may type in, and none for a total
+        typed_rows = set()
+        for sheet, codes in exporter.TABLE_SHEETS.items():
+            ws = workbook[sheet]
+            columns, rows = exporter.read_table(ws, codes)
+            typed_rows.update(
+                key.partition("-")[0]
+                for row, key in rows
+                if any(not ws.cell(row, column).protection.locked for column in columns.values())
+            )
+        self.assertEqual(typed_rows, set(UploadJSON.JSON_KEYS))
+        self.assertEqual(set(UploadJSON.JSON_TABLES), {*exporter.TABLE_SHEETS, *exporter.HSN_SHEETS})
+
         for sheet in exporter.HSN_SHEETS:
             with self.subTest(sheet):
                 ws = workbook[sheet]
                 labels = column_labels(ws, header_extent(ws)[0]).values()
                 self.assertEqual([label for label in labels if label and label not in exporter.FIELDS], [])
+
+    def make_purchase_invoice(self, **data):
+        return create_purchase_invoice(
+            posting_date="2024-06-15", set_posting_time=1, itc_claim_period="062024", **data
+        )
 
     def make_sales_invoice(self, **data):
         return create_sales_invoice(
