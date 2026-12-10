@@ -344,17 +344,17 @@ DEFAULT_PROPERTIES = [
     get_options_property_setter(
         "Delivery Note",
         "naming_series",
-        ["DN-.YY.-", "DRET-.YY.-", ""],
+        ["DN-.TFY.-", "DRET-.TFY.-", ""],
     ),
     get_options_property_setter(
         "Sales Invoice",
         "naming_series",
-        ["SINV-.YY.-", "SRET-.YY.-", ""],
+        ["SINV-.TFY.-", "SRET-.TFY.-", ""],
     ),
     get_options_property_setter(
         "Purchase Invoice",
         "naming_series",
-        ["PINV-.YY.-", "PRET-.YY.-", ""],
+        ["PINV-.TFY.-", "PRET-.TFY.-", ""],
     ),
     get_options_property_setter(
         "Purchase Receipt",

@@ -248,6 +248,32 @@ class TestGSTSettings(IntegrationTestCase):
             doc.validate_e_invoice_applicable_companies,
         )
 
+    def test_naming_series_use_tfy_for_fiscal_year(self):
+        """DN/SI/PI naming series use .TFY. (fiscal year) options (#4715)."""
+        from india_compliance.gst_india.setup import create_property_setters
+
+        create_property_setters()
+
+        expected = {
+            "Delivery Note": "DN-.TFY.-",
+            "Sales Invoice": "SINV-.TFY.-",
+            "Purchase Invoice": "PINV-.TFY.-",
+            # Purchase Receipt stays on .YY. for now (see #4715)
+            "Purchase Receipt": "PR-.YY.-",
+        }
+        for doctype, option in expected.items():
+            with self.subTest(doctype=doctype):
+                options = frappe.db.get_value(
+                    "Property Setter",
+                    {
+                        "doctype": doctype,
+                        "fieldname": "naming_series",
+                        "property": "options",
+                    },
+                    "value",
+                )
+                self.assertIn(option, options or "")
+
     @change_settings("GST Settings", {"enable_e_invoice": 1})
     def test_validate_applicable_from_in_e_invoice(self):
         doc = frappe.get_doc("GST Settings")
