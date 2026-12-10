@@ -1962,6 +1962,36 @@ class TestEWaybill(IntegrationTestCase):
         self.assertEqual(e_waybill_data.get("toStateCode"), 96)
         self.assertEqual(e_waybill_data.get("actToStateCode"), 24)
 
+    @change_settings("GST Settings", {"enable_e_waybill_from_pi": 1})
+    def test_e_waybill_rejects_tds_tcs_supplier_gstin(self):
+        """NIC does not allow TDS/TCS GSTINs as Supplier GSTIN (#3930)."""
+        supplier_address = "_Test Registered Supplier-Billing-2"
+        original_category = frappe.db.get_value("Address", supplier_address, "gst_category")
+
+        def restore_category():
+            frappe.db.set_value("Address", supplier_address, "gst_category", original_category)
+            frappe.clear_document_cache("Address", supplier_address)
+
+        self.addCleanup(restore_category)
+
+        for category in ("Tax Deductor", "Tax Collector"):
+            frappe.db.set_value("Address", supplier_address, "gst_category", category)
+            frappe.clear_document_cache("Address", supplier_address)
+
+            pi = create_purchase_invoice(
+                vehicle_no="GJ07DL9009",
+                supplier_address=supplier_address,
+                billing_address="_Test Indian Registered Company-Billing",
+                is_out_state=1,
+            )
+
+            with self.subTest(category=category):
+                self.assertRaisesRegex(
+                    frappe.ValidationError,
+                    re.compile(r"cannot be used as Supplier GSTIN"),
+                    EWaybillData(pi).get_data,
+                )
+
     # helper functions
     def _generate_e_waybill(self, docname=None, doctype="Sales Invoice", test_data=None):
         """
