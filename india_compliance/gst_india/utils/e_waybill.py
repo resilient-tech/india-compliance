@@ -183,12 +183,17 @@ def enqueue_generate_e_waybill(*, doctype: str, docname: str, values: str | dict
         commit()  # save details even if generation fails
         doc.load_doc_before_save()
 
+    # Pass values through so the worker re-applies them: update_transaction sets transient
+    # _sub_supply_type/_sub_supply_desc that a fresh load_doc in the job would lose, and
+    # a present values argument keeps throw=True so failures reach run_or_report_failure's
+    # Error Log instead of the auto-generation "generate manually" path
     run_after_response_or_enqueue(
         generate_e_waybill,
         doc,
         _("e-Waybill generation failed"),
         doctype=doctype,
         docname=docname,
+        values=frappe.as_json(frappe.parse_json(values)) if values else None,
     )
     frappe.msgprint(_("e-Waybill generation will complete in the background shortly."), alert=True)
 

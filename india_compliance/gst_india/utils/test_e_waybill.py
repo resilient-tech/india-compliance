@@ -282,7 +282,10 @@ class TestEWaybill(IntegrationTestCase):
         enqueue.assert_called_once()
         args, kwargs = enqueue.call_args
         self.assertIs(args[0], generate_e_waybill)
-        self.assertEqual(kwargs, {"doctype": "Sales Invoice", "docname": "SI-TEST"})
+        self.assertEqual(kwargs["doctype"], "Sales Invoice")
+        self.assertEqual(kwargs["docname"], "SI-TEST")
+        # values pass through so the worker re-applies them (transient supply-type attrs)
+        self.assertEqual(frappe.parse_json(kwargs["values"]), {"vehicle_no": "GJ01AA1234"})
 
     def test_enqueue_generate_e_waybill_without_values_skips_update(self):
         module = "india_compliance.gst_india.utils.e_waybill"
@@ -295,6 +298,7 @@ class TestEWaybill(IntegrationTestCase):
 
         update_transaction.assert_not_called()
         enqueue.assert_called_once()
+        self.assertIsNone(enqueue.call_args.kwargs["values"])
 
     @change_settings("GST Settings", {"fetch_e_waybill_data": 1})
     @responses.activate
