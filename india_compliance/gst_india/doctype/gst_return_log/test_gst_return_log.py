@@ -14,9 +14,11 @@ from india_compliance.gst_india.doctype.gst_return_log.generate_gstr_1 import (
     ReconcileGSTR1,
 )
 from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
+    GSTReturnLog,
     add_comment_to_gst_return_log,
     get_gst_return_log,
     get_raw_return_data,
+    process_gstr_1_returns_info,
     store_raw_return_data,
 )
 from india_compliance.gst_india.doctype.gstr_1.gstr_1_export import ReconcileExcel
@@ -240,6 +242,105 @@ class TestGSTReturnLog(IntegrationTestCase):
         rows = [[cell.value for cell in row] for row in sheet.iter_rows()]
         column = rows[1].index("Tax Difference")
         self.assertEqual(sorted(row[column] for row in rows[2:]), [0, 18])
+
+    def test_gstr1_filed_upto_moves_for_log_filed_through_app(self):
+        """Filed through the app (ARN already stored), the tracker sync still moves
+        the GSTR-1 lock; a valid="N" row does not (#5140)."""
+        company = "_Test Indian Registered Company"
+        module = "india_compliance.gst_india.doctype.gst_return_log.generate_gstr_1"
+
+        original = frappe.db.get_value("GSTIN", self.GSTIN, "gstr_1_filed_upto")
+        self.addCleanup(frappe.db.set_value, "GSTIN", self.GSTIN, "gstr_1_filed_upto", original)
+        frappe.db.set_value("GSTIN", self.GSTIN, "gstr_1_filed_upto", None)
+
+        # file April through the app: API mocked, log stores Filed + ARN, lock untouched
+        log = get_gst_return_log(f"GSTR1-042099-{self.GSTIN}", filing_preference="Monthly")
+        api = Mock(request_id="test-request-id")
+        api.file_gstr_1.return_value = frappe._dict(ack_num="AA2401260000001")
+        with (
+            patch(f"{module}.verify_request_in_progress"),
+            patch(f"{module}.GSTR1API", return_value=api),
+            patch.object(GSTReturnLog, "get_json_for", return_value={}),
+        ):
+            log.file_gstr1(pan="AAQCA8719H", otp="123456", force=False)
+
+        self.assertEqual(log.reload().acknowledgement_number, "AA2401260000001")
+        self.assertFalse(frappe.db.get_value("GSTIN", self.GSTIN, "gstr_1_filed_upto"))
+
+        def filed_upto():
+            return str(frappe.db.get_value("GSTIN", self.GSTIN, "gstr_1_filed_upto"))
+
+        # tracker sync with the same ARN: the lock moves to the period's last day
+        process_gstr_1_returns_info(
+            company,
+            self.GSTIN,
+            [
+                {
+                    "rtntype": "GSTR1",
+                    "ret_prd": "042099",
+                    "status": "Filed",
+                    "valid": "Y",
+                    "arn": "AA2401260000001",
+                    "dof": "10-05-2099",
+                }
+            ],
+        )
+        self.assertEqual(filed_upto(), "2099-04-30")
+
+        # a valid="N" row for a later period does not move the lock
+        may = get_gst_return_log(f"GSTR1-052099-{self.GSTIN}", filing_preference="Monthly")
+        may.db_set({"filing_status": "Filed", "acknowledgement_number": "AA2401260000002"})
+        process_gstr_1_returns_info(
+            company,
+            self.GSTIN,
+            [
+                {
+                    "rtntype": "GSTR1",
+                    "ret_prd": "052099",
+                    "status": "Filed",
+                    "valid": "N",
+                    "arn": "AA2401260000002",
+                    "dof": "10-06-2099",
+                }
+            ],
+        )
+        self.assertEqual(filed_upto(), "2099-04-30")
+
+        # changed ARN still updates the log and moves the lock
+        process_gstr_1_returns_info(
+            company,
+            self.GSTIN,
+            [
+                {
+                    "rtntype": "GSTR1",
+                    "ret_prd": "052099",
+                    "status": "Filed",
+                    "valid": "Y",
+                    "arn": "AA2401260000099",
+                    "dof": "11-06-2099",
+                }
+            ],
+        )
+        self.assertEqual(may.reload().acknowledgement_number, "AA2401260000099")
+        self.assertEqual(filed_upto(), "2099-05-31")
+
+        # a new log from the tracker is created and moves the lock
+        process_gstr_1_returns_info(
+            company,
+            self.GSTIN,
+            [
+                {
+                    "rtntype": "GSTR1",
+                    "ret_prd": "062099",
+                    "status": "Filed",
+                    "valid": "Y",
+                    "arn": "AA2401260000100",
+                    "dof": "10-07-2099",
+                }
+            ],
+        )
+        self.assertTrue(frappe.db.exists("GST Return Log", f"GSTR1-062099-{self.GSTIN}"))
+        self.assertEqual(filed_upto(), "2099-06-30")
 
     def test_comment_names_the_user_by_email(self):
         from frappe.core.doctype.user.test_user import test_user

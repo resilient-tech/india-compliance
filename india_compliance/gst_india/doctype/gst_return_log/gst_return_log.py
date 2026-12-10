@@ -227,6 +227,11 @@ def process_gstr_1_returns_info(company, gstin, e_filed_list):
                 frappe.db.set_value(DOCTYPE, key, filing_details)
                 _update_gstr_1_filed_upto(filed_upto)
 
+            elif info.get("status") == "Filed" and info.get("valid") == "Y":
+                # the log already carries this ARN, e.g. it was filed through the
+                # app, so the lock must still move even though the log is unchanged
+                _update_gstr_1_filed_upto(filed_upto)
+
             # No updates if status is same
             continue
 
