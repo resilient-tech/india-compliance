@@ -110,3 +110,9 @@ table, th, td {
     page-break-inside: avoid;
     break-inside: avoid;
 }
+
+/* Keep headings with the table that follows them, not just intact */
+.print-format .section-heading {
+    page-break-after: avoid;
+    break-after: avoid;
+}
