@@ -248,7 +248,9 @@ class TestGSTR3BReport(IntegrationTestCase):
         create_sales_invoice(is_in_state=True)
 
         def assert_delta(after, before, tax_type, amount):
-            self.assertEqual(flt(after[f"total_{tax_type}_amount"] - before[f"total_{tax_type}_amount"]), amount)
+            self.assertEqual(
+                flt(after[f"total_{tax_type}_amount"] - before[f"total_{tax_type}_amount"]), amount
+            )
 
         input_balance = get_net_gst_liability(**args, account_type="Input")
         assert_delta(input_balance, input_before, "cgst", 9.0)
@@ -265,6 +267,24 @@ class TestGSTR3BReport(IntegrationTestCase):
         quarter_balance = get_net_gst_liability(**quarter_args, account_type="Input")
         assert_delta(quarter_balance, quarter_before, "cgst", 9.0)
         assert_delta(quarter_balance, quarter_before, "sgst", 9.0)
+
+    def test_net_input_gst_balance_unavailable_without_input_accounts(self):
+        """No Input GST accounts configured: returns None instead of throwing,
+        so the GSTR 3B Report form can render without the balance panel."""
+        today = getdate()
+        with patch(
+            "india_compliance.gst_india.doctype.gstr_1.gstr_1.get_gst_accounts_by_type",
+            return_value=frappe._dict(),
+        ):
+            balance = get_net_gst_liability(
+                company="_Test Indian Registered Company",
+                company_gstin="24AAQCA8719H1ZC",
+                month_or_quarter=get_month(today),
+                year=today.year,
+                account_type="Input",
+            )
+
+        self.assertIsNone(balance)
 
     def test_gst_rounding(self):
         gst_settings = frappe.get_cached_doc("GST Settings")

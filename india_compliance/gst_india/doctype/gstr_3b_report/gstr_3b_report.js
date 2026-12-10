@@ -148,7 +148,13 @@ async function set_input_gst_balances(frm) {
     });
 
     const gst_balance = response?.message;
-    if (!gst_balance) return;
+    if (!gst_balance) {
+        placeholder.html(`
+            <div class="m-3 text-center text-muted">
+                ${__("Net Input GST Balance is not available for this company.")}
+            </div>`);
+        return;
+    }
 
     const net_transactions = {
         IGST: gst_balance["total_igst_amount"] || 0,
@@ -163,7 +169,7 @@ async function set_input_gst_balances(frm) {
         .map(
             ([type, net_amount]) => `
             <div>
-                <h5>${type} ${__("Account")}</h5>
+                <h5>${__("{0} Account", [type])}</h5>
                 <h4 class="text-center">
                     ${format_currency(net_amount, currency)}</h4>
             </div>`,

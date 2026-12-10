@@ -453,7 +453,12 @@ def get_net_gst_liability(
             "to_date": to_date,
         }
     )
-    accounts = get_gst_accounts_by_type(company, account_type)
+    accounts = get_gst_accounts_by_type(company, account_type, throw=account_type == "Output")
+
+    if not accounts:
+        # No Input accounts configured for the company: report unavailable instead of throwing,
+        # so the GSTR 3B Report form can render without the balance panel
+        return None
 
     gl_entry = frappe.qb.DocType("GL Entry")
     balance = (
