@@ -6,6 +6,13 @@
 {%- set irn = frappe.db.get_value("Sales Invoice", {"ewaybill": data.ewbNo|string}, "irn") -%}
 {%- set e_invoice_data = frappe.db.get_value("e-Invoice Log", irn, "invoice_data") if irn else None -%}
 {%- set e_invoice_data = json.loads(e_invoice_data) if e_invoice_data else {} -%}
+{%- set ack_details = frappe.db.get_value("e-Invoice Log", irn, ["acknowledgement_number", "acknowledged_on"], as_dict=True) if irn else None -%}
+{%- if ack_details and ack_details.acknowledgement_number and not e_invoice_data.get("AckNo") -%}
+{%- set _ = e_invoice_data.update({"AckNo": ack_details.acknowledgement_number}) -%}
+{%- endif -%}
+{%- if ack_details and ack_details.acknowledged_on and not e_invoice_data.get("AckDt") -%}
+{%- set _ = e_invoice_data.update({"AckDt": ack_details.acknowledged_on}) -%}
+{%- endif -%}
 
 {% if data.supplyType == "O" %}
     {% set generated_by = data.fromTrdName %}
@@ -32,7 +39,7 @@
                 </tbody>
             </table>
 
-            {% if data.status == "CNL" %}
+            {% if data.status == "CNL" or doc.is_cancelled %}
             <div class="text-center bold cancelled-mark">CANCELLED</div>
             {% endif %}
 
@@ -55,9 +62,10 @@
                     </tr>
                     <tr>
                         <td>
-                            {% set lastVehicleDetails = data.VehiclListDetails | last if data.VehiclListDetails else None %}
+                            {# portal lists vehicle entries newest-first; the latest update is first #}
+                            {% set latestVehicleDetails = data.VehiclListDetails | first if data.VehiclListDetails else None %}
                             <span class="attribute">Mode: </span>
-                            <span class="attribute-value">{{ get_transport_mode(lastVehicleDetails.transMode) if lastVehicleDetails else "" }}</span>
+                            <span class="attribute-value">{{ get_transport_mode(latestVehicleDetails.transMode) if latestVehicleDetails else "" }}</span>
                         </td>
                         <td>
                             <span class="attribute">Approx Distance: </span>
@@ -274,7 +282,7 @@
                         </td>
                         <td style="width: 50%;">
                             <span class="attribute">Transporter Doc. No & Date:</span>
-                            <span class="attribute-value"> {{ (lastVehicleDetails.transDocNo if lastVehicleDetails else data.transDocNo) or "" }} & {{ (lastVehicleDetails.transDocDate if lastVehicleDetails else data.transDocDate) or "" }} </span>
+                            <span class="attribute-value"> {{ (latestVehicleDetails.transDocNo if latestVehicleDetails else data.transDocNo) or "" }} & {{ (latestVehicleDetails.transDocDate if latestVehicleDetails else data.transDocDate) or "" }} </span>
                         </td>
                     </tr>
                 </tbody>

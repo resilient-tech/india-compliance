@@ -1479,20 +1479,16 @@ class TestEWaybill(IntegrationTestCase):
             }
         ).insert(ignore_permissions=True)
 
+        # the class disables fetch-on-generate, so fetch portal data first
+        fetch_e_waybill_data(doctype="Sales Invoice", docname=si.name, force=True)
+        e_waybill_log.reload()
+
         data = frappe.parse_json(e_waybill_log.data)
         data.status = "CNL"
         data.transDocNo = "LR-ORIGINAL"
         data.transDocDate = "01/01/2026"
+        # portal lists vehicle entries newest-first; the latest update is first
         data.VehiclListDetails = [
-            {
-                "transMode": "1",
-                "vehicleNo": "GJ01AA1111",
-                "transDocNo": "LR-OLD",
-                "transDocDate": "02/01/2026",
-                "fromPlace": "Test City",
-                "enteredDate": "05/01/2026 12:00:00 PM",
-                "userGSTINTransin": "05AAACG2115R1ZN",
-            },
             {
                 "transMode": "1",
                 "vehicleNo": "GJ01AA2222",
@@ -1502,6 +1498,15 @@ class TestEWaybill(IntegrationTestCase):
                 "enteredDate": "05/01/2026 01:00:00 PM",
                 "userGSTINTransin": "05AAACG2115R1ZN",
                 "cewbNo": "CEWB123",
+            },
+            {
+                "transMode": "1",
+                "vehicleNo": "GJ01AA1111",
+                "transDocNo": "LR-OLD",
+                "transDocDate": "02/01/2026",
+                "fromPlace": "Test City",
+                "enteredDate": "05/01/2026 12:00:00 PM",
+                "userGSTINTransin": "05AAACG2115R1ZN",
             },
         ]
         e_waybill_log.db_set("data", frappe.as_json(data))
@@ -1521,6 +1526,31 @@ class TestEWaybill(IntegrationTestCase):
         )
         self.assertIn("CANCELLED", simple_html)
         self.assertIn("CEWB123", simple_html)
+
+        # cancellation in the app sets is_cancelled but leaves cached data active;
+        # the banner must still show (before_print does not refetch latest data)
+        data.status = "ACT"
+        e_waybill_log.db_set({"data": frappe.as_json(data), "is_cancelled": 1})
+        html = frappe.get_print(
+            "e-Waybill Log", e_waybill_log.name, print_format="e-Waybill Detailed", no_letterhead=True
+        )
+        self.assertIn("CANCELLED", html)
+
+        # manually recorded acknowledgments (no SignedInvoice) show from the log fields
+        si.db_set("irn", "TESTIRN2222222222")
+        frappe.get_doc(
+            {
+                "doctype": "e-Invoice Log",
+                "irn": "TESTIRN2222222222",
+                "acknowledgement_number": "ACK999888777",
+                "acknowledged_on": "2026-01-05 13:45:30",
+            }
+        ).insert(ignore_permissions=True)
+        simple_html = frappe.get_print(
+            "e-Waybill Log", e_waybill_log.name, print_format="e-Waybill", no_letterhead=True
+        )
+        self.assertIn("ACK999888777", simple_html)
+        self.assertIn("01:45:30 PM", simple_html)
 
         data.VehiclListDetails = None
         e_waybill_log.db_set("data", frappe.as_json(data))
