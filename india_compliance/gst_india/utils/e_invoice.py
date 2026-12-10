@@ -277,17 +277,57 @@ def enqueue_generate_e_invoice(docname: str, doctype: str = "Sales Invoice"):
     validate_e_invoice_doctype(doctype)
     doc = load_doc(doctype, docname, "submit")
 
-    # throw=True so validation failures reach run_or_report_failure's Error Log
-    # instead of the auto-generation "generate manually" path
     run_after_response_or_enqueue(
-        generate_e_invoice,
+        _generate_e_invoice_in_background,
         doc,
         _("e-Invoice generation failed"),
         docname=docname,
-        throw=True,
         doctype=doctype,
     )
     frappe.msgprint(_("e-Invoice generation will complete in the background shortly."), alert=True)
+
+
+def _generate_e_invoice_in_background(docname: str, doctype: str = "Sales Invoice"):
+    """Generate an e-Invoice in a job, continuing duplicate-IRN handling (#4845).
+
+    generate_e_invoice returns a 2283 continuation payload (instead of raising)
+    when a duplicate IRN is older than two days and its details can only be
+    fetched from the GST Portal. The dialog used to continue that payload via
+    taxpayer_api; in a job there is no browser to prompt for OTP, so continue
+    server-side and, if the taxpayer session still needs OTP authentication,
+    fail loudly (Error Log + alert) instead of silently dropping the IRN.
+    """
+    # throw=True so validation failures reach run_or_report_failure's Error Log
+    # instead of the auto-generation "generate manually" path
+    result = generate_e_invoice(docname=docname, throw=True, doctype=doctype)
+
+    if not (isinstance(result, dict) and result.get("error_code") == "2283"):
+        return result
+
+    continued = handle_duplicate_irn_error(
+        irn_data=result.get("irn_data"),
+        current_gstin=result.get("current_gstin"),
+        current_invoice_amount=result.get("current_invoice_amount"),
+        docname=result.get("docname") or docname,
+        taxpayer_api=True,
+        doctype=result.get("doctype") or doctype,
+    )
+
+    if isinstance(continued, dict) and continued.get("error_type") in ("otp_requested", "invalid_otp"):
+        frappe.throw(
+            _(
+                "An e-Invoice already exists for this document, but its details are older than two days and can only be fetched from the GST Portal after OTP authentication. Please authenticate the OTP (any taxpayer-portal action prompts for it) and generate the e-Invoice again."
+            )
+        )
+
+    if isinstance(continued, dict) and continued.get("error_code") == "2283":
+        frappe.throw(
+            _(
+                "An e-Invoice already exists for this document, but its details could not be fetched from the GST Portal. Please try generating the e-Invoice again."
+            )
+        )
+
+    return continued
 
 
 @frappe.whitelist()

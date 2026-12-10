@@ -24,6 +24,7 @@ from india_compliance.gst_india.overrides.test_transaction import (
 from india_compliance.gst_india.utils import clear_server_down, load_doc
 from india_compliance.gst_india.utils.e_invoice import (
     EInvoiceData,
+    _generate_e_invoice_in_background,
     auto_cancel_e_invoice_e_waybill,
     cancel_e_invoice,
     enqueue_cancel_e_invoice,
@@ -427,9 +428,8 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
 
         self.assertIn("GSTIN -29AAACI1195H2ZH is inactive or cancelled", str(cm.exception))
 
-    @responses.activate
     def test_enqueue_generate_e_invoice_queues_generation(self):
-        """Manual generation queues generate_e_invoice with throw=True (#4845)."""
+        """Manual generation queues the background wrapper (#4845)."""
         module = "india_compliance.gst_india.utils.e_invoice"
         with (
             patch(f"{module}.load_doc") as load_doc,
@@ -439,8 +439,55 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
 
         load_doc.assert_called_once_with("Sales Invoice", "SI-TEST", "submit")
         args, kwargs = enqueue.call_args
-        self.assertIs(args[0], generate_e_invoice)
-        self.assertEqual(kwargs, {"docname": "SI-TEST", "throw": True, "doctype": "Sales Invoice"})
+        self.assertIs(args[0], _generate_e_invoice_in_background)
+        self.assertEqual(kwargs, {"docname": "SI-TEST", "doctype": "Sales Invoice"})
+
+    def test_generate_e_invoice_in_background_continues_2283(self):
+        """A 2283 duplicate payload is continued via the taxpayer API, not dropped (#5423)."""
+        module = "india_compliance.gst_india.utils.e_invoice"
+        payload = {
+            "error_code": "2283",
+            "irn_data": {"Irn": "abc123"},
+            "current_gstin": "24AANFA2641L1ZF",
+            "current_invoice_amount": 1416.0,
+            "docname": "SI-TEST",
+            "doctype": "Sales Invoice",
+            "taxpayer_api": True,
+        }
+        with (
+            patch(f"{module}.generate_e_invoice", return_value=payload) as generate,
+            patch(f"{module}.handle_duplicate_irn_error", return_value={"Irn": "abc123"}) as handle,
+        ):
+            result = _generate_e_invoice_in_background("SI-TEST")
+
+        generate.assert_called_once_with(docname="SI-TEST", throw=True, doctype="Sales Invoice")
+        handle.assert_called_once_with(
+            irn_data={"Irn": "abc123"},
+            current_gstin="24AANFA2641L1ZF",
+            current_invoice_amount=1416.0,
+            docname="SI-TEST",
+            taxpayer_api=True,
+            doctype="Sales Invoice",
+        )
+        self.assertEqual(result, {"Irn": "abc123"})
+
+    def test_generate_e_invoice_in_background_otp_required_fails_loudly(self):
+        """OTP still needed in a job surfaces as an actionable failure (#5423)."""
+        module = "india_compliance.gst_india.utils.e_invoice"
+        payload = {"error_code": "2283", "irn_data": {"Irn": "abc123"}, "docname": "SI-TEST"}
+        with (
+            patch(f"{module}.generate_e_invoice", return_value=payload),
+            patch(
+                f"{module}.handle_duplicate_irn_error",
+                return_value={"error_type": "otp_requested", "gstin": "24AANFA2641L1ZF"},
+            ),
+        ):
+            self.assertRaisesRegex(
+                frappe.ValidationError,
+                re.compile(r"older than two days.*OTP authentication", re.S),
+                _generate_e_invoice_in_background,
+                "SI-TEST",
+            )
 
     def test_enqueue_cancel_e_invoice_queues_cancellation(self):
         module = "india_compliance.gst_india.utils.e_invoice"
@@ -455,6 +502,7 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         self.assertIs(args[0], cancel_e_invoice)
         self.assertEqual(frappe.parse_json(kwargs["values"]), {"reason": "Duplicate", "remark": ""})
 
+    @responses.activate
     def test_generate_e_invoice_with_goods_item(self):
         """Generate test e-Invoice for goods item"""
         frappe.db.set_single_value("GST Settings", {"auto_cancel_e_waybill": 0, "fetch_e_waybill_data": 0})
