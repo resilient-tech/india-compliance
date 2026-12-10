@@ -9,3 +9,8 @@ div[data-page-route="ITC Reversal and Reclaim"]:has([data-fieldname="month"] .he
 div[data-page-route="ITC Reversal and Reclaim"] .filter-selector {
     margin-bottom: 0;
 }
+
+.itc-filed-warning {
+    background: var(--surface-amber-2);
+    color: var(--ink-amber-8);
+}
