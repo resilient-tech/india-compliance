@@ -651,6 +651,84 @@ def extend_validity(
     return send_updated_doc(doc)
 
 
+@frappe.whitelist()
+def enqueue_cancel_e_waybill(*, doctype: str, docname: str, values: str | dict | frappe._dict):
+    """Queue manual e-Waybill cancellation in the background (#4845).
+
+    Permission check not required as load_doc checks permissions.
+    The before-document-cancellation flow keeps using the synchronous
+    `cancel_e_waybill`, since document cancellation depends on its result.
+    """
+    doc = load_doc(doctype, docname, "cancel")
+    run_after_response_or_enqueue(
+        cancel_e_waybill,
+        doc,
+        _("e-Waybill cancellation failed"),
+        doctype=doctype,
+        docname=docname,
+        values=frappe.as_json(frappe.parse_json(values)),
+    )
+    frappe.msgprint(_("e-Waybill cancellation will complete in the background shortly."), alert=True)
+
+
+@frappe.whitelist()
+def enqueue_update_e_waybill(
+    *,
+    doctype: str,
+    docname: str,
+    values: str | dict | frappe._dict,
+    vehicle: int = 0,
+    transporter: int = 0,
+):
+    """Queue manual vehicle/transporter updates in the background (#4845).
+
+    Permission check not required as load_doc checks permissions.
+    """
+    doc = load_doc(doctype, docname, "submit")
+    run_after_response_or_enqueue(
+        _update_e_waybill_in_background,
+        doc,
+        _("e-Waybill update failed"),
+        doctype=doctype,
+        docname=docname,
+        values=frappe.as_json(frappe.parse_json(values)),
+        vehicle=cint(vehicle),
+        transporter=cint(transporter),
+    )
+    frappe.msgprint(_("e-Waybill update will complete in the background shortly."), alert=True)
+
+
+def _update_e_waybill_in_background(*, doctype, docname, values, vehicle, transporter):
+    """Run vehicle then transporter update in one job, preserving portal ordering."""
+    if vehicle:
+        vehicle_values = frappe._dict(frappe.parse_json(values))
+        if transporter:
+            # fetch after the transporter update instead, as the sequential dialog flow did
+            vehicle_values.update_e_waybill_data = 0
+        update_vehicle_info(doctype=doctype, docname=docname, values=vehicle_values)
+
+    if transporter:
+        update_transporter(doctype=doctype, docname=docname, values=values)
+
+
+@frappe.whitelist()
+def enqueue_extend_validity(*, doctype: str, docname: str, values: str | dict | frappe._dict):
+    """Queue manual e-Waybill validity extension in the background (#4845).
+
+    Permission check not required as load_doc checks permissions.
+    """
+    doc = load_doc(doctype, docname, "submit")
+    run_after_response_or_enqueue(
+        extend_validity,
+        doc,
+        _("e-Waybill validity extension failed"),
+        doctype=doctype,
+        docname=docname,
+        values=frappe.as_json(frappe.parse_json(values)),
+    )
+    frappe.msgprint(_("e-Waybill validity extension will complete in the background shortly."), alert=True)
+
+
 def get_e_waybills_to_extend():
     e_waybill = frappe.qb.DocType("e-Waybill Log")
 

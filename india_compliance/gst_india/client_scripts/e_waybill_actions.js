@@ -751,6 +751,20 @@ function show_cancel_e_waybill_dialog(frm, { before_doc_cancel = false } = {}) {
             fields: get_cancel_e_waybill_dialog_fields(frm),
             primary_action_label: __("Cancel"),
             async primary_action(values) {
+                // standalone cancel runs in the background; before-doc-cancel stays
+                // synchronous because document cancellation depends on the result
+                if (!before_doc_cancel) {
+                    await frappe.xcall("india_compliance.gst_india.utils.e_waybill.enqueue_cancel_e_waybill", {
+                        doctype: frm.doctype,
+                        docname: frm.doc.name,
+                        values,
+                    });
+                    d.onhide = null;
+                    d.hide();
+                    resolve(true);
+                    return;
+                }
+
                 const cancelled = await cancel_on_portal(
                     frm,
                     "india_compliance.gst_india.utils.e_waybill.cancel_e_waybill",
@@ -1030,28 +1044,20 @@ async function show_update_e_waybill_dialog(frm, { vehicle = false, transporter 
 }
 
 async function update_e_waybill(frm, values, steps) {
-    const call = (method, values) =>
-        frappe.call({
-            method: `india_compliance.gst_india.utils.e_waybill.${method}`,
-            args: { doctype: frm.doctype, docname: frm.doc.name, values },
-            freeze: true,
-        });
-
     try {
         if (frm.is_dirty()) {
             Object.assign(frm.doc, await get_saved_transport_fields(frm));
             await frm._save_without_e_waybill_check("Update");
         }
 
-        // portal takes Part-B from the generator only while no transporter is assigned, so vehicle goes first
-        if (steps.vehicle) {
-            await call("update_vehicle_info", {
-                ...values,
-                update_e_waybill_data: steps.transporter ? 0 : values.update_e_waybill_data,
-            });
-            steps.vehicle = false;
-        }
-        if (steps.transporter) await call("update_transporter", values);
+        // one background job: vehicle first, then transporter (portal ordering)
+        await frappe.xcall("india_compliance.gst_india.utils.e_waybill.enqueue_update_e_waybill", {
+            doctype: frm.doctype,
+            docname: frm.doc.name,
+            values,
+            vehicle: steps.vehicle ? 1 : 0,
+            transporter: steps.transporter ? 1 : 0,
+        });
     } finally {
         frm.refresh();
     }
@@ -1224,7 +1230,7 @@ async function show_extend_validity_dialog(frm) {
         primary_action_label: __("Extend"),
         primary_action(values) {
             frappe.call({
-                method: "india_compliance.gst_india.utils.e_waybill.extend_validity",
+                method: "india_compliance.gst_india.utils.e_waybill.enqueue_extend_validity",
                 args: {
                     doctype: frm.doctype,
                     docname: frm.doc.name,

@@ -51,8 +51,13 @@ from india_compliance.gst_india.utils.e_waybill import (
     EWaybillData,
     _generate_e_waybill,
     _get_e_waybill_threshold,
+    _update_e_waybill_in_background,
     auto_cancel_e_waybill_for_doc,
     cancel_e_waybill,
+    enqueue_cancel_e_waybill,
+    enqueue_extend_validity,
+    enqueue_update_e_waybill,
+    extend_validity,
     fetch_e_waybill_data,
     generate_e_waybill,
     get_e_waybills_to_extend,
@@ -260,6 +265,84 @@ class TestEWaybill(IntegrationTestCase):
         version = frappe.get_last_doc("Version", {"ref_doctype": "Sales Invoice", "docname": si.name})
         changed = {field: new for field, _old, new in version.get_data()["changed"]}
         self.assertEqual(changed.get("gst_transporter_id"), "05AAACG2140A1ZL")
+
+    def test_enqueue_cancel_e_waybill_queues_cancellation(self):
+        module = "india_compliance.gst_india.utils.e_waybill"
+        with (
+            patch(f"{module}.load_doc") as load_doc,
+            patch(f"{module}.run_after_response_or_enqueue") as enqueue,
+        ):
+            enqueue_cancel_e_waybill(
+                doctype="Sales Invoice",
+                docname="SI-TEST",
+                values={"reason": "Duplicate", "remark": ""},
+            )
+
+        load_doc.assert_called_once_with("Sales Invoice", "SI-TEST", "cancel")
+        args, kwargs = enqueue.call_args
+        self.assertIs(args[0], cancel_e_waybill)
+        self.assertEqual(kwargs["doctype"], "Sales Invoice")
+        self.assertEqual(frappe.parse_json(kwargs["values"]), {"reason": "Duplicate", "remark": ""})
+
+    def test_enqueue_extend_validity_queues_extension(self):
+        module = "india_compliance.gst_india.utils.e_waybill"
+        with (
+            patch(f"{module}.load_doc") as load_doc,
+            patch(f"{module}.run_after_response_or_enqueue") as enqueue,
+        ):
+            enqueue_extend_validity(
+                doctype="Sales Invoice",
+                docname="SI-TEST",
+                values={"vehicle_no": "GJ01AA1234"},
+            )
+
+        load_doc.assert_called_once_with("Sales Invoice", "SI-TEST", "submit")
+        args, kwargs = enqueue.call_args
+        self.assertIs(args[0], extend_validity)
+        self.assertEqual(kwargs["docname"], "SI-TEST")
+
+    def test_enqueue_update_e_waybill_queues_background_job(self):
+        module = "india_compliance.gst_india.utils.e_waybill"
+        with (
+            patch(f"{module}.load_doc") as load_doc,
+            patch(f"{module}.run_after_response_or_enqueue") as enqueue,
+        ):
+            enqueue_update_e_waybill(
+                doctype="Sales Invoice",
+                docname="SI-TEST",
+                values={"vehicle_no": "GJ01AA1234"},
+                vehicle=1,
+                transporter=1,
+            )
+
+        load_doc.assert_called_once_with("Sales Invoice", "SI-TEST", "submit")
+        args, kwargs = enqueue.call_args
+        self.assertIs(args[0], _update_e_waybill_in_background)
+        self.assertEqual(kwargs["vehicle"], 1)
+        self.assertEqual(kwargs["transporter"], 1)
+
+    def test_update_e_waybill_in_background_runs_vehicle_before_transporter(self):
+        module = "india_compliance.gst_india.utils.e_waybill"
+        manager = MagicMock()
+        with (
+            patch(f"{module}.update_vehicle_info") as update_vehicle,
+            patch(f"{module}.update_transporter") as update_transporter,
+        ):
+            manager.attach_mock(update_vehicle, "vehicle")
+            manager.attach_mock(update_transporter, "transporter")
+
+            _update_e_waybill_in_background(
+                doctype="Sales Invoice",
+                docname="SI-TEST",
+                values='{"vehicle_no": "GJ01AA1234", "update_e_waybill_data": 1}',
+                vehicle=1,
+                transporter=1,
+            )
+
+        self.assertEqual([call[0] for call in manager.mock_calls], ["vehicle", "transporter"])
+        # fetch is deferred to the transporter step, as in the sequential dialog flow
+        vehicle_values = update_vehicle.call_args.kwargs["values"]
+        self.assertEqual(frappe.parse_json(vehicle_values).get("update_e_waybill_data"), 0)
 
     @change_settings("GST Settings", {"fetch_e_waybill_data": 1})
     @responses.activate
