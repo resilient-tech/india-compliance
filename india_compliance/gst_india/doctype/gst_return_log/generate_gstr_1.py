@@ -820,6 +820,18 @@ class GenerateGSTR1(SummarizeGSTR1, ReconcileGSTR1, AggregateInvoices):
 
 
 class FileGSTR1:
+    def _mark_as_already_filed(self, response):
+        """AUTH117 means this period is already filed on the portal (#5137).
+
+        Mark the log Filed and return True. ARN/date stay empty: the next
+        tracker sync fills them in and advances the filed-upto lock.
+        """
+        if response.get("error_type") != "already_filed":
+            return False
+
+        self.db_set({"filing_status": "Filed"})
+        return True
+
     def reset_gstr1(self, is_nil_return, force):
         verify_request_in_progress(self, force)
 
@@ -829,6 +841,9 @@ class FileGSTR1:
 
         api = GSTR1API(self)
         response = api.reset_gstr_1_data(self.return_period)
+
+        if self._mark_as_already_filed(response):
+            return {"filing_status": "Filed"}
 
         set_gstr_actions(self, "reset", response.get("reference_id"), api.request_id)
 
@@ -882,6 +897,9 @@ class FileGSTR1:
         api = GSTR1API(self)
         response = api.save_gstr_1_data(self.return_period, json_data)
 
+        if self._mark_as_already_filed(response):
+            return {"filing_status": "Filed"}
+
         set_gstr_actions(self, "upload", response.get("reference_id"), api.request_id)
 
     def process_upload_gstr1(self):
@@ -932,6 +950,9 @@ class FileGSTR1:
 
         api = GSTR1API(self)
         response = api.proceed_to_file("GSTR1", self.return_period, is_nil_return)
+
+        if self._mark_as_already_filed(response):
+            return {"filing_status": "Filed"}
 
         # Return Form already ready to be filed
         if (response.error and response.error.error_cd == "RET00003") or is_nil_return:
@@ -1014,6 +1035,9 @@ class FileGSTR1:
         summary = self.get_json_for("authenticated_summary")
         api = GSTR1API(self)
         response = api.file_gstr_1(self.return_period, summary, pan, otp)
+
+        if self._mark_as_already_filed(response):
+            return {"filing_status": "Filed"}
 
         # Latest Summary is not available. Please generate summary and try again.
         if response.error and response.error.error_cd == "RET09001":

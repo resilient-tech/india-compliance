@@ -233,6 +233,21 @@ class TestGSTR1APIErrorHandling(IntegrationTestCase):
         self.api.handle_error_response(response)
         self.assertEqual(response.error_type, "no_docs_found")
 
+    def test_auth117_is_already_filed(self):
+        # GSTR1 already filed on the portal, but not yet in the public tracker (#5137)
+        response = frappe._dict(
+            {
+                "error": {
+                    "error_cd": "AUTH117",
+                    "message": "GSTR1 is already filed for current period",
+                },
+                "status_cd": 0,
+            }
+        )
+
+        self.api.handle_error_response(response)
+        self.assertEqual(response.error_type, "already_filed")
+
     def test_unknown_error_code_raises(self):
         response = frappe._dict(
             {

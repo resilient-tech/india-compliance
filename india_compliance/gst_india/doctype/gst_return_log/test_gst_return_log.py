@@ -241,6 +241,46 @@ class TestGSTReturnLog(IntegrationTestCase):
         column = rows[1].index("Tax Difference")
         self.assertEqual(sorted(row[column] for row in rows[2:]), [0, 18])
 
+    def test_already_filed_on_portal_marks_log_filed(self):
+        """AUTH117 (already filed on the portal) marks the log Filed, adds no
+        action row, and unrelated errors still throw (#5137)."""
+        module = "india_compliance.gst_india.doctype.gst_return_log.generate_gstr_1"
+        log = get_gst_return_log(f"GSTR1-072099-{self.GSTIN}", filing_preference="Monthly")
+
+        api = Mock(request_id="test-request-id")
+        api.save_gstr_1_data.return_value = frappe._dict(error_type="already_filed")
+        api.reset_gstr_1_data.return_value = frappe._dict(error_type="already_filed")
+
+        with patch(f"{module}.GSTR1API", return_value=api):
+            result = log.upload_gstr1({JsonKey.B2B.value: []}, force=False)
+
+        self.assertEqual(result, {"filing_status": "Filed"})
+        log.reload()
+        self.assertEqual(log.filing_status, "Filed")
+        self.assertFalse(log.actions)
+
+        log.db_set("filing_status", "Not Filed")
+        with patch(f"{module}.GSTR1API", return_value=api):
+            result = log.reset_gstr1(is_nil_return=False, force=False)
+
+        self.assertEqual(result, {"filing_status": "Filed"})
+        log.reload()
+        self.assertEqual(log.filing_status, "Filed")
+        self.assertFalse(log.actions)
+
+        # an unrelated portal error still throws and does not mark Filed
+        api.save_gstr_1_data.side_effect = frappe.ValidationError("API Request Failed")
+        log.db_set("filing_status", "Not Filed")
+        with patch(f"{module}.GSTR1API", return_value=api):
+            self.assertRaises(
+                frappe.ValidationError,
+                log.upload_gstr1,
+                {JsonKey.B2B.value: []},
+                force=False,
+            )
+
+        self.assertEqual(log.reload().filing_status, "Not Filed")
+
     def test_comment_names_the_user_by_email(self):
         from frappe.core.doctype.user.test_user import test_user
 
