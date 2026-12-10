@@ -98,6 +98,37 @@ def get_property_setters(*, include_defaults=False):
     return properties
 
 
+def update_naming_series_to_tfy():
+    """Switch IC naming series options from .YY. to .TFY. on existing sites (#4715).
+
+    The naming series setters live in DEFAULT_PROPERTIES, which the migrate-time
+    create_property_setters() patch does not apply, so update the stored options
+    in place, preserving any user-customized series.
+    """
+    series_by_doctype = {
+        "Delivery Note": ("DN-.YY.-", "DRET-.YY.-"),
+        "Sales Invoice": ("SINV-.YY.-", "SRET-.YY.-"),
+        "Purchase Invoice": ("PINV-.YY.-", "PRET-.YY.-"),
+    }
+
+    for doctype, series in series_by_doctype.items():
+        name = frappe.db.get_value(
+            "Property Setter",
+            {"doc_type": doctype, "field_name": "naming_series", "property": "options"},
+            "name",
+        )
+        if not name:
+            continue
+
+        setter = frappe.get_doc("Property Setter", name)
+        value = setter.value or ""
+        for old in series:
+            value = value.replace(old, old.replace(".YY.", ".TFY."))
+
+        if value != setter.value:
+            setter.db_set("value", value)
+
+
 def get_options_property_setter(doctype, fieldname, new_options, prepend=True):
     existing_options = frappe.get_meta(doctype).get_options(fieldname).split("\n")
     if prepend:

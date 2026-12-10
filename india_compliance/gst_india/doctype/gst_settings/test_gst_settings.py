@@ -251,8 +251,9 @@ class TestGSTSettings(IntegrationTestCase):
     def test_naming_series_use_tfy_for_fiscal_year(self):
         """DN/SI/PI naming series use .TFY. (fiscal year) options (#4715)."""
         from india_compliance.gst_india.setup import create_property_setters
+        from india_compliance.gst_india.setup.property_setters import update_naming_series_to_tfy
 
-        create_property_setters()
+        create_property_setters(include_defaults=True)
 
         expected = {
             "Delivery Note": "DN-.TFY.-",
@@ -266,13 +267,30 @@ class TestGSTSettings(IntegrationTestCase):
                 options = frappe.db.get_value(
                     "Property Setter",
                     {
-                        "doctype": doctype,
-                        "fieldname": "naming_series",
+                        "doc_type": doctype,
+                        "field_name": "naming_series",
                         "property": "options",
                     },
                     "value",
                 )
                 self.assertIn(option, options or "")
+
+        # the migrate-time updater rewrites stored .YY. options, keeping custom series
+        frappe.db.set_value(
+            "Property Setter",
+            {"doc_type": "Sales Invoice", "field_name": "naming_series", "property": "options"},
+            "SINV-.YY.-\nCUSTOM-.YYYY.-",
+        )
+        update_naming_series_to_tfy()
+
+        options = frappe.db.get_value(
+            "Property Setter",
+            {"doc_type": "Sales Invoice", "field_name": "naming_series", "property": "options"},
+            "value",
+        )
+        self.assertIn("SINV-.TFY.-", options)
+        self.assertIn("CUSTOM-.YYYY.-", options)
+        self.assertNotIn("SINV-.YY.-", options)
 
     @change_settings("GST Settings", {"enable_e_invoice": 1})
     def test_validate_applicable_from_in_e_invoice(self):
