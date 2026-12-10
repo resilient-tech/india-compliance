@@ -342,7 +342,7 @@ class ITCReversalAndReclaim {
         this.setup_datatable(rows, this.get_detailed_columns(category), false, this.can_act_on(category));
 
         this.set_actions([category], () => this.datatable.get_checked_items(), "selected");
-        if (category === CATEGORY.REVERSAL_REQUIRED && !this.is_gstr3b_filed) {
+        if (category === CATEGORY.REVERSAL_REQUIRED) {
             this.add_action(
                 __("Ignore Selected"),
                 () => this.datatable.get_checked_items(),
