@@ -481,6 +481,7 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         with (
             patch(f"{module}.generate_e_invoice", return_value=payload),
             patch(f"{module}.handle_duplicate_irn_error", side_effect=InvalidAuthTokenError),
+            patch(f"{module}.notify_user") as notify_user,
         ):
             self.assertRaisesRegex(
                 frappe.ValidationError,
@@ -488,6 +489,10 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
                 _generate_e_invoice_in_background,
                 "SI-TEST",
             )
+
+        # the guidance reaches the user alert, not only the Error Log traceback
+        self.assertIn("OTP authentication", notify_user.call_args.args[0])
+        self.assertEqual(notify_user.call_args.kwargs["indicator"], "red")
 
     def test_generate_e_invoice_in_background_otp_required_fails_loudly(self):
         """OTP still needed in a job surfaces as an actionable failure (#5423)."""
@@ -499,6 +504,7 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
                 f"{module}.handle_duplicate_irn_error",
                 return_value={"error_type": "otp_requested", "gstin": "24AANFA2641L1ZF"},
             ),
+            patch(f"{module}.notify_user") as notify_user,
         ):
             self.assertRaisesRegex(
                 frappe.ValidationError,
@@ -506,6 +512,9 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
                 _generate_e_invoice_in_background,
                 "SI-TEST",
             )
+
+        self.assertIn("OTP authentication", notify_user.call_args.args[0])
+        self.assertEqual(notify_user.call_args.kwargs["indicator"], "red")
 
     def test_enqueue_cancel_e_invoice_queues_cancellation(self):
         module = "india_compliance.gst_india.utils.e_invoice"
