@@ -88,15 +88,30 @@ def get_e_waybill_document_type(short_document_type):
 
 
 def get_e_waybill_qr_code(e_waybill, gstin, ewaybill_date):
-    e_waybill_date = as_ist(ewaybill_date)
-    qr_text = "/".join(
-        (
-            str(e_waybill),
-            gstin,
-            datetime.strftime(e_waybill_date, "%d-%m-%Y %H:%M:%S"),
-        )
-    )
-    return get_qr_code(qr_text)
+    return get_qr_code(_get_e_waybill_qr_text(e_waybill, gstin, ewaybill_date))
+
+
+def _get_e_waybill_qr_text(e_waybill, gstin, ewaybill_date):
+    parsed = _parse_ewaybill_date(ewaybill_date)
+    date_text = parsed.strftime("%d-%m-%Y %H:%M:%S") if parsed else str(ewaybill_date or "")
+    return "/".join((str(e_waybill), gstin or "", date_text))
+
+
+def _parse_ewaybill_date(value):
+    """Portal dates are dd/mm/yyyy; parse day-first so 05/10 is Oct 5, not May 10 (#5386)."""
+    if isinstance(value, datetime):
+        return value
+
+    if not value:
+        return None
+
+    for fmt in ("%d/%m/%Y %I:%M:%S %p", "%d/%m/%Y %H:%M:%S", "%d/%m/%Y %I:%M %p", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(str(value).strip(), fmt)
+        except ValueError:
+            continue
+
+    return as_ist(value)
 
 
 def get_qr_code(qr_text, scale=5):

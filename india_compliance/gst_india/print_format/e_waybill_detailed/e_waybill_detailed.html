@@ -149,7 +149,7 @@
                            Tax Rate (C + S + I + Cess + Cess Non. Advol)
                         </td>
                     </tr>
-                    {% for item in data.itemList %}
+                    {% for item in data.itemList or [] %}
                         <tr>
                             <td>
                                 {{item.hsnCode}}

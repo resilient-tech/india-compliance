@@ -65,6 +65,7 @@ from india_compliance.gst_india.utils.e_waybill import (
     update_transporter,
     update_vehicle_info,
 )
+from india_compliance.gst_india.utils.jinja import _get_e_waybill_qr_text
 from india_compliance.gst_india.utils.tests import (
     SUBCONTRACTING_TEST_FINISHED_ITEM_TG,
     _append_taxes,
@@ -1464,6 +1465,23 @@ class TestEWaybill(IntegrationTestCase):
         get_html_and_style(data)
 
     @responses.activate
+    def test_print_e_waybill_without_items_and_vehicles(self):
+        """Print renders when portal data has no items or vehicle details (#5386)."""
+        si = self.create_sales_invoice_for("goods_item_with_ewaybill")
+        self._generate_e_waybill(si.name)
+        e_waybill_log = frappe.get_doc("e-Waybill Log", {"reference_name": si.name})
+
+        data = frappe.parse_json(e_waybill_log.data)
+        data.itemList = None
+        data.VehiclListDetails = None
+        e_waybill_log.db_set("data", frappe.as_json(data))
+
+        html = frappe.get_print(
+            "e-Waybill Log", e_waybill_log.name, print_format="e-Waybill", no_letterhead=True
+        )
+        self.assertIn("e-Waybill", html)
+
+    @responses.activate
     def test_e_waybill_for_non_taxable_items(self):
         """
         Test to generate e-waybill for non taxable items
@@ -2668,6 +2686,14 @@ class TestEWaybillLookup(IntegrationTestCase):
 
         with patch.object(api, "get", side_effect=portal_says("105")):
             self.assertRaises(frappe.ValidationError, api.get_e_waybills_by_date, "05/01/2026")
+
+    def test_e_waybill_qr_text_parses_date_day_first(self):
+        # portal dates are dd/mm/yyyy; 05/10 is Oct 5, not May 10 (#5386)
+        text = _get_e_waybill_qr_text("123456789012", "24AAQCA8719H1ZC", "05/10/2026 12:00:00 AM")
+        self.assertEqual(text, "123456789012/24AAQCA8719H1ZC/05-10-2026 00:00:00")
+
+        text = _get_e_waybill_qr_text("123456789012", "24AAQCA8719H1ZC", "05/10/2026 13:45:30")
+        self.assertEqual(text, "123456789012/24AAQCA8719H1ZC/05-10-2026 13:45:30")
 
 
 class TestEWaybill604Recovery(IntegrationTestCase):
