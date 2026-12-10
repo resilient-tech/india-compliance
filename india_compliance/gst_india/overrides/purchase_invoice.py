@@ -1,7 +1,7 @@
 import frappe
 from frappe import _
 from frappe.model.meta import get_field_precision
-from frappe.utils import flt
+from frappe.utils import flt, getdate
 
 from india_compliance.gst_india.constants import (
     GST_TAX_TYPES,
@@ -114,11 +114,17 @@ def validate_gstr3b_filed_for_cancel(doc):
     if gst_settings.role_allowed_to_modify in frappe.get_roles() or frappe.session.user == "Administrator":
         return
 
-    period = format_period(doc.posting_date)
-    if _is_gstr3b_filed(doc.company_gstin, period):
+    # Quarterly filers file against the quarter-end period (e.g. Apr-Jun as 062026),
+    # so the invoice month alone misses the first two months of the quarter
+    posting_date = getdate(doc.posting_date)
+    quarter_end_month = ((posting_date.month - 1) // 3 + 1) * 3
+    periods = {format_period(posting_date), f"{quarter_end_month:02d}{posting_date.year}"}
+    filed_period = next((p for p in periods if _is_gstr3b_filed(doc.company_gstin, p)), None)
+
+    if filed_period:
         frappe.throw(
             _("You are not allowed to cancel {0} as GSTR-3B has been filed for the period {1}").format(
-                doc.doctype, frappe.bold(period)
+                doc.doctype, frappe.bold(filed_period)
             ),
             title=_("Restricted Changes"),
         )

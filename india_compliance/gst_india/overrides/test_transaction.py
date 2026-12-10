@@ -2081,9 +2081,41 @@ class TestSpecificTransactions(IntegrationTestCase):
                 pi.cancel,
             )
 
-        # Administrator (allowed role exception, mirroring the GSTR-1 restriction) can still cancel
+        # Administrator (allowed role exception, mirroring the GSTR-1 restriction) can still cancel.
+        # Reload first: the failed cancel mutated the in-memory timestamp without saving it
+        pi.reload()
         pi.cancel()
         self.assertEqual(pi.docstatus, 2)
+
+    def test_cancel_pi_blocked_after_gstr_3b_filed_for_quarterly_period(self):
+        """Quarterly filers file against the quarter-end period, so an invoice from the
+        first month of the quarter is protected once that quarterly return is filed (#4375)."""
+        today = getdate()
+        quarter_start_month = ((today.month - 1) // 3) * 3 + 1
+        quarter_end_month = quarter_start_month + 2
+
+        pi = create_transaction(
+            doctype="Purchase Invoice",
+            posting_date=getdate(f"{today.year}-{quarter_start_month:02d}-01"),
+        )
+
+        frappe.new_doc(
+            "GST Return Log",
+            return_period=f"{quarter_end_month:02d}{today.year}",
+            gstin=pi.company_gstin,
+            return_type="GSTR3B",
+            filing_status="Filed",
+        ).insert(ignore_permissions=True)
+
+        test_user = frappe.get_doc("User", {"email": "test@example.com"})
+        test_user.add_roles("Accounts User")
+
+        with self.set_user(test_user.name):
+            self.assertRaisesRegex(
+                frappe.exceptions.ValidationError,
+                re.compile(r"GSTR-3B has been filed"),
+                pi.cancel,
+            )
 
     def test_post_submit_edit_flags_gstr1_for_refresh(self):
         """A successful post-submit SI edit flags the period's GST Return Log for refresh."""

@@ -551,7 +551,6 @@
    "fieldtype": "Column Break"
   },
   {
-   "depends_on": "eval: doc.restrict_changes_after_gstr_1",
    "fieldname": "role_allowed_to_modify",
    "fieldtype": "Link",
    "label": "Role Allowed to Modify Transactions",
@@ -693,7 +692,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-01 16:00:00.000000",
+ "modified": "2026-12-10 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "GST India",
  "name": "GST Settings",
