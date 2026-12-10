@@ -3,14 +3,13 @@ from collections import defaultdict
 import frappe
 from frappe import _
 from frappe.query_builder.functions import IfNull
-from frappe.utils import flt, formatdate, get_link_to_form
+from frappe.utils import flt, get_link_to_form
 
 from india_compliance.gst_india.constants import GST_TAX_TYPES, ITC_VOUCHER_TYPES
 from india_compliance.gst_india.overrides.transaction import (
     is_indian_registered_company,
 )
 from india_compliance.gst_india.utils import get_gst_account_gst_tax_type_map, get_gstin_list
-from india_compliance.gst_india.utils.itc_claim import _is_gstr3b_filed, format_period
 from india_compliance.gst_india.utils.itc_reversal.queries import get_eligible_itc, get_itc_entries
 
 REVERSAL_VOUCHER_TYPE, RECLAIM_VOUCHER_TYPE = ITC_VOUCHER_TYPES
@@ -56,14 +55,6 @@ def validate(doc, method=None):
 def before_cancel(doc, method=None):
     if doc.voucher_type not in ITC_VOUCHER_TYPES:
         return
-
-    if _is_gstr3b_filed(doc.company_gstin, format_period(doc.posting_date)):
-        frappe.throw(
-            _("GSTR-3B for the month of {0} is filed, so {1} cannot be cancelled").format(
-                frappe.bold(formatdate(doc.posting_date, "MMM YYYY")), doc.name
-            ),
-            title=_("GSTR-3B Filed"),
-        )
 
     invoice_names = list(
         {row.reference_name for row in doc.accounts if is_link_used_as_reference_only(doc, row)}

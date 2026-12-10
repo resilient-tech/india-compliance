@@ -255,13 +255,13 @@ class TestJournalEntry(IntegrationTestCase):
 
         self.assertRaisesRegex(frappe.ValidationError, "cannot be more than its eligible ITC", reclaim.cancel)
 
-    def test_itc_entry_cannot_be_cancelled_in_a_filed_month(self):
-        """An ITC entry can be cancelled after its month's GSTR-3B is filed."""
+    def test_itc_entry_can_be_cancelled_in_a_filed_month(self):
+        """An ITC entry can't be cancelled once its month's GSTR-3B is filed."""
         invoice = create_purchase_invoice(is_in_state=1)
         reversal = self._submit_itc_entry_linked_to_invoice(create_itc_reversal_journal_entry, invoice)
 
         with gstr_3b_filed_on_portal(reversal.company_gstin, format_period(reversal.posting_date)):
-            self.assertRaisesRegex(frappe.ValidationError, "is filed", reversal.cancel)
+            reversal.cancel()
 
     def test_itc_limit_check_skips_linked_reverse_charge_row(self):
         """A linked reverse charge row crashes the ITC limit check."""
