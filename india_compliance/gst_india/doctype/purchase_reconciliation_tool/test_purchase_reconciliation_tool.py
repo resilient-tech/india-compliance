@@ -3,6 +3,8 @@
 
 import datetime
 import json
+import re
+from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase, change_settings
@@ -1757,6 +1759,65 @@ class TestPurchaseReconciliationTool(IntegrationTestCase):
 
         self.assertEqual(self.isd_row(rows, eligible).match_status, "Exact Match")
         self.assertEqual(self.isd_row(rows, ineligible).match_status, "Exact Match")
+
+    def test_upload_gstr_reads_gstin_and_period_from_file(self):
+        """Upload derives GSTIN/period from the file, not the form (#4044)."""
+        module = (
+            "india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_reconciliation_tool"
+        )
+        tool = frappe.get_doc("Purchase Reconciliation Tool")
+        tool.update({"company": "_Test Indian Registered Company", "company_gstin": "All"})
+
+        gstin = "24AAQCA8719H1ZC"
+        cases = [
+            ("GSTR2a", {"gstin": gstin, "fp": "122023", "b2b": []}),
+            ("GSTR2b", {"data": {"gstin": gstin, "rtnprd": "122023"}}),
+        ]
+        for return_type, json_data in cases:
+            with (
+                self.subTest(return_type=return_type),
+                patch(f"{module}.get_json_from_file", return_value=frappe._dict(json_data)),
+                patch(f"{module}.save_gstr_2a") as save_2a,
+                patch(f"{module}.save_gstr_2b") as save_2b,
+            ):
+                # attach-time check reads the same values from the file
+                attached = tool.get_return_period_from_file(return_type, "/test/file.json")
+                self.assertEqual(attached, frappe._dict(gstin=gstin, period="122023"))
+
+                tool.upload_gstr(return_type, "/test/file.json")
+
+            save = save_2a if return_type == "GSTR2a" else save_2b
+            save.assert_called_once()
+            self.assertEqual(save.call_args.args[:2], (gstin, "122023"))
+
+        # a GSTR-1 file uploaded as 2A is rejected at attach time and on upload
+        gstr1_data = frappe._dict({"gstin": gstin, "fp": "122023", "b2b": [], "sum": {}})
+        with patch(f"{module}.get_json_from_file", return_value=gstr1_data):
+            self.assertIsNone(tool.get_return_period_from_file("GSTR2a", "/test/file.json"))
+            self.assertRaisesRegex(
+                frappe.ValidationError,
+                re.compile(r"GSTR-1 file"),
+                tool.upload_gstr,
+                "GSTR2a",
+                "/test/file.json",
+            )
+
+        # a file without GSTIN/period, or with another company's GSTIN, is rejected
+        for json_data, error in [
+            ({"fp": "122023"}, r"Could not fetch GSTIN and period"),
+            ({"gstin": "29AAACC1206B1Z6", "fp": "122023"}, r"does not belong to company"),
+        ]:
+            with (
+                self.subTest(json_data=json_data),
+                patch(f"{module}.get_json_from_file", return_value=frappe._dict(json_data)),
+            ):
+                self.assertRaisesRegex(
+                    frappe.ValidationError,
+                    re.compile(error),
+                    tool.upload_gstr,
+                    "GSTR2a",
+                    "/test/file.json",
+                )
 
     def test_linked_isd_recipient_invoice_on_another_company_gstin_is_shown(self):
         doc = self.create_recipient_invoice("ISD-GSTIN-DIFF-001")

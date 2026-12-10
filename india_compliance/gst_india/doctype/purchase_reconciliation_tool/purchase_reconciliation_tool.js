@@ -870,6 +870,12 @@ class ImportDialog {
             fields: [
                 ...this.get_gstr_fields(),
                 {
+                    label: "GSTIN (from file)",
+                    fieldname: "upload_gstin",
+                    fieldtype: "Data",
+                    read_only: 1,
+                },
+                {
                     label: "Upload Period",
                     fieldname: "upload_period",
                     fieldtype: "Data",
@@ -886,7 +892,11 @@ class ImportDialog {
                     options: { restrictions: { allowed_file_types: [".json"] } },
                     onchange: () => {
                         const attached_file = this.dialog.get_value("attach_file");
-                        if (!attached_file) return;
+                        if (!attached_file) {
+                            this.file_gstin = null;
+                            this.fetch_import_history();
+                            return;
+                        }
                         this.update_return_period();
                     },
                 },
@@ -910,13 +920,8 @@ class ImportDialog {
         } else {
             this.dialog.set_primary_action(__("Upload"), () => {
                 const file_path = this.dialog.get_value("attach_file");
-                const period = this.dialog.get_value("period");
                 if (!file_path) frappe.throw(__("Please select a file first!"));
-                if (!period)
-                    frappe.throw(
-                        __("Could not fetch period from file, make sure you have selected the correct file!"),
-                    );
-                this.upload_gstr(period, file_path);
+                this.upload_gstr(file_path);
                 this.dialog.hide();
             });
         }
@@ -938,11 +943,13 @@ class ImportDialog {
     }
 
     async fetch_import_history() {
-        if (!this.company_gstin || !this.return_type || !this.date_range) return;
+        // pending/history follow the attached file's GSTIN when uploading (#4044)
+        const company_gstin = this.file_gstin || this.company_gstin;
+        if (!company_gstin || !this.return_type || !this.date_range) return;
 
         // Skip repeat calls for identical arguments
         const args = {
-            company_gstin: this.company_gstin,
+            company_gstin,
             return_type: this.return_type,
             date_range: this.date_range,
             for_download: this.for_download,
@@ -970,7 +977,7 @@ class ImportDialog {
 
         let download_history = { columns: ["Period", "Downloaded On"], data: _history };
         let html =
-            this.company_gstin === "All"
+            company_gstin === "All"
                 ? ""
                 : frappe.render_template("gstr_download_history", download_history);
 
@@ -987,7 +994,7 @@ class ImportDialog {
             file_path,
         });
 
-        if (!message) {
+        if (!message?.period) {
             this.dialog.get_field("attach_file").clear_attachment();
             frappe.throw(
                 __("Please make sure you have uploaded the correct file. File Uploaded is not for {0}", [
@@ -996,15 +1003,17 @@ class ImportDialog {
             );
         }
 
-        await this.dialog.set_value("upload_period", message);
+        this.file_gstin = message.gstin;
+        await this.dialog.set_value("upload_gstin", message.gstin);
+        await this.dialog.set_value("upload_period", message.period);
         this.dialog.refresh();
+        this.fetch_import_history();
     }
 
-    upload_gstr(period, file_path) {
+    upload_gstr(file_path) {
         this.frm.events.show_progress(this.frm, "upload");
         this.frm._call("upload_gstr", {
             return_type: this.return_type,
-            period,
             file_path,
         });
     }
@@ -1022,6 +1031,7 @@ class ImportDialog {
                 ],
                 onchange: () => {
                     this.return_type = this.dialog.get_value("return_type");
+                    this.file_gstin = null;
                     this.fetch_import_history();
                     this.setup_dialog_actions();
                 },

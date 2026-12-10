@@ -120,17 +120,55 @@ class PurchaseReconciliationTool(Document):
         for row in ORIGINAL_VS_AMENDED:
             _Reconciler.reconcile(row["original"], row["amended"])
 
+    def _get_gstin_and_period_from_file(self, return_type: ReturnType, json_data):
+        """GSTIN and period the file itself carries (#4044).
+
+        The form values are not trusted here: the tool's Period can be a label
+        like "This Fiscal Year" and its GSTIN can be "All", neither of which
+        matches the file, which made correct files fail validation.
+        """
+        if return_type == ReturnType.GSTR2A:
+            # a GSTR-1 file has the same gstin/fp/b2b shape; its sum/hsn sections give it away
+            if json_data.get("sum") or json_data.get("hsn"):
+                frappe.throw(_("This appears to be a GSTR-1 file. Please upload a GSTR-2A JSON file."))
+
+            gstin, period = json_data.get("gstin"), json_data.get("fp")
+
+        else:
+            data = json_data.get("data") or {}
+            gstin, period = data.get("gstin"), data.get("rtnprd")
+
+        if not gstin or not re.fullmatch(r"(0[1-9]|1[0-2])\d{4}", period or ""):
+            frappe.throw(
+                _("Could not fetch GSTIN and period from file, make sure you have selected the correct file!")
+            )
+
+        if gstin not in get_gstin_list(self.company, "Company", exclude_isd=True):
+            frappe.throw(
+                _("GSTIN {0} in the file does not belong to company {1}").format(gstin, self.company)
+            )
+
+        return gstin, period
+
     @frappe.whitelist()
-    def upload_gstr(self, return_type: str, period: str, file_path: str):
+    def upload_gstr(self, return_type: str, file_path: str):
         frappe.has_permission("Purchase Reconciliation Tool", "write", throw=True)
 
         return_type = ReturnType(return_type)
         json_data = get_json_from_file(file_path)
-        if return_type == ReturnType.GSTR2A:
-            return save_gstr_2a(self.company_gstin, period, json_data)
+        gstin, period = self._get_gstin_and_period_from_file(return_type, json_data)
 
-        if return_type == ReturnType.GSTR2B:
-            return save_gstr_2b(self.company_gstin, period, json_data)
+        if return_type == ReturnType.GSTR2A:
+            save_gstr_2a(gstin, period, json_data)
+        elif return_type == ReturnType.GSTR2B:
+            save_gstr_2b(gstin, period, json_data)
+
+        frappe.msgprint(
+            _("GSTR data uploaded successfully for GSTIN {0}, period {1}").format(
+                gstin, format_period(period)
+            ),
+            alert=True,
+        )
 
     @frappe.whitelist()
     @validate_gstin_permission
@@ -225,14 +263,10 @@ class PurchaseReconciliationTool(Document):
         if not file_path:
             return
 
-        return_type = ReturnType(return_type)
         try:
             json_data = get_json_from_file(file_path)
-            if return_type == ReturnType.GSTR2A:
-                return json_data.get("fp")
-
-            if return_type == ReturnType.GSTR2B:
-                return json_data.get("data").get("rtnprd")
+            gstin, period = self._get_gstin_and_period_from_file(ReturnType(return_type), json_data)
+            return frappe._dict(gstin=gstin, period=period)
 
         except Exception:
             pass
