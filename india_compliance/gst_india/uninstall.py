@@ -12,8 +12,19 @@ from india_compliance.gst_india.setup import (
 )
 
 
+def _delete_custom_fields(custom_fields):
+    # Core's delete_custom_fields does not expand tuple doctype keys (used throughout
+    # CUSTOM_FIELDS); expand them to single-doctype keys first, as IC's wrapper did
+    expanded = {
+        doctype: fields
+        for doctypes, fields in custom_fields.items()
+        for doctype in (doctypes if isinstance(doctypes, tuple) else (doctypes,))
+    }
+    delete_custom_fields(expanded, bypass_hooks=True)
+
+
 def before_uninstall():
-    delete_custom_fields(get_all_custom_fields(), bypass_hooks=True)
+    _delete_custom_fields(get_all_custom_fields())
     delete_hrms_custom_fields()
     delete_education_custom_fields()
     delete_healthcare_custom_fields()
@@ -23,15 +34,15 @@ def before_uninstall():
 
 
 def delete_hrms_custom_fields():
-    delete_custom_fields(HRMS_CUSTOM_FIELDS, bypass_hooks=True)
+    _delete_custom_fields(HRMS_CUSTOM_FIELDS)
 
 
 def delete_education_custom_fields():
-    delete_custom_fields(EDUCATION_CUSTOM_FIELDS, bypass_hooks=True)
+    _delete_custom_fields(EDUCATION_CUSTOM_FIELDS)
 
 
 def delete_healthcare_custom_fields():
-    delete_custom_fields(HEALTHCARE_CUSTOM_FIELDS, bypass_hooks=True)
+    _delete_custom_fields(HEALTHCARE_CUSTOM_FIELDS)
 
 
 def delete_property_setters():
@@ -55,7 +66,7 @@ def delete_accounting_dimension_fields():
     )
 
     fieldnames = frappe.get_all("Accounting Dimension", fields=["fieldname"])
-    delete_custom_fields({doctype: fieldnames for doctype in doctypes}, bypass_hooks=True)
+    _delete_custom_fields({doctype: fieldnames for doctype in doctypes})
 
 
 def remove_fields_from_item_variant_settings():

@@ -60,7 +60,14 @@ def execute():
     update_gst_details_for_transactions(companies)
 
     remove_old_item_variant_settings()
-    delete_custom_fields(FIELDS_TO_DELETE, bypass_hooks=True)
+
+    # Core's delete_custom_fields does not expand tuple doctype keys; expand first
+    expanded_fields_to_delete = {
+        doctype: fields
+        for doctypes, fields in FIELDS_TO_DELETE.items()
+        for doctype in (doctypes if isinstance(doctypes, tuple) else (doctypes,))
+    }
+    delete_custom_fields(expanded_fields_to_delete, bypass_hooks=True)
 
 
 def get_indian_companies():
