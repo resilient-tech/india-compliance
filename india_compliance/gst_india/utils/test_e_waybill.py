@@ -1471,10 +1471,15 @@ class TestEWaybill(IntegrationTestCase):
         self._generate_e_waybill(si.name)
         e_waybill_log = frappe.get_doc("e-Waybill Log", {"reference_name": si.name})
 
+        # the class disables fetch-on-generate, so the log has no portal data yet;
+        # fetch it first, then store the null lists as latest so before_print keeps them
+        fetch_e_waybill_data(doctype="Sales Invoice", docname=si.name, force=True)
+        e_waybill_log.reload()
+
         data = frappe.parse_json(e_waybill_log.data)
         data.itemList = None
         data.VehiclListDetails = None
-        e_waybill_log.db_set("data", frappe.as_json(data))
+        e_waybill_log.db_set({"data": frappe.as_json(data), "is_latest_data": 1})
 
         html = frappe.get_print(
             "e-Waybill Log", e_waybill_log.name, print_format="e-Waybill", no_letterhead=True
