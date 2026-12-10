@@ -25,6 +25,13 @@ from india_compliance.gst_india.utils.cryptography import (
     hmac_sha256,
 )
 
+# GSTN Taxpayer API (measured live, as GSP docs say): the auth token lives 6 hours;
+# `expiry` is the API access period set on the portal
+AUTH_TOKEN_LIFE_MINUTES = 360
+
+# each renew is a paid call: a break under 3 hours keeps the login, an 8-hour day costs about 2 renews
+RENEW_ON_USE_AFTER_MINUTES = 180
+
 
 def otp_handler(func):
     @wraps(func)
@@ -107,6 +114,7 @@ class FilesAPI(BaseAPI):
 
 class TaxpayerAuthenticate(BaseAPI):
     API_NAME = "GST Returns"
+    is_renewing_auth_token = False
 
     IGNORED_ERROR_CODES: ClassVar[dict] = {
         "RETOTPREQUEST": "otp_requested",
@@ -190,15 +198,19 @@ class TaxpayerAuthenticate(BaseAPI):
         if not auth_token:
             return
 
-        return super().post(
-            json={
-                "action": "REFRESHTOKEN",
-                "app_key": self.app_key,
-                "username": self.username,
-                "auth_token": auth_token,
-            },
-            endpoint="authenticate",
-        )
+        self.is_renewing_auth_token = True
+        try:
+            return super().post(
+                json={
+                    "action": "REFRESHTOKEN",
+                    "app_key": self.app_key,
+                    "username": self.username,
+                    "auth_token": auth_token,
+                },
+                endpoint="authenticate",
+            )
+        finally:
+            self.is_renewing_auth_token = False
 
     def initiate_otp_for_evc(self, pan, form_type):
         return self.get(
@@ -215,7 +227,9 @@ class TaxpayerAuthenticate(BaseAPI):
             values["auth_token"] = response.auth_token
 
         if response.get("expiry"):
-            session_expiry = add_to_date(None, minutes=cint(response.expiry), as_datetime=True)
+            session_expiry = add_to_date(
+                None, minutes=min(cint(response.expiry), AUTH_TOKEN_LIFE_MINUTES), as_datetime=True
+            )
             self.session_expiry = session_expiry
             values["session_expiry"] = session_expiry
 
@@ -351,6 +365,19 @@ class TaxpayerBaseAPI(TaxpayerAuthenticate):
     ):
         auth_token = self.get_auth_token()
 
+        # renew while a user works; jobs run long without a commit and side by side, the timer renews for them
+        if (
+            auth_token
+            and not otp
+            and not getattr(frappe.local, "job", None)
+            and self.session_expiry
+            < add_to_date(
+                None, minutes=AUTH_TOKEN_LIFE_MINUTES - RENEW_ON_USE_AFTER_MINUTES, as_datetime=True
+            )
+        ):
+            response = self.refresh_auth_token()
+            auth_token = None if response.error_type == "authorization_failed" else self.auth_token
+
         if not auth_token or otp:
             response = self.autheticate_with_otp(otp=otp)
             if response.error_type in ["otp_requested", "invalid_otp"]:
@@ -444,6 +471,11 @@ class TaxpayerBaseAPI(TaxpayerAuthenticate):
                 or frappe.as_json(response, indent=4),
                 title=_("API Request Failed"),
             )
+
+        # renew seals the app key with the session key, so this error means the session has ended
+        if response.error_type == "invalid_public_key" and self.is_renewing_auth_token:
+            response.error_type = "authorization_failed"
+            return
 
         # Handle invalid public key
         if response.error_type == "invalid_public_key":
