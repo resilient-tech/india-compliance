@@ -94,6 +94,28 @@ class TestGSTSettings(IntegrationTestCase):
         doc.remove(row)
         doc.save()
 
+    def test_validate_gst_account_not_income_or_expense(self):
+        """GST accounts must not be Income/Expense accounts: Period Closing Voucher
+        closes those, so configuring one as a GST account fails there (#4089)."""
+        doc = frappe.get_doc("GST Settings")
+        doc.append(
+            "gst_accounts",
+            {
+                "company": "_Test Indian Registered Company",
+                "account_type": "Output Refund",
+                "cgst_account": "Sales - _TIRC",
+            },
+        )
+
+        with self.assertRaisesRegex(
+            frappe.ValidationError,
+            re.compile(r"^GST accounts cannot be Income or Expense accounts"),
+        ) as error:
+            doc.save()
+
+        self.assertIn("Sales - _TIRC", str(error.exception))
+        self.assertIn("Income", str(error.exception))
+
     @change_settings(
         "GST Settings",
         {"enable_e_invoice": 1, "apply_e_invoice_only_for_selected_companies": 0},

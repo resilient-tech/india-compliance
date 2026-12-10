@@ -197,8 +197,10 @@ class GSTSettings(Document):
         account_list = []
         company_wise_account_types = {}
         other_company_accounts = []
-        account_companies = dict(
-            frappe.get_all(
+        invalid_root_type_accounts = []
+        account_companies = {
+            row.name: row
+            for row in frappe.get_all(
                 "Account",
                 filters={
                     "name": (
@@ -211,10 +213,9 @@ class GSTSettings(Document):
                         ],
                     )
                 },
-                fields=["name", "company"],
-                as_list=True,
+                fields=["name", "company", "root_type"],
             )
-        )
+        }
 
         for row in self.gst_accounts:
             # Validate Duplicate Accounts
@@ -233,13 +234,29 @@ class GSTSettings(Document):
 
                 account_list.append(account)
 
-                if account_companies.get(account) != row.company:
+                account_row = account_companies.get(account)
+                account_company = account_row.company if account_row else None
+
+                if account_company != row.company:
                     other_company_accounts.append(
                         "<li>{}</li>".format(
                             _("Row #{0}: {1} belongs to {2}").format(
                                 row.idx,
                                 frappe.bold(account),
-                                frappe.bold(account_companies.get(account)),
+                                frappe.bold(account_company),
+                            )
+                        )
+                    )
+
+                # Period Closing Voucher closes Income/Expense accounts, so GST accounts
+                # (Asset/Liability in nature) must not be configured as either (#4089)
+                if account_row and account_row.root_type in ("Income", "Expense"):
+                    invalid_root_type_accounts.append(
+                        "<li>{}</li>".format(
+                            _("Row #{0}: {1} is an {2} account").format(
+                                row.idx,
+                                frappe.bold(account),
+                                frappe.bold(account_row.root_type),
                             )
                         )
                     )
@@ -256,6 +273,15 @@ class GSTSettings(Document):
                 )
 
             account_types.append(row.account_type)
+
+        if invalid_root_type_accounts:
+            frappe.throw(
+                _(
+                    "GST accounts cannot be Income or Expense accounts, as they are closed by Period Closing Voucher:"
+                )
+                + f"<br><ul>{''.join(invalid_root_type_accounts)}</ul>",
+                title=_("Invalid GST Accounts"),
+            )
 
         if other_company_accounts:
             frappe.throw(
