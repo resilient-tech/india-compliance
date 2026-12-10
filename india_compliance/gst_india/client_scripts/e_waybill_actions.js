@@ -239,7 +239,7 @@ function fetch_e_waybill_data(frm, args, callback) {
 function show_generate_e_waybill_dialog(frm) {
     const generate_action = (values) => {
         frappe.call({
-            method: "india_compliance.gst_india.utils.e_waybill.generate_e_waybill",
+            method: "india_compliance.gst_india.utils.e_waybill.enqueue_generate_e_waybill",
             args: {
                 doctype: frm.doctype,
                 docname: frm.doc.name,

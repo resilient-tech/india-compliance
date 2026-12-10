@@ -53,6 +53,7 @@ from india_compliance.gst_india.utils.e_waybill import (
     _get_e_waybill_threshold,
     auto_cancel_e_waybill_for_doc,
     cancel_e_waybill,
+    enqueue_generate_e_waybill,
     fetch_e_waybill_data,
     generate_e_waybill,
     get_e_waybills_to_extend,
@@ -260,6 +261,40 @@ class TestEWaybill(IntegrationTestCase):
         version = frappe.get_last_doc("Version", {"ref_doctype": "Sales Invoice", "docname": si.name})
         changed = {field: new for field, _old, new in version.get_data()["changed"]}
         self.assertEqual(changed.get("gst_transporter_id"), "05AAACG2140A1ZL")
+
+    def test_enqueue_generate_e_waybill_queues_generation(self):
+        """Manual generation saves dialog values, then queues generate_e_waybill (#4845)."""
+        module = "india_compliance.gst_india.utils.e_waybill"
+        with (
+            patch(f"{module}.load_doc") as load_doc,
+            patch(f"{module}.update_transaction") as update_transaction,
+            patch(f"{module}.commit"),
+            patch(f"{module}.run_after_response_or_enqueue") as enqueue,
+        ):
+            enqueue_generate_e_waybill(
+                doctype="Sales Invoice",
+                docname="SI-TEST",
+                values='{"vehicle_no": "GJ01AA1234"}',
+            )
+
+        load_doc.assert_called_once_with("Sales Invoice", "SI-TEST", "submit")
+        update_transaction.assert_called_once()
+        enqueue.assert_called_once()
+        args, kwargs = enqueue.call_args
+        self.assertIs(args[0], generate_e_waybill)
+        self.assertEqual(kwargs, {"doctype": "Sales Invoice", "docname": "SI-TEST"})
+
+    def test_enqueue_generate_e_waybill_without_values_skips_update(self):
+        module = "india_compliance.gst_india.utils.e_waybill"
+        with (
+            patch(f"{module}.load_doc"),
+            patch(f"{module}.update_transaction") as update_transaction,
+            patch(f"{module}.run_after_response_or_enqueue") as enqueue,
+        ):
+            enqueue_generate_e_waybill(doctype="Sales Invoice", docname="SI-TEST")
+
+        update_transaction.assert_not_called()
+        enqueue.assert_called_once()
 
     @change_settings("GST Settings", {"fetch_e_waybill_data": 1})
     @responses.activate

@@ -171,6 +171,28 @@ def generate_e_waybill(*, doctype: str, docname: str, values: str | dict | None 
     _generate_e_waybill(doc, throw=True if values else False)
 
 
+@frappe.whitelist()
+def enqueue_generate_e_waybill(*, doctype: str, docname: str, values: str | dict | None = None):
+    """Queue manual e-Waybill generation in the background (#4845).
+
+    Permission check not required as load_doc checks permissions.
+    """
+    doc = load_doc(doctype, docname, "submit")
+    if values:
+        update_transaction(doc, frappe.parse_json(values))
+        commit()  # save details even if generation fails
+        doc.load_doc_before_save()
+
+    run_after_response_or_enqueue(
+        generate_e_waybill,
+        doc,
+        _("e-Waybill generation failed"),
+        doctype=doctype,
+        docname=docname,
+    )
+    frappe.msgprint(_("e-Waybill generation will complete in the background shortly."), alert=True)
+
+
 def _generate_e_waybill(doc, throw=True):
     settings = frappe.get_cached_doc("GST Settings")
 
