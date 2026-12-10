@@ -324,6 +324,118 @@ function show_generate_e_waybill_dialog(frm) {
     }
 }
 
+function add_bulk_transporter_update_action(list_view, doctype) {
+    if (!gst_settings.enable_e_waybill) return;
+    if (!frappe.perm.has_perm(doctype, 0, "submit")) return;
+
+    list_view.page.add_actions_menu_item(__("Bulk Update Transporter Detail"), async () => {
+        const selected_docs = list_view.get_checked_items();
+        const docnames = await validate_bulk_transporter_doc_status(selected_docs);
+        if (!docnames) return;
+
+        const shared_values = await get_shared_transporter_doc_values(doctype, docnames);
+        if (!shared_values) return;
+
+        show_bulk_transporter_dialog(doctype, docnames, shared_values);
+    });
+}
+
+async function validate_bulk_transporter_doc_status(selected_docs) {
+    const allowed_status = [0, 1];
+    const valid_docs = [];
+    const invalid_docs = [];
+    const status_map = { 0: "draft", 1: "submitted", 2: "cancelled" };
+
+    for (const doc of selected_docs) {
+        if (!allowed_status.includes(doc.docstatus)) {
+            invalid_docs.push(doc.name);
+        } else {
+            valid_docs.push(doc.name);
+        }
+    }
+
+    if (!invalid_docs.length) return valid_docs;
+
+    const allowed_status_str = allowed_status.map((status) => status_map[status]).join(" or ");
+
+    if (!valid_docs.length) {
+        frappe.throw(__("This action can only be performed on {0} documents", [allowed_status_str]));
+    }
+
+    const confirmed = await new Promise((resolve) => {
+        frappe.confirm(
+            __(
+                "This action can only be performed on {0} documents. Do you want to continue without the following documents?<br><br><strong>{1}</strong>",
+                [allowed_status_str, invalid_docs.join("<br>")],
+            ),
+            () => resolve(true),
+        );
+    });
+
+    return confirmed ? valid_docs : false;
+}
+
+async function get_shared_transporter_doc_values(doctype, docnames) {
+    // Document Details in the dialog depend on these values per document; a mixed
+    // selection would silently apply one document's defaults to all the others
+    const fields_by_doctype = {
+        "Delivery Note": ["name", "is_return", "company_gstin", "billing_address_gstin"],
+        "Subcontracting Receipt": ["name", "is_return"],
+    };
+    const fields = fields_by_doctype[doctype];
+    if (!fields) return {};
+
+    const docs = await frappe.db.get_list(doctype, {
+        filters: { name: ["in", docnames] },
+        fields,
+    });
+    if (!docs.length) return {};
+
+    const key_of = (doc) =>
+        doctype === "Delivery Note"
+            ? `${doc.is_return}|${doc.company_gstin === doc.billing_address_gstin}`
+            : `${doc.is_return}`;
+
+    const shared_key = key_of(docs[0]);
+    const differing = docs.filter((doc) => key_of(doc) !== shared_key).map((doc) => doc.name);
+
+    if (differing.length) {
+        frappe.throw(
+            __(
+                "Cannot update transporter details for documents with different supply details:<br><br>{0}",
+                [differing.join("<br>")],
+            )
+        );
+    }
+
+    const { name, ...shared_values } = docs[0];
+    return shared_values;
+}
+
+function show_bulk_transporter_dialog(doctype, docnames, shared_values = {}) {
+    const d = get_generate_e_waybill_dialog(
+        {
+            title: __("Update Transporter Detail"),
+            primary_action_label: __("Update Documents"),
+            primary_action(values) {
+                d.hide();
+
+                frappe.call({
+                    method: "india_compliance.gst_india.utils.e_waybill.bulk_update_transporter_in_docs",
+                    args: {
+                        doctype,
+                        docnames,
+                        values,
+                    },
+                });
+            },
+        },
+        { doctype, doc: shared_values },
+    );
+
+    d.show();
+}
+
 function get_generate_e_waybill_dialog(opts, frm) {
     if (!frm) frm = { doc: {} };
     const is_foreign_transaction =
@@ -565,7 +677,7 @@ function get_sub_suppy_type_options(frm, is_foreign_transaction) {
         sub_supply_type = same_gstin
             ? ["For Own Use", "Exhibition or Fairs", "Others"]
             : [is_inward ? "Job Work Returns" : "Job Work", "SKD/CKD", "Others"];
-    } else if (frm.doctype === "Sales Invoice" && frm.doc.is_return === 0 && is_foreign_transaction) {
+    } else if (frm.doctype === "Sales Invoice" && !frm.doc.is_return && is_foreign_transaction) {
         supply_type = "Outward";
         sub_supply_type = ["Export"];
         document_type = frm.doc.is_export_with_gst ? "Tax Invoice" : "Bill of Supply";

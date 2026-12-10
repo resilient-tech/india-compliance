@@ -541,6 +541,10 @@ def _bulk_update_transporter_in_docs(doctype, docnames, values):
         "distance": values.distance,
     }
 
+    # Not every e-Waybill doctype carries every transporter field; only write existing ones
+    meta = frappe.get_meta(doctype)
+    data = {fieldname: value for fieldname, value in data.items() if meta.has_field(fieldname)}
+
     for docname in docs_to_update:
         doc = frappe.get_doc(doctype, docname)
         doc.db_set(data)

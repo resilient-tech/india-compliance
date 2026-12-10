@@ -134,7 +134,37 @@ doctype_list_js = {
         "gst_india/client_scripts/e_waybill_applicability.js",
         "gst_india/client_scripts/e_waybill_actions.js",
         "gst_india/client_scripts/sales_invoice_list.js",
-    ]
+    ],
+    "Purchase Invoice": [
+        "gst_india/client_scripts/e_waybill_applicability.js",
+        "gst_india/client_scripts/e_waybill_actions.js",
+        "gst_india/client_scripts/purchase_invoice_list.js",
+    ],
+    "Delivery Note": [
+        "gst_india/client_scripts/e_waybill_applicability.js",
+        "gst_india/client_scripts/e_waybill_actions.js",
+        "gst_india/client_scripts/delivery_note_list.js",
+    ],
+    "Purchase Receipt": [
+        "gst_india/client_scripts/e_waybill_applicability.js",
+        "gst_india/client_scripts/e_waybill_actions.js",
+        "gst_india/client_scripts/purchase_receipt_list.js",
+    ],
+    "Stock Entry": [
+        "gst_india/client_scripts/e_waybill_applicability.js",
+        "gst_india/client_scripts/e_waybill_actions.js",
+        "gst_india/client_scripts/stock_entry_list.js",
+    ],
+    "Asset Movement": [
+        "gst_india/client_scripts/e_waybill_applicability.js",
+        "gst_india/client_scripts/e_waybill_actions.js",
+        "gst_india/client_scripts/asset_movement_list.js",
+    ],
+    "Subcontracting Receipt": [
+        "gst_india/client_scripts/e_waybill_applicability.js",
+        "gst_india/client_scripts/e_waybill_actions.js",
+        "gst_india/client_scripts/subcontracting_receipt_list.js",
+    ],
 }
 
 _VIRTUAL_FIELD_RESOLVERS = {

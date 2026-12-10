@@ -44,6 +44,7 @@ from india_compliance.gst_india.utils import (
 )
 from india_compliance.gst_india.utils.e_invoice import (
     auto_cancel_e_invoice_e_waybill,
+    bulk_update_transporter_in_docs,
     cancel_e_waybill_e_invoice,
     retry_e_invoice_e_waybill_generation,
 )
@@ -260,6 +261,47 @@ class TestEWaybill(IntegrationTestCase):
         version = frappe.get_last_doc("Version", {"ref_doctype": "Sales Invoice", "docname": si.name})
         changed = {field: new for field, _old, new in version.get_data()["changed"]}
         self.assertEqual(changed.get("gst_transporter_id"), "05AAACG2140A1ZL")
+
+    def test_bulk_update_transporter_in_docs(self):
+        si = create_sales_invoice(is_in_state=True)
+        self.assertFalse(si.ewaybill)
+
+        bulk_update_transporter_in_docs(
+            "Sales Invoice",
+            frappe.as_json([si.name]),
+            frappe.as_json(
+                {
+                    "transporter": "_Test Common Supplier",
+                    "gst_transporter_id": "05AAACG2140A1ZL",
+                    "vehicle_no": "GJ01AA1234",
+                    "lr_no": "LR-1",
+                    "lr_date": "2026-01-05",
+                    "mode_of_transport": "Road",
+                    "gst_vehicle_type": "Regular",
+                    "distance": 100,
+                }
+            ),
+        )
+
+        si.reload()
+        self.assertEqual(si.transporter, "_Test Common Supplier")
+        self.assertEqual(si.transporter_name, "_Test Common Supplier")
+        self.assertEqual(si.gst_transporter_id, "05AAACG2140A1ZL")
+        self.assertEqual(si.vehicle_no, "GJ01AA1234")
+        self.assertEqual(si.lr_no, "LR-1")
+
+    def test_bulk_update_transporter_skips_docs_with_ewaybill(self):
+        si = create_sales_invoice(is_in_state=True)
+        si.db_set("ewaybill", "123456789012")
+
+        bulk_update_transporter_in_docs(
+            "Sales Invoice",
+            frappe.as_json([si.name]),
+            frappe.as_json({"vehicle_no": "GJ01AA9999"}),
+        )
+
+        si.reload()
+        self.assertNotEqual(si.vehicle_no, "GJ01AA9999")
 
     @change_settings("GST Settings", {"fetch_e_waybill_data": 1})
     @responses.activate
