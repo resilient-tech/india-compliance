@@ -4,6 +4,8 @@
 
 {% set data = _dict(json.loads(doc.data)) %}
 {%- set irn = frappe.db.get_value("Sales Invoice", {"ewaybill": data.ewbNo|string}, "irn") -%}
+{%- set e_invoice_data = frappe.db.get_value("e-Invoice Log", irn, "invoice_data") if irn else None -%}
+{%- set e_invoice_data = json.loads(e_invoice_data) if e_invoice_data else {} -%}
 
 {% if data.supplyType == "O" %}
     {% set generated_by = data.fromTrdName %}
@@ -29,6 +31,10 @@
                     </tr>
                 </tbody>
             </table>
+
+            {% if data.status == "CNL" %}
+            <div class="text-center bold cancelled-mark">CANCELLED</div>
+            {% endif %}
 
             <div class="table-heading" >E-Way Bill Details</div>
             <table class="table custom-margin">
@@ -81,6 +87,14 @@
                         <td colspan="3">
                             <span class="attribute">Irn: </span>
                             <span class="attribute-value">{{irn}}</span>
+                            {% if e_invoice_data.get("AckNo") %}
+                            <span class="attribute">Ack No.: </span>
+                            <span class="attribute-value">{{ e_invoice_data.get("AckNo") }}</span>
+                            {% endif %}
+                            {% if e_invoice_data.get("AckDt") %}
+                            <span class="attribute">Ack Date: </span>
+                            <span class="attribute-value">{{ frappe.utils.format_datetime(e_invoice_data.get("AckDt"), "dd/MM/yyyy hh:mm:ss a") }}</span>
+                            {% endif %}
                         </td>
                     </tr>
                     {% endif %}
@@ -260,7 +274,7 @@
                         </td>
                         <td style="width: 50%;">
                             <span class="attribute">Transporter Doc. No & Date:</span>
-                            <span class="attribute-value"> {{ data.transDocNo or "" }} & {{ data.transDocDate or "" }} </span>
+                            <span class="attribute-value"> {{ (lastVehicleDetails.transDocNo if lastVehicleDetails else data.transDocNo) or "" }} & {{ (lastVehicleDetails.transDocDate if lastVehicleDetails else data.transDocDate) or "" }} </span>
                         </td>
                     </tr>
                 </tbody>
@@ -318,7 +332,7 @@
                                     {{ detail.userGSTINTransin }}
                                 </td>
                                 <td>
-                                    {{ detail.cebwNo | default('-') }}
+                                    {{ detail.cewbNo | default('-') }}
                                 </td>
                                 <td>
                                     {{ detail.multiVehInfo | default('-') }}
@@ -327,7 +341,7 @@
                         {% endfor %}
                     {% else %}
                         <tr>
-                            <td colspan="7" style="text-align: center;">No vehicle details available</td>
+                            <td colspan="7" style="text-align: center;">No vehicle details available - not valid for movement</td>
                         </tr>
                     {% endif %}
                 </tbody>

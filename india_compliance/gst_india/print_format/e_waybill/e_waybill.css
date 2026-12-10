@@ -90,3 +90,9 @@ table, th, td {
 .custom-margin {
     margin: 5px 0 15px;
 }
+
+.cancelled-mark {
+    color: red;
+    font-size: 16px;
+    margin: 8px 0;
+}

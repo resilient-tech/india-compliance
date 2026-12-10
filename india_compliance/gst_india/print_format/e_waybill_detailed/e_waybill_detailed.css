@@ -123,3 +123,9 @@ td {
 .custom-margin {
     margin: 15px 0 20px;
 }
+
+.cancelled-mark {
+    color: red;
+    font-size: 16px;
+    margin: 8px 0;
+}

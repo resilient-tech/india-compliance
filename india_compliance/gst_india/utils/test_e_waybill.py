@@ -1464,6 +1464,73 @@ class TestEWaybill(IntegrationTestCase):
         get_html_and_style(data)
 
     @responses.activate
+    def test_print_e_waybill_cancelled_and_latest_vehicle(self):
+        """Cancelled mark, latest-vehicle transporter doc, CEWB no. and IRN ack render (#5386)."""
+        si = self.create_sales_invoice_for("goods_item_with_ewaybill")
+        self._generate_e_waybill(si.name)
+        e_waybill_log = frappe.get_doc("e-Waybill Log", {"reference_name": si.name})
+
+        si.db_set("irn", "TESTIRN1234567890")
+        frappe.get_doc(
+            {
+                "doctype": "e-Invoice Log",
+                "irn": "TESTIRN1234567890",
+                "invoice_data": frappe.as_json({"AckNo": 1234567890123, "AckDt": "2026-01-05 13:45:30"}),
+            }
+        ).insert(ignore_permissions=True)
+
+        data = frappe.parse_json(e_waybill_log.data)
+        data.status = "CNL"
+        data.transDocNo = "LR-ORIGINAL"
+        data.transDocDate = "01/01/2026"
+        data.VehiclListDetails = [
+            {
+                "transMode": "1",
+                "vehicleNo": "GJ01AA1111",
+                "transDocNo": "LR-OLD",
+                "transDocDate": "02/01/2026",
+                "fromPlace": "Test City",
+                "enteredDate": "05/01/2026 12:00:00 PM",
+                "userGSTINTransin": "05AAACG2115R1ZN",
+            },
+            {
+                "transMode": "1",
+                "vehicleNo": "GJ01AA2222",
+                "transDocNo": "LR-LATEST",
+                "transDocDate": "05/01/2026",
+                "fromPlace": "Test City",
+                "enteredDate": "05/01/2026 01:00:00 PM",
+                "userGSTINTransin": "05AAACG2115R1ZN",
+                "cewbNo": "CEWB123",
+            },
+        ]
+        e_waybill_log.db_set("data", frappe.as_json(data))
+
+        html = frappe.get_print(
+            "e-Waybill Log", e_waybill_log.name, print_format="e-Waybill Detailed", no_letterhead=True
+        )
+        self.assertIn("CANCELLED", html)
+        self.assertIn("LR-LATEST", html)
+        self.assertNotIn("LR-ORIGINAL", html)
+        self.assertIn("CEWB123", html)
+        self.assertIn("1234567890123", html)
+        self.assertIn("01:45:30 PM", html)
+
+        simple_html = frappe.get_print(
+            "e-Waybill Log", e_waybill_log.name, print_format="e-Waybill", no_letterhead=True
+        )
+        self.assertIn("CANCELLED", simple_html)
+        self.assertIn("CEWB123", simple_html)
+
+        data.VehiclListDetails = None
+        e_waybill_log.db_set("data", frappe.as_json(data))
+        for print_format in ("e-Waybill", "e-Waybill Detailed"):
+            html = frappe.get_print(
+                "e-Waybill Log", e_waybill_log.name, print_format=print_format, no_letterhead=True
+            )
+            self.assertIn("not valid for movement", html)
+
+    @responses.activate
     def test_e_waybill_for_non_taxable_items(self):
         """
         Test to generate e-waybill for non taxable items

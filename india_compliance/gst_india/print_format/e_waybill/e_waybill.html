@@ -4,6 +4,8 @@
 
 {% set data = _dict(json.loads(doc.data)) %}
 {%- set irn = frappe.db.get_value("Sales Invoice", {"ewaybill": data.ewbNo|string}, "irn") -%}
+{%- set e_invoice_data = frappe.db.get_value("e-Invoice Log", irn, "invoice_data") if irn else None -%}
+{%- set e_invoice_data = json.loads(e_invoice_data) if e_invoice_data else {} -%}
 
 {% if data.supplyType == "O" %}
 {% set generated_by = data.fromTrdName %}
@@ -31,6 +33,10 @@
                 </tr>
             </tbody>
         </table>
+
+        {% if data.status == "CNL" %}
+        <div class="text-center bold cancelled-mark">CANCELLED</div>
+        {% endif %}
 
         <section class="section">
             <table class="table">
@@ -96,6 +102,30 @@
                             </span>
                         </td>
                     </tr>
+                    {% if e_invoice_data.get("AckNo") %}
+                    <tr>
+                        <td>
+                            <span>Ack No.</span>
+                        </td>
+                        <td>
+                            <span class="bold">
+                                {{ e_invoice_data.get("AckNo") }}
+                            </span>
+                        </td>
+                    </tr>
+                    {% endif %}
+                    {% if e_invoice_data.get("AckDt") %}
+                    <tr>
+                        <td>
+                            <span>Ack Date</span>
+                        </td>
+                        <td>
+                            <span class="bold">
+                                {{ frappe.utils.format_datetime(e_invoice_data.get("AckDt"), "dd/MM/yyyy hh:mm:ss a") }}
+                            </span>
+                        </td>
+                    </tr>
+                    {% endif %}
                     {% endif %}
                 </tbody>
             </table>
@@ -205,7 +235,7 @@
         </section>
 
         <section>
-            {% if data.VehiclListDetails|length > 0 %}
+            {% if data.VehiclListDetails and data.VehiclListDetails|length > 0 %}
             <div>
                 <strong>Part - B</strong>
             </div>
@@ -250,12 +280,17 @@
                             replace(":00 ", " ") }}
                         </td>
                         <td>{{ detail.userGSTINTransin }}</td>
-                        <td>-</td>
-                        <td>-</td>
+                        <td>{{ detail.cewbNo | default('-') }}</td>
+                        <td>{{ detail.multiVehInfo | default('-') }}</td>
                     </tr>
                     {% endfor%}
                 </tbody>
             </table>
+            {% else %}
+            <div>
+                <strong>Part - B</strong>
+            </div>
+            <div class="bold">No vehicle details available - not valid for movement</div>
             {% endif %}
         </section>
 
