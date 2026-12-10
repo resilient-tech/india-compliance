@@ -624,38 +624,6 @@ def parse_params(fun):
     return wrapper
 
 
-def auto_refresh_authtoken():
-    if not frappe.get_cached_value("GST Settings", "GST Settings", "auto_renew_returns_login"):
-        return
-
-    now = now_datetime()
-    for gstin in frappe.get_all(
-        "GST Credential",
-        filters=[
-            ["service", "=", "Returns"],
-            ["auth_token", "is", "set"],
-            ["session_expiry", ">=", now],
-            # last hour of the token; this job runs every 10 minutes
-            ["session_expiry", "<", add_to_date(now, minutes=60)],
-        ],
-        pluck="gstin",
-    ):
-        try:
-            api = TaxpayerBaseAPI(gstin)
-            response = api.refresh_auth_token()
-
-            if response and response.error_type == "authorization_failed":
-                api.reset_auth_token()
-
-        except Exception:
-            frappe.db.rollback()
-            frappe.log_error(title=f"GST Returns Login Renewal Failed: {gstin}")
-
-        # each renew is paid, keep it even if a later GSTIN fails
-        if not frappe.flags.in_test:
-            frappe.db.commit()  # nosemgrep
-
-
 class AutoReconcile:
     def __init__(self):
         self.gst_settings = frappe.get_cached_doc("GST Settings")
