@@ -33,6 +33,8 @@ from india_compliance.gst_india.utils.e_invoice import (
 )
 from india_compliance.gst_india.utils.e_waybill import get_e_waybill_info
 from india_compliance.gst_india.utils.itc_claim import (
+    _is_gstr3b_filed,
+    format_period,
     set_or_validate_itc_claim_period,
     validate_itc_claim_period_on_update_after_submit,
 )
@@ -95,10 +97,31 @@ def on_submit(doc, method=None):
 
 
 def before_cancel(doc, method=None):
+    validate_gstr3b_filed_for_cancel(doc)
+
     if not (doc.get("irn") or doc.get("ewaybill")):
         return
 
     before_invoice_cancel(doc)
+
+
+def validate_gstr3b_filed_for_cancel(doc):
+    """Block cancelling a Purchase Invoice once GSTR-3B is filed for its posting period (#4375)."""
+    if not doc.company_gstin:
+        return
+
+    gst_settings = frappe.get_cached_doc("GST Settings")
+    if gst_settings.role_allowed_to_modify in frappe.get_roles() or frappe.session.user == "Administrator":
+        return
+
+    period = format_period(doc.posting_date)
+    if _is_gstr3b_filed(doc.company_gstin, period):
+        frappe.throw(
+            _("You are not allowed to cancel {0} as GSTR-3B has been filed for the period {1}").format(
+                doc.doctype, frappe.bold(period)
+            ),
+            title=_("Restricted Changes"),
+        )
 
 
 def before_update_after_submit(doc, method=None):

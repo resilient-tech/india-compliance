@@ -2058,6 +2058,33 @@ class TestSpecificTransactions(IntegrationTestCase):
         )
         self.assertTrue(si.name in comment)
 
+    def test_cancel_pi_blocked_after_gstr_3b_filed(self):
+        """Cancelling a Purchase Invoice is blocked once GSTR-3B is filed for its period (#4375)."""
+        pi = create_transaction(doctype="Purchase Invoice")
+
+        posting_date = getdate(pi.posting_date)
+        frappe.new_doc(
+            "GST Return Log",
+            return_period=f"{posting_date.month:02d}{posting_date.year}",
+            gstin=pi.company_gstin,
+            return_type="GSTR3B",
+            filing_status="Filed",
+        ).insert(ignore_permissions=True)
+
+        test_user = frappe.get_doc("User", {"email": "test@example.com"})
+        test_user.add_roles("Accounts User")
+
+        with self.set_user(test_user.name):
+            self.assertRaisesRegex(
+                frappe.exceptions.ValidationError,
+                re.compile(r"GSTR-3B has been filed"),
+                pi.cancel,
+            )
+
+        # Administrator (allowed role exception, mirroring the GSTR-1 restriction) can still cancel
+        pi.cancel()
+        self.assertEqual(pi.docstatus, 2)
+
     def test_post_submit_edit_flags_gstr1_for_refresh(self):
         """A successful post-submit SI edit flags the period's GST Return Log for refresh."""
         si = create_transaction(
