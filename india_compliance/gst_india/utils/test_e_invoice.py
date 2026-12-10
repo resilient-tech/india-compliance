@@ -471,6 +471,24 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         )
         self.assertEqual(result, {"Irn": "abc123"})
 
+    def test_generate_e_invoice_in_background_missing_auth_token_fails_loudly(self):
+        """A worker with no taxpayer auth token raises InvalidAuthTokenError, which
+        must surface the same OTP guidance instead of a generic failure (#5423)."""
+        from india_compliance.exceptions import InvalidAuthTokenError
+
+        module = "india_compliance.gst_india.utils.e_invoice"
+        payload = {"error_code": "2283", "irn_data": {"Irn": "abc123"}, "docname": "SI-TEST"}
+        with (
+            patch(f"{module}.generate_e_invoice", return_value=payload),
+            patch(f"{module}.handle_duplicate_irn_error", side_effect=InvalidAuthTokenError),
+        ):
+            self.assertRaisesRegex(
+                frappe.ValidationError,
+                re.compile(r"older than two days.*OTP authentication", re.S),
+                _generate_e_invoice_in_background,
+                "SI-TEST",
+            )
+
     def test_generate_e_invoice_in_background_otp_required_fails_loudly(self):
         """OTP still needed in a job surfaces as an actionable failure (#5423)."""
         module = "india_compliance.gst_india.utils.e_invoice"

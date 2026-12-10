@@ -19,6 +19,7 @@ from frappe.utils import (
 from india_compliance.exceptions import (
     AlreadyGeneratedError,
     GSPServerError,
+    InvalidAuthTokenError,
     NotApplicableError,
 )
 from india_compliance.gst_india.api_classes.nic.e_invoice import EInvoiceAPI
@@ -304,21 +305,26 @@ def _generate_e_invoice_in_background(docname: str, doctype: str = "Sales Invoic
     if not (isinstance(result, dict) and result.get("error_code") == "2283"):
         return result
 
-    continued = handle_duplicate_irn_error(
-        irn_data=result.get("irn_data"),
-        current_gstin=result.get("current_gstin"),
-        current_invoice_amount=result.get("current_invoice_amount"),
-        docname=result.get("docname") or docname,
-        taxpayer_api=True,
-        doctype=result.get("doctype") or doctype,
+    otp_message = _(
+        "An e-Invoice already exists for this document, but its details are older than two days and can only be fetched from the GST Portal after OTP authentication. Please authenticate the OTP (any taxpayer-portal action prompts for it) and generate the e-Invoice again."
     )
 
-    if isinstance(continued, dict) and continued.get("error_type") in ("otp_requested", "invalid_otp"):
-        frappe.throw(
-            _(
-                "An e-Invoice already exists for this document, but its details are older than two days and can only be fetched from the GST Portal after OTP authentication. Please authenticate the OTP (any taxpayer-portal action prompts for it) and generate the e-Invoice again."
-            )
+    try:
+        continued = handle_duplicate_irn_error(
+            irn_data=result.get("irn_data"),
+            current_gstin=result.get("current_gstin"),
+            current_invoice_amount=result.get("current_invoice_amount"),
+            docname=result.get("docname") or docname,
+            taxpayer_api=True,
+            doctype=result.get("doctype") or doctype,
         )
+    except InvalidAuthTokenError:
+        # a worker without a taxpayer auth token cannot be prompted for OTP;
+        # surface the same actionable message instead of a generic failure
+        frappe.throw(otp_message)
+
+    if isinstance(continued, dict) and continued.get("error_type") in ("otp_requested", "invalid_otp"):
+        frappe.throw(otp_message)
 
     if isinstance(continued, dict) and continued.get("error_code") == "2283":
         frappe.throw(
