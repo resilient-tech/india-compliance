@@ -562,6 +562,27 @@ class TestTransaction(IntegrationTestCase):
         doc.reload()
         self.assertEqual(doc.vehicle_no, "GJ01AA5678")
 
+    def test_vehicle_and_shipping_bill_number_length(self):
+        """Vehicle No and Shipping Bill Number are limited to 20 characters by the e-invoice schema."""
+        doc = create_transaction(**self.transaction_details, do_not_submit=True)
+
+        if self.doctype in E_WAYBILL_FIELDS:
+            doc.vehicle_no = "GJ01AA123456789012345"  # 21 characters
+            self.assertRaisesRegex(
+                frappe.exceptions.ValidationError,
+                "Vehicle No.*cannot exceed 20 characters",
+                doc.save,
+            )
+            doc.vehicle_no = "GJ01AA1234"
+
+        if doc.meta.has_field("shipping_bill_number"):
+            doc.shipping_bill_number = "S" * 21
+            self.assertRaisesRegex(
+                frappe.exceptions.ValidationError,
+                "Shipping Bill Number.*cannot exceed 20 characters",
+                doc.save,
+            )
+
     def test_validate_mandatory_gst_category(self):
         doc = create_transaction(**self.transaction_details, do_not_submit=True)
 

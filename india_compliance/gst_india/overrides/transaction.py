@@ -1671,6 +1671,21 @@ def validate_gst_transporter_id(doc):
     )
 
 
+def validate_transporter_field_lengths(doc):
+    # Vehicle No and Shipping Bill Number are Text fields (#4655), so the database
+    # imposes no length limit; the e-invoice schema allows at most 20 characters
+    for fieldname, label in (
+        ("vehicle_no", "Vehicle No"),
+        ("shipping_bill_number", "Shipping Bill Number"),
+    ):
+        value = doc.get(fieldname)
+        if value and len(value) > 20:
+            frappe.throw(
+                _("{0} cannot exceed 20 characters").format(frappe.bold(label)),
+                title=_("Invalid Field Length"),
+            )
+
+
 def validate_company_address_field(doc):
     if doc.doctype not in DOCTYPES_WITH_GST_DETAIL:
         return
@@ -1828,6 +1843,7 @@ def validate_transaction(doc, method=None):
 
     validate_gstin_status(gstin, doc)
     validate_gst_transporter_id(doc)
+    validate_transporter_field_lengths(doc)
     validate_ecommerce_gstin(doc)
 
     validate_gst_category(doc.gst_category, gstin)
@@ -2049,6 +2065,7 @@ def validate_transporter_fields_after_submit(doc, method=None):
         )
 
     validate_gst_transporter_id(doc)
+    validate_transporter_field_lengths(doc)
 
 
 def sync_address_dependent_fields_after_submit(doc, method=None):
