@@ -1700,7 +1700,8 @@ class EWaybillData(GSTTransactionData):
         if self.bill_from.gst_category in ("Tax Deductor", "Tax Collector"):
             frappe.throw(
                 _(
-                    "e-Waybill cannot be generated because the supplier GSTIN is registered as {0}. GSTINs registered as TDS/TCS cannot be used as Supplier GSTIN."
+                    "e-Waybill cannot be generated because the supplier GSTIN is registered as {0}."
+                    " GSTINs registered as TDS/TCS cannot be used as Supplier GSTIN."
                 ).format(self.bill_from.gst_category),
                 title=_("Invalid Data"),
                 exc=NotApplicableError,
