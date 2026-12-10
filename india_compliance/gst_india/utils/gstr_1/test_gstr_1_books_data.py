@@ -305,6 +305,40 @@ class TestGSTR1BooksData(IntegrationTestCase):
 
             self.assertEqual(flt(hsn_total, 2), flt(invoice_total, 2))
 
+    def test_hsn_sub_category_follows_gstin_presence(self):
+        """HSN B2B/B2C follows GSTIN presence like the sections, not gst_category (#3603)."""
+        invoices = GSTR1Invoices(FILTERS)
+
+        cases = [
+            # wrong category, but a GSTIN is present: section is B2B, HSN must agree
+            ({"billing_address_gstin": "24AABCR6898M1ZN", "gst_category": "Unregistered"}, "HSN_B2B"),
+            ({"billing_address_gstin": "", "gst_category": "Unregistered"}, "HSN_B2C"),
+            ({"billing_address_gstin": "24AABCR6898M1ZN", "gst_category": "SEZ"}, "HSN_B2B"),
+            (
+                {
+                    "billing_address_gstin": "24AABCR6898M1ZN",
+                    "gst_category": "Overseas",
+                    "place_of_supply": "96-Other Countries",
+                },
+                "HSN_B2C",
+            ),
+        ]
+
+        for overrides, expected in cases:
+            with self.subTest(overrides=overrides):
+                invoices.invoice_conditions = {}
+                invoice = frappe._dict(
+                    {
+                        "invoice_category": "B2B",
+                        "place_of_supply": "24-Gujarat",
+                        **overrides,
+                    }
+                )
+
+                invoices.set_hsn_sub_category(invoice, bifurcate_hsn=True)
+
+                self.assertEqual(invoice.hsn_sub_category, getattr(SubCategory, expected).value)
+
     @change_settings("GST Settings", {"enable_reverse_charge_in_sales": 1})
     def test_b2b_rcm_transaction(self):
         si = create_sales_invoice(
