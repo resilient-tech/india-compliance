@@ -230,8 +230,10 @@ class GSTR9 extends india_compliance.ReturnTabs {
     }
 
     clear() {
-        if (!this.frm.doc.__gstr9_summary && !this.has_failed) return;
+        if (!this.frm.doc.__gstr9_summary && !this.has_failed && !this.in_progress) return;
 
+        // a run of the old selection goes on, but its messages no longer reach this page
+        this.hide_progress();
         this.has_failed = false;
         delete this.frm.doc.__gstr9_summary;
         this.frm.set_intro();
