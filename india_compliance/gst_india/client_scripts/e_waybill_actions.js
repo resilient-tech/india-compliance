@@ -377,10 +377,16 @@ async function validate_bulk_transporter_doc_status(selected_docs) {
 
 async function get_shared_transporter_doc_values(doctype, docnames) {
     // Document Details in the dialog depend on these values per document; a mixed
-    // selection would silently apply one document's defaults to all the others
+    // selection would silently apply one document's defaults to all the others.
+    // Sales Invoice passes an empty doc from its list (see sales_invoice_list.js), but
+    // Stock Entry / Asset Movement defaults need purpose (and GSTIN relation) to resolve at all
     const fields_by_doctype = {
         "Delivery Note": ["name", "is_return", "company_gstin", "billing_address_gstin"],
+        "Purchase Invoice": ["name", "is_return"],
+        "Purchase Receipt": ["name", "is_return"],
         "Subcontracting Receipt": ["name", "is_return"],
+        "Stock Entry": ["name", "purpose", "is_return", "bill_from_gstin", "bill_to_gstin"],
+        "Asset Movement": ["name", "purpose", "bill_from_gstin", "bill_to_gstin"],
     };
     const fields = fields_by_doctype[doctype];
     if (!fields) return {};
@@ -388,13 +394,22 @@ async function get_shared_transporter_doc_values(doctype, docnames) {
     const docs = await frappe.db.get_list(doctype, {
         filters: { name: ["in", docnames] },
         fields,
+        limit: docnames.length,
     });
     if (!docs.length) return {};
 
-    const key_of = (doc) =>
-        doctype === "Delivery Note"
-            ? `${doc.is_return}|${doc.company_gstin === doc.billing_address_gstin}`
-            : `${doc.is_return}`;
+    const key_of = (doc) => {
+        switch (doctype) {
+            case "Delivery Note":
+                return `${doc.is_return}|${doc.company_gstin === doc.billing_address_gstin}`;
+            case "Stock Entry":
+                return `${doc.purpose}|${doc.is_return}|${doc.bill_from_gstin === doc.bill_to_gstin}`;
+            case "Asset Movement":
+                return `${doc.purpose}|${doc.bill_from_gstin === doc.bill_to_gstin}`;
+            default:
+                return `${doc.is_return}`;
+        }
+    };
 
     const shared_key = key_of(docs[0]);
     const differing = docs.filter((doc) => key_of(doc) !== shared_key).map((doc) => doc.name);
@@ -417,6 +432,8 @@ function show_bulk_transporter_dialog(doctype, docnames, shared_values = {}) {
         {
             title: __("Update Transporter Detail"),
             primary_action_label: __("Update Documents"),
+            // vehicle/lr edits must not relabel this to Generate / Download JSON
+            keep_primary_action_label: true,
             primary_action(values) {
                 d.hide();
 
@@ -532,14 +549,18 @@ function get_generate_e_waybill_dialog(opts, frm) {
             fieldname: "vehicle_no",
             fieldtype: "Data",
             default: frm.doc.vehicle_no,
-            onchange: () => update_generation_dialog(d, frm.doc),
+            onchange: () => {
+                if (!opts.keep_primary_action_label) update_generation_dialog(d, frm.doc);
+            },
         },
         {
             label: "Transport Receipt No",
             fieldname: "lr_no",
             fieldtype: "Data",
             default: frm.doc.lr_no,
-            onchange: () => update_generation_dialog(d, frm.doc),
+            onchange: () => {
+                if (!opts.keep_primary_action_label) update_generation_dialog(d, frm.doc);
+            },
         },
         {
             label: "Transport Receipt Date",
@@ -559,7 +580,7 @@ function get_generate_e_waybill_dialog(opts, frm) {
             options: `\nRoad\nAir\nRail\nShip`,
             default: frm.doc.mode_of_transport || "Road",
             onchange: () => {
-                update_generation_dialog(d, frm.doc);
+                if (!opts.keep_primary_action_label) update_generation_dialog(d, frm.doc);
                 update_vehicle_type(d, frm);
             },
         },
@@ -666,6 +687,10 @@ function get_sub_suppy_type_options(frm, is_foreign_transaction) {
                 supply_type = "Outward";
                 sub_supply_type = ["Job Work", "SKD/CKD", "Others"];
             }
+        } else {
+            // other purposes have no e-Waybill generation defaults; keep the dialog usable
+            supply_type = "Outward";
+            sub_supply_type = ["Others"];
         }
     } else if (frm.doctype === "Asset Movement") {
         // NIC allows "For Own Use" only when both sides share the same GSTIN

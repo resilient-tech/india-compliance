@@ -44,7 +44,6 @@ from india_compliance.gst_india.utils import (
 )
 from india_compliance.gst_india.utils.e_invoice import (
     auto_cancel_e_invoice_e_waybill,
-    bulk_update_transporter_in_docs,
     cancel_e_waybill_e_invoice,
     retry_e_invoice_e_waybill_generation,
 )
@@ -53,6 +52,7 @@ from india_compliance.gst_india.utils.e_waybill import (
     _generate_e_waybill,
     _get_e_waybill_threshold,
     auto_cancel_e_waybill_for_doc,
+    bulk_update_transporter_in_docs,
     cancel_e_waybill,
     fetch_e_waybill_data,
     generate_e_waybill,
