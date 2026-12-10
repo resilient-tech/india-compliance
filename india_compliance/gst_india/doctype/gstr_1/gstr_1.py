@@ -419,14 +419,25 @@ def get_net_gst_liability(
     month_or_quarter: str,
     year: str,
     filing_preference: str | None = None,
+    account_type: str = "Output",
 ):
     """
-    Returns the net output balance for the given return period as per ledger entries
+    Returns the net GST balance for the given return period as per ledger entries.
+    Output accounts are Credit - Debit, Input accounts are Debit - Credit.
     """
 
-    frappe.has_permission("GSTR-1", throw=True)
+    if account_type not in ("Output", "Input"):
+        frappe.throw(_("Invalid account type {0}").format(frappe.bold(account_type)))
 
-    from_date, to_date = get_gstr_1_from_and_to_date(month_or_quarter, year, filing_preference)
+    frappe.has_permission("GSTR-1" if account_type == "Output" else "GSTR 3B Report", throw=True)
+
+    if month_or_quarter in MONTHS:
+        from_date, to_date = get_gstr_1_from_and_to_date(month_or_quarter, year, filing_preference)
+    else:
+        # GSTR 3B Report stores quarters as labels (e.g. "Apr - Jun")
+        start_month, end_month = get_period(month_or_quarter)
+        from_date = getdate(f"{year}-{start_month}-01")
+        to_date = get_last_day(f"{year}-{end_month}-01")
 
     filters = frappe._dict(
         {
@@ -436,12 +447,17 @@ def get_net_gst_liability(
             "to_date": to_date,
         }
     )
-    accounts = get_gst_accounts_by_type(company, "Output")
+    accounts = get_gst_accounts_by_type(company, account_type)
 
     gl_entry = frappe.qb.DocType("GL Entry")
+    balance = (
+        (Sum(gl_entry.debit) - Sum(gl_entry.credit))
+        if account_type == "Input"
+        else (Sum(gl_entry.credit) - Sum(gl_entry.debit))
+    )
     gst_ledger = frappe._dict(
         frappe.qb.from_(gl_entry)
-        .select(gl_entry.account, (Sum(gl_entry.credit) - Sum(gl_entry.debit)))
+        .select(gl_entry.account, balance)
         .where(gl_entry.account.isin(list(accounts.values())))
         .where(gl_entry.company == filters.company)
         .where(Date(gl_entry.posting_date) >= getdate(filters.from_date))
@@ -450,7 +466,7 @@ def get_net_gst_liability(
         .groupby(gl_entry.account)
         .run()
     )
-    net_output_balance = {
+    net_balance = {
         "total_igst_amount": gst_ledger.get(accounts["igst_account"], 0),
         "total_cgst_amount": gst_ledger.get(accounts["cgst_account"], 0),
         "total_sgst_amount": gst_ledger.get(accounts["sgst_account"], 0),
@@ -458,7 +474,7 @@ def get_net_gst_liability(
         + gst_ledger.get(accounts["cess_non_advol_account"], 0),
     }
 
-    return net_output_balance
+    return net_balance
 
 
 ####### UTILS ######################################################################################

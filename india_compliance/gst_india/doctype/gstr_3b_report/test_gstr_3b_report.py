@@ -12,6 +12,7 @@ from frappe.utils import add_months, flt, get_month, getdate
 from india_compliance.gst_india.doctype.bill_of_entry.bill_of_entry import (
     make_bill_of_entry,
 )
+from india_compliance.gst_india.doctype.gstr_1.gstr_1 import get_net_gst_liability
 from india_compliance.gst_india.doctype.gstr_3b_report.gstr_3b_report import (
     GSTR3BExcelExporter,
     GSTR3BReport,
@@ -218,6 +219,42 @@ class TestGSTR3BReport(IntegrationTestCase):
 
         exporter = GSTR3BExcelExporter(output)
         exporter.generate_excel("GSTR-3B-test")
+
+    def test_net_input_gst_balance_from_ledger(self):
+        """Input GST accounts show Debit - Credit movement for the period (#5279),
+        while the default Output type keeps the GSTR-1 behaviour (Credit - Debit)."""
+        create_purchase_invoice(is_in_state=True, rate=100, qty=1)
+        create_sales_invoice(is_in_state=True)
+
+        today = getdate()
+        args = {
+            "company": "_Test Indian Registered Company",
+            "company_gstin": "24AAQCA8719H1ZC",
+            "month_or_quarter": get_month(today),
+            "year": today.year,
+        }
+
+        input_balance = get_net_gst_liability(**args, account_type="Input")
+        self.assertEqual(input_balance["total_cgst_amount"], 9.0)
+        self.assertEqual(input_balance["total_sgst_amount"], 9.0)
+        self.assertEqual(input_balance["total_igst_amount"], 0.0)
+        self.assertEqual(input_balance["total_cess_amount"], 0.0)
+
+        output_balance = get_net_gst_liability(**args)
+        self.assertEqual(output_balance["total_cgst_amount"], 9.0)
+        self.assertEqual(output_balance["total_sgst_amount"], 9.0)
+        self.assertEqual(output_balance["total_igst_amount"], 0.0)
+        self.assertEqual(output_balance["total_cess_amount"], 0.0)
+
+        # GSTR 3B Report stores quarters as labels (e.g. "Apr - Jun")
+        quarters = ("Jan - Mar", "Apr - Jun", "Jul - Sep", "Oct - Dec")
+        quarter = quarters[(today.month - 1) // 3]
+        quarter_balance = get_net_gst_liability(
+            **{**args, "month_or_quarter": quarter},
+            account_type="Input",
+        )
+        self.assertEqual(quarter_balance["total_cgst_amount"], 9.0)
+        self.assertEqual(quarter_balance["total_sgst_amount"], 9.0)
 
     def test_gst_rounding(self):
         gst_settings = frappe.get_cached_doc("GST Settings")

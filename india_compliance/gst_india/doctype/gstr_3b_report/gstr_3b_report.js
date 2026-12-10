@@ -126,6 +126,56 @@ function append_form(frm) {
             data: JSON.parse(frm.doc.json_output),
         }),
     ).appendTo(wrapper);
+
+    set_input_gst_balances(frm);
+}
+
+async function set_input_gst_balances(frm) {
+    const placeholder = $(frm.fields_dict.gstr3b_form.wrapper).find(".gst-input-ledger-balance");
+    if (!placeholder.length) return;
+
+    const { month_or_quarter, year, company, company_gstin } = frm.doc;
+
+    const response = await frappe.call({
+        method: "india_compliance.gst_india.doctype.gstr_1.gstr_1.get_net_gst_liability",
+        args: {
+            company,
+            company_gstin,
+            month_or_quarter,
+            year,
+            account_type: "Input",
+        },
+    });
+
+    const gst_balance = response?.message;
+    if (!gst_balance) return;
+
+    const net_transactions = {
+        IGST: gst_balance["total_igst_amount"] || 0,
+        CGST: gst_balance["total_cgst_amount"] || 0,
+        SGST: gst_balance["total_sgst_amount"] || 0,
+        CESS: gst_balance["total_cess_amount"] || 0,
+    };
+
+    const ledger_balance_cards = Object.entries(net_transactions)
+        .map(
+            ([type, net_amount]) => `
+            <div>
+                <h5>${type} Account</h5>
+                <h4 class="text-center">
+                    ${format_currency(net_amount)}</h4>
+            </div>`,
+        )
+        .join("");
+
+    placeholder.html(`
+        <div class="m-2 text-center" style="font-size: 13px">
+            <span>Net Input GST Balance (Debit - Credit) as per ledger</span>
+            <span class="text-muted">(includes set-off and reversal entries, so it may differ from Table 4 ITC)</span>
+        </div>
+        <div class="m-3 d-flex justify-content-around align-items-center">
+            ${ledger_balance_cards}
+        </div>`);
 }
 
 function set_options_for_year_month(frm) {
