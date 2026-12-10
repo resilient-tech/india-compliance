@@ -66,6 +66,7 @@ doctype_js = {
         "gst_india/client_scripts/e_waybill_actions.js",
         "gst_india/client_scripts/asset_movement.js",
     ],
+    "Bank Account": "gst_india/client_scripts/bank_account.js",
     "Company": [
         "gst_india/client_scripts/party.js",
         "gst_india/client_scripts/company.js",
@@ -183,6 +184,9 @@ doc_events = {
         "before_update_after_submit": "india_compliance.gst_india.overrides.transaction.validate_transporter_fields_after_submit",
         "before_insert": "india_compliance.gst_india.overrides.transaction.clear_e_invoice_e_waybill_on_amend",
         "before_cancel": "india_compliance.gst_india.utils.e_waybill.before_cancel",
+    },
+    "Bank Account": {
+        "validate": "india_compliance.gst_india.overrides.bank_account.validate",
     },
     "Company": {
         "on_trash": "india_compliance.gst_india.overrides.company.on_trash",

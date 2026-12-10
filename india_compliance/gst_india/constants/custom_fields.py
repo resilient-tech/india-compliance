@@ -479,6 +479,17 @@ CUSTOM_FIELDS = {
             "no_copy": 1,
         },
     ],
+    "Bank Account": [
+        {
+            "fieldname": "ifsc_code",
+            "label": "IFSC Code",
+            "fieldtype": "Data",
+            "insert_after": "branch_code",
+            "in_list_view": 1,
+            "length": 11,
+            "translatable": 0,
+        },
+    ],
     "Company": [
         {
             **party_fields[0],

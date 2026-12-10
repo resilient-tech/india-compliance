@@ -45,6 +45,13 @@ def get_property_setters(*, include_defaults=False):
             "value": "gstin, country, state",
         },
         {
+            "doctype": "Bank Account",
+            "doctype_or_field": "DocType",
+            "property": "search_fields",
+            "property_type": "Data",
+            "value": "bank,account,ifsc_code",
+        },
+        {
             "doctype": "Item",
             "fieldname": "is_sales_item",
             "property": "allow_in_quick_entry",
