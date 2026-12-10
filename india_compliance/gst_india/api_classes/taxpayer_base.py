@@ -365,10 +365,11 @@ class TaxpayerBaseAPI(TaxpayerAuthenticate):
     ):
         auth_token = self.get_auth_token()
 
-        # renew while a user works; jobs run long without a commit and side by side, the timer renews for them
+        # renew while a user works, unless the timer renews; jobs run long without a commit and side by side
         if (
             auth_token
             and not otp
+            and not self.settings.auto_renew_returns_login
             and not getattr(frappe.local, "job", None)
             and self.session_expiry
             < add_to_date(
