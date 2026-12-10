@@ -149,7 +149,7 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
         self.assertNotIn("data", get_report(other_company, self.gstin, "September", "2025"))
 
     def test_post_reversal_and_reclaim_from_the_report(self):
-        """Posting from the report leaves out the invoice link, posts twice, or posts in a filed month."""
+        """Posting from the report leaves out the invoice link, posts twice, or can't post in a filed month."""
         invoice = self.make_invoice()
         self.pay(invoice, 59, "2025-03-01")
 
@@ -172,12 +172,10 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
             self.assertRaises(
                 frappe.ValidationError, self.post, "July", RECLAIM_AVAILABLE, invoice, "2025-07-31"
             )
-            self.post("August", RECLAIM_AVAILABLE, invoice, "2025-08-31")
-            self.assertEqual(self.summary("August")[ALREADY_RECLAIMED]["total"], 9)
-
             with gstr_3b_filed_on_portal(self.gstin, "082025"):
-                with self.assertRaisesRegex(frappe.ValidationError, "is filed"):
-                    self.post("August", RECLAIM_AVAILABLE, invoice, "2025-08-31")
+                self.post("August", RECLAIM_AVAILABLE, invoice, "2025-08-31")
+
+            self.assertEqual(self.summary("August")[ALREADY_RECLAIMED]["total"], 9)
 
     def test_create_journal_entry_rejects_invalid_input(self):
         """Entries post outside the report month, with no invoice, or against a GST account."""

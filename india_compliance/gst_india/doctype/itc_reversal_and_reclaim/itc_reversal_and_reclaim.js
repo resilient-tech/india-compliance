@@ -219,7 +219,6 @@ class ITCReversalAndReclaim {
 
     refresh_data() {
         this.data = this.frm.doc.__itc_data;
-        this.is_gstr3b_filed = this.frm.__report?.filing_status === "Filed";
 
         const { company_gstin, month, year } = this.frm.doc;
         const period = `${company_gstin}-${month}-${year}`;
@@ -369,7 +368,7 @@ class ITCReversalAndReclaim {
     }
 
     can_act_on(category) {
-        return !this.is_gstr3b_filed && !!ACTIONS[category];
+        return !!ACTIONS[category];
     }
 
     set_actions(categories, get_rows, scope) {
