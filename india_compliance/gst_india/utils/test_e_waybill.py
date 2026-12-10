@@ -385,6 +385,58 @@ class TestEWaybill(IntegrationTestCase):
             frappe.get_doc("e-Waybill Log", {"reference_name": si.name}),
         )
 
+    def test_enqueue_generate_e_waybill_handoff_reaches_worker(self):
+        """The deferred action captured at enqueue applies the DN supply selection
+        to the worker's freshly loaded doc (#5421)."""
+        module = "india_compliance.gst_india.utils.e_waybill"
+        captured = {}
+
+        def fake_enqueue(action, doc, failure_message, **kwargs):
+            captured.update(action=action, kwargs=kwargs)
+
+        worker_doc = MagicMock()
+        with (
+            patch(f"{module}.load_doc", side_effect=[MagicMock(), worker_doc]),
+            patch(f"{module}.update_transaction"),
+            patch(f"{module}.commit"),
+            patch(f"{module}.run_after_response_or_enqueue", side_effect=fake_enqueue),
+            patch(f"{module}._generate_e_waybill") as generate,
+        ):
+            enqueue_generate_e_waybill(
+                doctype="Delivery Note",
+                docname="DN-TEST",
+                values='{"vehicle_no": "GJ01AA1234", "sub_supply_type": "Job Work", "sub_supply_desc": "Machining"}',
+            )
+            captured["action"](**captured["kwargs"])
+
+        self.assertEqual(worker_doc._sub_supply_type, SUB_SUPPLY_TYPES["Job Work"])
+        self.assertEqual(worker_doc._sub_supply_desc, "Machining")
+        generate.assert_called_once_with(worker_doc, throw=True)
+
+    def test_enqueue_generate_e_waybill_failure_is_reported(self):
+        """A validation failure in the deferred job is logged and alerted via
+        run_or_report_failure, not swallowed (#5421)."""
+        module = "india_compliance.gst_india.utils.e_waybill"
+
+        def fake_enqueue(action, doc, failure_message, **kwargs):
+            run_or_report_failure(action, doc.doctype, doc.name, failure_message, **kwargs)
+
+        request_doc = MagicMock(doctype="Sales Invoice", name="SI-TEST")
+        with (
+            patch(f"{module}.load_doc", side_effect=[request_doc, MagicMock()]),
+            patch(f"{module}.run_after_response_or_enqueue", side_effect=fake_enqueue),
+            patch(f"{module}._generate_e_waybill", side_effect=frappe.ValidationError("bad vehicle")),
+            patch("india_compliance.gst_india.utils.notify_user") as notify_user,
+            patch.object(frappe, "log_error") as log_error,
+            patch.object(frappe, "get_doc", return_value=MagicMock()),
+        ):
+            enqueue_generate_e_waybill(doctype="Sales Invoice", docname="SI-TEST")
+
+        log_error.assert_called_once()
+        self.assertEqual(log_error.call_args.kwargs["title"], "e-Waybill generation failed")
+        notify_user.assert_called_once()
+        self.assertEqual(notify_user.call_args.kwargs["indicator"], "red")
+
     @change_settings("GST Settings", {"fetch_e_waybill_data": 1})
     @responses.activate
     def test_fetch_e_waybill_data(self):
