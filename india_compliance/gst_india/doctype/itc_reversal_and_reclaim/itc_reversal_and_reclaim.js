@@ -404,10 +404,20 @@ class ITCReversalAndReclaim {
         const gst_accounts = await india_compliance.get_account_options(frm.doc.company);
         const month_end = moment(this.get_month_start()).endOf("month").format("YYYY-MM-DD");
         const today = frappe.datetime.get_today();
+        const is_filed = frm.__report?.filing_status === "Filed";
+        const filed_warning = __("GSTR-3B for {0} {1} is already filed. Do you still want to proceed?", [
+            __(frm.doc.month),
+            frm.doc.year,
+        ]);
 
         const dialog = new frappe.ui.Dialog({
             title: CATEGORY_LABEL[category],
             fields: [
+                {
+                    fieldtype: "HTML",
+                    hidden: !is_filed,
+                    options: `<div class="alert itc-filed-warning">${filed_warning}</div>`,
+                },
                 {
                     fieldname: "reversal_account",
                     label: __("Reversal Account"),
