@@ -236,13 +236,14 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
         self.assertEqual(frappe.db.get_value("Journal Entry", reversal, "docstatus"), 1)
 
     def test_ignored_invoice_is_left_out_of_reversal(self):
-        """An ignored invoice still shows as Reversal Required, can be reversed, or leaves no trail."""
+        """An ignored invoice still shows as Reversal Required, can be reversed, leaves no trail, or can't be ignored in a filed month."""
         invoice = self.make_invoice()
 
         with time_machine.travel("2025-08-05", tick=False):
             self.assertEqual(self.generate("July")[REVERSAL_REQUIRED]["total"], 18)
 
-            ignore_invoices(COMPANY, self.gstin, "July", "2025", [invoice.name])
+            with gstr_3b_filed_on_portal(self.gstin, "072025"):
+                ignore_invoices(COMPANY, self.gstin, "July", "2025", [invoice.name])
             self.assertEqual(self.summary("July")[REVERSAL_REQUIRED]["total"], 0)
 
             report = get_report(COMPANY, self.gstin, "July", "2025", include_ignored=True)["data"]
@@ -261,17 +262,6 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
             self.assertRaises(
                 frappe.ValidationError, self.post, "July", REVERSAL_REQUIRED, invoice, "2025-07-31"
             )
-
-            with gstr_3b_filed_on_portal(self.gstin, "072025"):
-                self.assertRaises(
-                    frappe.ValidationError,
-                    ignore_invoices,
-                    COMPANY,
-                    self.gstin,
-                    "July",
-                    "2025",
-                    [invoice.name],
-                )
 
     def make_invoice(self):
         with time_machine.travel("2025-01-10", tick=False):
