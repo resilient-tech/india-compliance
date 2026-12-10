@@ -274,14 +274,39 @@ class BooksTab extends india_compliance.ReturnTabManager {
     }
 
     setup_actions() {
-        this.add_tab_custom_button(__("Download Excel"), () => this.download_offline_tool_excel());
+        this.add_tab_custom_button(__("Download Excel"), () => this.download_excel());
     }
 
     // ACTIONS
 
-    download_offline_tool_excel() {
-        const { company_gstin, year } = this.instance.frm.doc;
-        open_url_post(`/api/method/${EXPORT_PATH}.download_offline_tool_excel`, { company_gstin, year });
+    download_excel() {
+        const dialog = new frappe.ui.Dialog({
+            title: __("Download Excel"),
+            fields: [
+                {
+                    fieldname: "method",
+                    label: __("Excel"),
+                    fieldtype: "Select",
+                    options: [
+                        { label: __("GSTR-9 Report"), value: "download_offline_tool_excel" },
+                        { label: __("Details View"), value: "download_details_excel" },
+                    ],
+                    default: "download_offline_tool_excel",
+                    reqd: 1,
+                    description: __(
+                        "GSTR-9 Report opens in the GSTN offline tool. Details View lists the documents behind every row.",
+                    ),
+                },
+            ],
+            primary_action_label: __("Download"),
+            primary_action: ({ method }) => {
+                const { company_gstin, year } = this.instance.frm.doc;
+                open_url_post(`/api/method/${EXPORT_PATH}.${method}`, { company_gstin, year });
+                dialog.hide();
+            },
+        });
+
+        dialog.show();
     }
 
     refresh_view(view, category, filters) {

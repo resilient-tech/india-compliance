@@ -13,7 +13,9 @@ from india_compliance.gst_india.doctype.gst_return_export.template_exporter impo
     header_extent,
 )
 from india_compliance.gst_india.doctype.gstr_9.gstr_9_export import (
+    AMOUNT_COLUMNS,
     GSTR9Exporter,
+    download_details_excel,
     download_offline_tool_excel,
 )
 from india_compliance.gst_india.doctype.gstr_9.test_gstr_9 import LOG_NAME, remove_log_files
@@ -21,7 +23,7 @@ from india_compliance.gst_india.utils import get_data_file_path
 from india_compliance.gst_india.utils.gstr_9.test_gstr_9_books import COMPANY, COMPANY_GSTIN, YEAR
 from india_compliance.gst_india.utils.tests import create_sales_invoice
 from india_compliance.gst_returns.fields.gstr1 import ItemField
-from india_compliance.gst_returns.fields.gstr9 import GSTR9_ROWS, ITC_CLAIM_PERIOD
+from india_compliance.gst_returns.fields.gstr9 import GSTR9_ROWS, HSN_ROWS, ITC_CLAIM_PERIOD
 
 
 class TestGSTR9Export(IntegrationTestCase):
@@ -36,11 +38,13 @@ class TestGSTR9Export(IntegrationTestCase):
         frappe.db.delete("File", {"attached_to_doctype": "GST Return Log", "attached_to_name": LOG_NAME})
         frappe.db.delete("GST Return Log", LOG_NAME)
 
-    def test_offline_tool_excel_workflow(self):
-        """The download no longer opens in the GSTN offline tool as if a user had typed the books in."""
+    def test_excel_downloads_workflow(self):
+        """The GSTR-9 Report no longer opens in the GSTN offline tool as if a user had typed the books in, or the
+        Details View no longer adds up to it."""
         # a year not generated yet has nothing to download
-        with self.assertRaises(frappe.ValidationError):
-            download_offline_tool_excel(COMPANY_GSTIN, YEAR)
+        for download in (download_offline_tool_excel, download_details_excel):
+            with self.assertRaises(frappe.ValidationError):
+                download(COMPANY_GSTIN, YEAR)
 
         b2b_invoice = self.make_sales_invoice(
             customer_address="_Test Registered Customer-Billing-3", is_out_state=1, qty=2
@@ -91,6 +95,43 @@ class TestGSTR9Export(IntegrationTestCase):
         goods = next(item for code, item in items.items() if code != "999900")
         self.assertEqual((goods[1], goods[2], goods[3], goods[-1]), ("NOS-NUMBERS", 1, 100, "Add"))
 
+        download_details_excel(COMPANY_GSTIN, YEAR)
+        self.assertEqual(frappe.response["filename"], f"GSTR-9-Details-{COMPANY_GSTIN}-{YEAR}.xlsx")
+        workbook = openpyxl.load_workbook(BytesIO(frappe.response["filecontent"]))
+        self.assertEqual(workbook.sheetnames, ["summary", "documents", "hsn"])
+        summary, documents, hsn = (get_records(workbook[sheet]) for sheet in workbook.sheetnames)
+
+        # every row of the form; each row filled from books adds up its documents, Tables 17 and 18 their HSN rows
+        self.assertEqual([row["Table"] for row in summary], [row.table for row in GSTR9_ROWS])
+        self.assertEqual({row["Table"] for row in documents}, {"4A", "4B", "4I"})
+        for row in summary:
+            if not row["Source"]:
+                continue
+
+            lines = (
+                [item for item in hsn if item["Table"] == row["Table"]]
+                if row["Table"] in HSN_ROWS
+                else [
+                    document
+                    for document in documents
+                    if (document["Table"], document["Description"]) == (row["Table"], row["Description"])
+                ]
+            )
+            with self.subTest(row["Table"]):
+                self.assertEqual(len(lines), row["No. of Documents"])
+                for label in AMOUNT_COLUMNS.values():
+                    if row[label] is not None:
+                        self.assertAlmostEqual(sum(line[label] for line in lines), row[label])
+
+        credit = next(document for document in documents if document["Table"] == "4I")
+        self.assertEqual((credit["Voucher No"], credit["Integrated Tax"]), (credit_note.name, -18))
+
+        # Table 17: the goods net of their credit note, and the service
+        self.assertEqual(
+            sorted((item["Table"], item["Quantity"], item["Taxable Value"]) for item in hsn),
+            [("17", 0, 200), ("17", 1, 100)],
+        )
+
     def test_offline_tool_template_coverage(self):
         """A sheet, row code, Type or HSN column the maps miss is left empty in every download."""
         exporter = GSTR9Exporter
@@ -135,3 +176,10 @@ class TestGSTR9Export(IntegrationTestCase):
                 **data,
             }
         )
+
+
+def get_records(ws):
+    """A sheet's rows as dicts keyed by its header row."""
+    rows = ws.iter_rows(values_only=True)
+    headers = next(rows)
+    return [dict(zip(headers, row, strict=True)) for row in rows]
