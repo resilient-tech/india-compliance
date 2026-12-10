@@ -2936,6 +2936,7 @@ class GSTR1Action extends FileGSTR1Dialog {
                     frappe.show_alert(
                         __("GST Portal reports this GSTR-1 as already filed. Status updated to Filed."),
                     );
+                    if (action === "file") this.filing_dialog?.hide();
                     this.toggle_actions(true);
                     render_empty_state(this.frm);
                     this.generate_gstr1_data();
