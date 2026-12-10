@@ -1162,7 +1162,7 @@ CUSTOM_FIELDS = {
             "read_only": 1,
             "no_copy": 1,
             "allow_on_submit": 1,
-            "depends_on": "eval:doc.is_isd_applicable",
+            "depends_on": "eval:doc.is_isd_applicable && doc.ineligibility_reason !== 'ITC restricted due to PoS rules'",
         },
         {
             "fieldname": "is_boe_applicable",

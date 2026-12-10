@@ -77,6 +77,7 @@ frappe.ui.form.on(DOCTYPE, {
         if (
             frm.doc.docstatus === 1 &&
             frm.doc.is_isd_applicable &&
+            frm.doc.ineligibility_reason !== "ITC restricted due to PoS rules" &&
             frm.doc.isd_credit_distributed_percent < 100 &&
             frappe.model.can_create("ISD Distribution Invoice")
         ) {

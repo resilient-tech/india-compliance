@@ -209,6 +209,7 @@ def get_purchase_doc(purchase_invoice: str):
             "billing_address",
             "docstatus",
             "is_isd_applicable",
+            "ineligibility_reason",
             "is_return",
         ],
         as_dict=True,
@@ -217,6 +218,13 @@ def get_purchase_doc(purchase_invoice: str):
     pi_link = get_link_to_form("Purchase Invoice", purchase_invoice)
     if not doc or doc.docstatus != 1:
         frappe.throw(_("Purchase Invoice {0} is not submitted.").format(pi_link))
+
+    if doc.ineligibility_reason == "ITC restricted due to PoS rules":
+        frappe.throw(
+            _(
+                "Purchase Invoice {0} has ITC restricted due to PoS rules, so its credit cannot be distributed."
+            ).format(pi_link)
+        )
 
     if not doc.is_isd_applicable:
         frappe.throw(_("Purchase Invoice {0} is not ISD applicable.").format(pi_link))
