@@ -67,19 +67,14 @@ function add_e_invoice_generation_buttons(frm) {
         frm.add_custom_button(
             __("Generate"),
             () => {
-                frappe.call({
-                    method: "india_compliance.gst_india.utils.e_invoice.generate_e_invoice",
-                    args: { docname: frm.doc.name, doctype: frm.doctype },
-                    callback: async (r) => {
-                        if (r.message?.error_code == "2283") {
-                            await taxpayer_api.call({
-                                method: "india_compliance.gst_india.utils.e_invoice.handle_duplicate_irn_error",
-                                args: r.message,
-                            });
-                        }
-                        frm.refresh();
-                    },
-                });
+                // queued in the background; duplicate-IRN handling runs server-side
+                // in generate_e_invoice, failures land in the Error Log + alert
+                frappe
+                    .xcall("india_compliance.gst_india.utils.e_invoice.enqueue_generate_e_invoice", {
+                        docname: frm.doc.name,
+                        doctype: frm.doctype,
+                    })
+                    .then(() => frm.refresh());
             },
             "e-Invoice",
         );
@@ -163,6 +158,20 @@ function show_cancel_e_invoice_dialog(frm, { before_doc_cancel = false } = {}) {
             fields: get_cancel_e_invoice_dialog_fields(frm),
             primary_action_label: frm.doc.ewaybill ? __("Cancel IRN, e-Waybill") : __("Cancel IRN"),
             async primary_action(values) {
+                // standalone cancel runs in the background; before-doc-cancel stays
+                // synchronous because document cancellation depends on the result
+                if (!before_doc_cancel) {
+                    await frappe.xcall("india_compliance.gst_india.utils.e_invoice.enqueue_cancel_e_invoice", {
+                        docname: frm.doc.name,
+                        values,
+                        doctype: frm.doctype,
+                    });
+                    d.onhide = null;
+                    d.hide();
+                    resolve(true);
+                    return;
+                }
+
                 const cancelled = await cancel_on_portal(
                     frm,
                     "india_compliance.gst_india.utils.e_invoice.cancel_e_invoice",

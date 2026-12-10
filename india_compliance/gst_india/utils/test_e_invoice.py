@@ -26,6 +26,8 @@ from india_compliance.gst_india.utils.e_invoice import (
     EInvoiceData,
     auto_cancel_e_invoice_e_waybill,
     cancel_e_invoice,
+    enqueue_cancel_e_invoice,
+    enqueue_generate_e_invoice,
     generate_e_invoice,
     handle_duplicate_irn_error,
     mark_e_invoice_as_cancelled,
@@ -426,6 +428,33 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         self.assertIn("GSTIN -29AAACI1195H2ZH is inactive or cancelled", str(cm.exception))
 
     @responses.activate
+    def test_enqueue_generate_e_invoice_queues_generation(self):
+        """Manual generation queues generate_e_invoice with throw=True (#4845)."""
+        module = "india_compliance.gst_india.utils.e_invoice"
+        with (
+            patch(f"{module}.load_doc") as load_doc,
+            patch(f"{module}.run_after_response_or_enqueue") as enqueue,
+        ):
+            enqueue_generate_e_invoice("SI-TEST")
+
+        load_doc.assert_called_once_with("Sales Invoice", "SI-TEST", "submit")
+        args, kwargs = enqueue.call_args
+        self.assertIs(args[0], generate_e_invoice)
+        self.assertEqual(kwargs, {"docname": "SI-TEST", "throw": True, "doctype": "Sales Invoice"})
+
+    def test_enqueue_cancel_e_invoice_queues_cancellation(self):
+        module = "india_compliance.gst_india.utils.e_invoice"
+        with (
+            patch(f"{module}.load_doc") as load_doc,
+            patch(f"{module}.run_after_response_or_enqueue") as enqueue,
+        ):
+            enqueue_cancel_e_invoice("SI-TEST", {"reason": "Duplicate", "remark": ""})
+
+        load_doc.assert_called_once_with("Sales Invoice", "SI-TEST", "cancel")
+        args, kwargs = enqueue.call_args
+        self.assertIs(args[0], cancel_e_invoice)
+        self.assertEqual(frappe.parse_json(kwargs["values"]), {"reason": "Duplicate", "remark": ""})
+
     def test_generate_e_invoice_with_goods_item(self):
         """Generate test e-Invoice for goods item"""
         frappe.db.set_single_value("GST Settings", {"auto_cancel_e_waybill": 0, "fetch_e_waybill_data": 0})

@@ -269,6 +269,28 @@ def generate_e_invoice(docname: str, throw: bool = True, doctype: str = "Sales I
 
 
 @frappe.whitelist()
+def enqueue_generate_e_invoice(docname: str, doctype: str = "Sales Invoice"):
+    """Queue manual e-Invoice generation in the background (#4845).
+
+    Permission check not required as load_doc checks permissions.
+    """
+    validate_e_invoice_doctype(doctype)
+    doc = load_doc(doctype, docname, "submit")
+
+    # throw=True so validation failures reach run_or_report_failure's Error Log
+    # instead of the auto-generation "generate manually" path
+    run_after_response_or_enqueue(
+        generate_e_invoice,
+        doc,
+        _("e-Invoice generation failed"),
+        docname=docname,
+        throw=True,
+        doctype=doctype,
+    )
+    frappe.msgprint(_("e-Invoice generation will complete in the background shortly."), alert=True)
+
+
+@frappe.whitelist()
 @otp_handler
 def handle_duplicate_irn_error(
     irn_data: str | dict | frappe._dict,
@@ -426,6 +448,26 @@ def cancel_e_invoice(docname: str, values: str | dict | frappe._dict, doctype: s
     values = frappe.parse_json(values)
 
     _cancel_e_invoice(doc, values)
+
+
+@frappe.whitelist()
+def enqueue_cancel_e_invoice(docname: str, values: str | dict | frappe._dict, doctype: str = "Sales Invoice"):
+    """Queue manual e-Invoice cancellation in the background (#4845).
+
+    Permission check not required as load_doc checks permissions.
+    The before-document-cancellation flow keeps using synchronous cancel_e_invoice.
+    """
+    validate_e_invoice_doctype(doctype)
+    doc = load_doc(doctype, docname, "cancel")
+    run_after_response_or_enqueue(
+        cancel_e_invoice,
+        doc,
+        _("e-Invoice cancellation failed"),
+        docname=docname,
+        values=frappe.as_json(frappe.parse_json(values)),
+        doctype=doctype,
+    )
+    frappe.msgprint(_("e-Invoice cancellation will complete in the background shortly."), alert=True)
 
 
 def _cancel_e_invoice(doc, values):
