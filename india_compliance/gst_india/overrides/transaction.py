@@ -1977,6 +1977,11 @@ def reset_gst_details_on_cross_mapping(target_doc, source_doc):
 
 
 def ignore_gst_validations(doc):
+    # a document deliberately saved with ignore_mandatory (imports, API-created
+    # drafts, ERPNext internal saves) skips GST validations, like mandatory checks (#4394)
+    if doc.flags.ignore_mandatory:
+        return True
+
     if not is_indian_registered_company(doc) or doc.get("is_opening") == "Yes":
         return True
 

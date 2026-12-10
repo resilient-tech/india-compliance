@@ -277,6 +277,21 @@ class TestTransaction(IntegrationTestCase):
         doc.flags.ignore_mandatory = True
         doc.save()
 
+    def test_ignore_mandatory_skips_gst_validations(self):
+        """ignore_mandatory also skips GST validations beyond mandatory fields (#4394)."""
+        doc = create_transaction(**self.transaction_details, do_not_submit=True)
+
+        # a GST category that mismatches the party GSTIN fails validation normally
+        doc.gst_category = "Unregistered"
+        self.assertRaisesRegex(
+            frappe.exceptions.ValidationError,
+            re.compile(r"GST Category cannot be Unregistered for party with GSTIN"),
+            doc.save,
+        )
+
+        doc.flags.ignore_mandatory = True
+        doc.save()
+
     def test_address_fields_allow_on_submit(self):
         """Party / GST / POS fields are editable after submit; company address stays locked."""
         meta = frappe.get_meta(self.doctype)
