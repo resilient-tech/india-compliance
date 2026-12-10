@@ -275,6 +275,7 @@ class BooksTab extends india_compliance.ReturnTabManager {
 
     setup_actions() {
         this.add_tab_custom_button(__("Download Excel"), () => this.download_excel());
+        this.add_tab_custom_button(__("Download JSON"), () => this.download_json());
     }
 
     // ACTIONS
@@ -307,6 +308,20 @@ class BooksTab extends india_compliance.ReturnTabManager {
         });
 
         dialog.show();
+    }
+
+    download_json() {
+        const { company_gstin, year } = this.instance.frm.doc;
+        frappe.call({
+            method: `${EXPORT_PATH}.get_upload_json`,
+            args: { company_gstin, year },
+            callback: ({ message }) => {
+                india_compliance.trigger_file_download(
+                    JSON.stringify(message.data, null, 2),
+                    message.filename,
+                );
+            },
+        });
     }
 
     refresh_view(view, category, filters) {
