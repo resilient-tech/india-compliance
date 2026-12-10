@@ -163,7 +163,7 @@
   {
    "default": "0",
    "depends_on": "eval: india_compliance.is_api_enabled(doc)",
-   "description": "Otherwise it is kept active from 8 AM to 8 PM. Each renewal is a paid API call.",
+   "description": "Otherwise it is kept active from 8 AM to 8 PM.",
    "fieldname": "auto_renew_returns_login",
    "fieldtype": "Check",
    "label": "Keep GST Returns Login Active All Day",
