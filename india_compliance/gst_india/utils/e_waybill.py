@@ -469,7 +469,20 @@ def update_vehicle_info(*, doctype: str, docname: str, values: str | dict | frap
     doc.save_version()
 
     data = EWaybillData(doc).get_update_vehicle_data(values)
-    result = EWaybillAPI.create(doc).update_vehicle_info(data)
+
+    try:
+        result = EWaybillAPI.create(doc).update_vehicle_info(data)
+    except frappe.ValidationError as e:
+        if "343" not in str(e):
+            raise
+
+        # Part B must be reported within 15 days of Part A; afterwards the portal
+        # discards the e-Waybill and VEHEWB fails with 343 (#4233)
+        frappe.throw(
+            _(
+                "Vehicle details cannot be updated because this e-Waybill is cancelled or discarded. Part B must be updated within 15 days of generating Part A; after that the e-Waybill expires on the portal. Please generate a fresh e-Waybill for this document."
+            )
+        )
 
     # Vehicle Info update labels and date fields for change log
     VEHICLE_INFO_LABEL_MAP = {

@@ -213,6 +213,29 @@ class TestEWaybill(IntegrationTestCase):
             self.assertIn(expected_string, comment_doc.content)
 
     @responses.activate
+    def test_update_vehicle_info_on_discarded_ewaybill(self):
+        """VEHEWB error 343 (Part A discarded after 15 days) shows guidance (#4233)."""
+        si = self.create_sales_invoice_for("goods_item_with_ewaybill")
+        self._generate_e_waybill(si.name)
+
+        vehicle_data = self.e_waybill_test_data.get("update_vehicle_info")
+        api = MagicMock()
+        api.update_vehicle_info.side_effect = frappe.ValidationError(
+            "Error generating e-Waybill:<br><br>343: This e-way bill is cancelled"
+        )
+
+        with patch("india_compliance.gst_india.utils.e_waybill.EWaybillAPI") as ewaybill_api:
+            ewaybill_api.create.return_value = api
+            self.assertRaisesRegex(
+                frappe.ValidationError,
+                re.compile(r"within 15 days of generating Part A"),
+                update_vehicle_info,
+                doctype="Sales Invoice",
+                docname=si.name,
+                values=frappe._dict(vehicle_data.get("values")),
+            )
+
+    @responses.activate
     def test_update_transporter(self):
         """Test whitelisted method `update_transporter`"""
         si = self.create_sales_invoice_for("goods_item_with_ewaybill")
