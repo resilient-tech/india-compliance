@@ -1,7 +1,8 @@
 # Copyright (c) 2026, Resilient Tech and contributors
 # For license information, please see license.txt
 
-"""GSTR-9 downloads: the GSTN offline tool's own workbook filled from books, and the documents behind it."""
+"""GSTR-9 downloads: the GSTN offline tool's own workbook filled from books, its upload JSON, and the documents
+behind them."""
 
 from typing import ClassVar
 
@@ -23,8 +24,9 @@ from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
 from india_compliance.gst_india.doctype.gstr_9.gstr_9 import DOCTYPE, get_log_name
 from india_compliance.gst_india.utils import validate_gstin_permission
 from india_compliance.gst_india.utils.exporter import AMOUNT_FORMAT, ExcelExporter, ExcelWidth
+from india_compliance.gst_india.utils.gstr_1.sections._shared import uom_to_gov
 from india_compliance.gst_india.utils.gstr_9.summary import DOCUMENT_FIELDS
-from india_compliance.gst_returns.fields.gstr1 import DocField, ItemField
+from india_compliance.gst_returns.fields.gstr1 import DocField, ItemField, RawField
 from india_compliance.gst_returns.fields.gstr9 import (
     GSTR9_ROWS,
     HSN_AMOUNT_FIELDS,
@@ -55,6 +57,17 @@ HSN_ADD = "Add"
 # and takes 1 to 30 characters (Validate_T7)
 DESCRIPTION_COLUMN = 3
 DESCRIPTIONS = {"7H": "Other reversals"}
+
+# the upload JSON: an entry's amounts in the tool's order, Table 6's types, and the tables it refuses negative
+JSON_AMOUNTS = {
+    ItemField.TAXABLE_VALUE: RawField.TAXABLE_VALUE,
+    ItemField.IGST: RawField.IGST,
+    ItemField.CGST: RawField.CGST,
+    ItemField.SGST: RawField.SGST,
+    ItemField.CESS: RawField.CESS,
+}
+JSON_ITC_TYPES = {"IN": "ip", "CG": "cg", "IS": "is"}
+NON_NEGATIVE_TABLES = ("7", "16")
 
 # in the order of the GSTR-9 form, as on the page
 AMOUNT_COLUMNS = {
@@ -239,18 +252,27 @@ class GSTR9Exporter(GovReturnExporter):
         return True
 
     def _fill_table(self, ws, codes):
+        for row, key, amounts in self.typed_rows(ws, codes):
+            for column, (_field, value) in amounts.items():
+                ws.cell(row, column).value = value
+
+            if key in DESCRIPTIONS:
+                ws.cell(row, DESCRIPTION_COLUMN).value = DESCRIPTIONS[key]
+
+    def typed_rows(self, ws, codes):
+        """Each row books fill, as (sheet row, our row, {column: (field, amount)}), with only the amounts a user
+        of the tool may type: it locks totals and the taxes a row cannot carry."""
         columns, rows = self.read_table(ws, codes)
 
-        # only where the tool lets a user type: it locks totals and the taxes a row cannot carry
         for row, key in rows:
-            values = {column: self._amount(key, field) for field, column in columns.items()}
-            for column, value in values.items():
-                cell = ws.cell(row, column)
-                if value is not None and not cell.protection.locked:
-                    cell.value = value
-
-            if key in DESCRIPTIONS and any(value is not None for value in values.values()):
-                ws.cell(row, DESCRIPTION_COLUMN).value = DESCRIPTIONS[key]
+            amounts = {
+                column: (field, value)
+                for field, column in columns.items()
+                if (value := self._amount(key, field)) is not None
+                and not ws.cell(row, column).protection.locked
+            }
+            if amounts:
+                yield row, key, amounts
 
     @classmethod
     def read_table(cls, ws, codes):
@@ -300,6 +322,147 @@ class GSTR9Exporter(GovReturnExporter):
         home = self.excel.wb[HOME_SHEET]
         self.set_merged(home, HOME_ROW, HOME_GSTIN_COLUMN, self.gstin)
         self.set_merged(home, HOME_ROW, HOME_YEAR_COLUMN, self.year)
+
+
+class UploadJSON(GSTR9Exporter):
+    """The JSON the offline tool writes from the GSTR-9 Report (Export_JSON), for upload on the portal."""
+
+    # sheet -> the JSON's table
+    JSON_TABLES: ClassVar[dict] = {
+        "4 Outward": "table4",
+        "5 Outward": "table5",
+        "6 ITC availed": "table6",
+        "7 ITC Rev": "table7",
+        "8 Other ITC": "table8",
+        "10 to 13 PY trans in current FY": "table10",
+        "16 Comp DS & Goods sent on appr": "table16",
+        "17 HSN Outward": "table17",
+        "18 HSN Inward": "table18",
+    }
+
+    # our row -> its key in the table (Write_Table4 to Write_Table16); totals are not in the JSON
+    JSON_KEYS: ClassVar[dict] = {
+        "4A": "b2c",
+        "4B": "b2b",
+        "4C": "exp",
+        "4D": "sez",
+        "4E": "deemed",
+        "4F": "at",
+        "4G": "rchrg",
+        "4G1": "ecom",
+        "4I": "cr_nt",
+        "4J": "dr_nt",
+        "4K": "amd_pos",
+        "4L": "amd_neg",
+        "5A": "zero_rtd",
+        "5B": "sez",
+        "5C": "rchrg",
+        "5C1": "ecom_14",
+        "5D": "exmt",
+        "5E": "nil",
+        "5F": "non_gst",
+        "5H": "cr_nt",
+        "5I": "dr_nt",
+        "5J": "amd_pos",
+        "5K": "amd_neg",
+        "6A1": "itc_otr",
+        "6B": "supp_non_rchrg",
+        "6C": "supp_rchrg_unreg",
+        "6D": "supp_rchrg_reg",
+        "6E": "iog",
+        "6F": "ios",
+        "6G": "isd",
+        "6H": "itc_clmd",
+        "6K": "tran1",
+        "6L": "tran2",
+        "6M": "other",
+        "7A": "rule37",
+        "7A1": "rule37A",
+        "7A2": "rule38",
+        "7B": "rule39",
+        "7C+7D": "rule42",
+        "7E": "sec17",
+        "7F": "revsl_tran1",
+        "7G": "revsl_tran2",
+        "7H": "other",
+        "8C": "itc_inwd_supp",
+        "8E": "itc_nt_availd",
+        "8F": "itc_nt_eleg",
+        "8G": "iog_taxpaid",
+        "8H1": "iog_nxt_yr",
+        "10": "dbn_amd",
+        "11": "cdn_amd",
+        "12": "itc_rvsl",
+        "13": "itc_availd",
+        "16A": "comp_supp",
+        "16B": "deemed_supp",
+        "16C": "not_returned",
+    }
+
+    def get_json(self):
+        # the tool's return period of an annual return: 03 and the year's two ends, 2024-25 -> 032025
+        payload = {"gstin": self.gstin, "fp": f"03{self.year[:2]}{self.year[-2:]}"}
+
+        for sheet, codes in self.TABLE_SHEETS.items():
+            table = {}
+            for _row, key, amounts in self.typed_rows(self.excel.wb[sheet], codes):
+                self._add_entry(table, key, dict(amounts.values()))
+
+            if table:
+                payload[self.JSON_TABLES[sheet]] = table
+
+        for sheet, key in self.HSN_SHEETS.items():
+            if items := self.books.get(key):
+                payload[self.JSON_TABLES[sheet]] = {"items": [self._hsn_item(item) for item in items]}
+
+        return payload
+
+    def _add_entry(self, table, key, amounts):
+        if key.startswith(NON_NEGATIVE_TABLES) and any(value < 0 for value in amounts.values()):
+            frappe.throw(
+                _(
+                    "Row {0} is negative. The GSTN offline tool does not accept negative amounts in Tables 7"
+                    " and 16; correct the books, regenerate and download again."
+                ).format(self.rows[key]["table"]),
+                title=_("Cannot Download JSON"),
+            )
+
+        # Table 6 rows split by type, and rows the user describes, are lists in the JSON
+        row, _dash, itc_type = key.partition("-")
+        entry = {"itc_typ": JSON_ITC_TYPES[itc_type]} if itc_type else {}
+        if key in DESCRIPTIONS:
+            entry["desc"] = DESCRIPTIONS[key]
+
+        entry.update({name: amounts[field] for field, name in JSON_AMOUNTS.items() if field in amounts})
+
+        if itc_type or key in DESCRIPTIONS:
+            table.setdefault(self.JSON_KEYS[row], []).append(entry)
+        else:
+            table[self.JSON_KEYS[row]] = entry
+
+    def _hsn_item(self, item):
+        hsn_code = str(item[DocField.HSN_CODE])
+        # Write_Table17: no description; a service has no unit or quantity
+        goods = (
+            {}
+            if hsn_code.startswith(SERVICE_HSN_PREFIX)
+            else {
+                RawField.UOM: uom_to_gov(item[DocField.UOM]),
+                RawField.QUANTITY: flt(item[DocField.QUANTITY], 2),
+            }
+        )
+
+        return {
+            RawField.HSN_CODE: hsn_code,
+            **goods,
+            RawField.TAXABLE_VALUE: flt(item[DocField.TAXABLE_VALUE], 2),
+            RawField.TAX_RATE: flt(item[DocField.TAX_RATE]),
+            **{
+                name: flt(item[HSN_AMOUNT_FIELDS[field]], 2)
+                for field, name in JSON_AMOUNTS.items()
+                if field != ItemField.TAXABLE_VALUE
+            },
+        }
 
 
 class DetailsExcel:
@@ -441,3 +604,14 @@ def download_offline_tool_excel(company_gstin: str, year: str):
 def download_details_excel(company_gstin: str, year: str):
     frappe.has_permission(DOCTYPE, "export", throw=True)
     DetailsExcel(company_gstin, year).export()
+
+
+@frappe.whitelist()
+@validate_gstin_permission(doctype=RETURN_LOG)
+def get_upload_json(company_gstin: str, year: str):
+    frappe.has_permission(DOCTYPE, "export", throw=True)
+
+    return {
+        "data": UploadJSON(company_gstin, year).get_json(),
+        "filename": f"GSTR-9-{company_gstin}-{year}.json",
+    }
