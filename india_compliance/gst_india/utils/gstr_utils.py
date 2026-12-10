@@ -59,7 +59,7 @@ def generate_evc_otp(company_gstin: str, pan: str, request_type: str):
 def auto_refresh_authtoken():
     now = now_datetime()
     if now.hour not in RENEW_LOGIN_HOURS and not frappe.get_cached_value(
-        "GST Settings", "GST Settings", "auto_renew_returns_login"
+        "GST Settings", "GST Settings", "keep_gst_login_till_api_access_ends"
     ):
         return
 

@@ -5,6 +5,6 @@ from frappe.utils import cint
 def execute():
     frappe.db.set_single_value(
         "GST Settings",
-        "auto_renew_returns_login",
+        "keep_gst_login_till_api_access_ends",
         cint(frappe.db.get_single_value("GST Settings", "enable_auto_reconciliation")),
     )
