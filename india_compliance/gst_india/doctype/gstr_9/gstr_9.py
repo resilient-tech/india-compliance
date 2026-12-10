@@ -18,11 +18,14 @@ from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
 )
 from india_compliance.gst_india.utils import get_gstin_list, validate_gstin_permission
 from india_compliance.gst_india.utils.gstr_9.books import GSTR9Books
-from india_compliance.gst_india.utils.gstr_9.summary import get_summary
-from india_compliance.gst_returns.fields.gstr9 import ITC_CLAIM_PERIOD, POSTING_DATE
+from india_compliance.gst_india.utils.gstr_9.summary import get_parts, get_summary
+from india_compliance.gst_returns.fields.gstr9 import ITC_CLAIM_PERIOD, POSTING_DATE, SOURCES, TOTALS
 
 DOCTYPE = "GSTR-9"
 MONTHS = 12
+
+# every user with the page open hears a run, not only the one who started it; the page keeps its own year
+PAGE_ROOM = {"doctype": DOCTYPE, "docname": DOCTYPE}
 
 # a large year runs for minutes; the long queue's default limit would cut it short
 JOB_TIMEOUT = 60 * 60
@@ -61,7 +64,13 @@ class GSTR9(Document):
             if summary["filter_by"] != filter_by:
                 return {"saved_filter_by": summary["filter_by"]}
 
-            return {**summary, "books": log.get_json_for("books")}
+            # the page drills down in the browser: what each total adds up, and where each row comes from
+            return {
+                **summary,
+                "books": log.get_json_for("books"),
+                "parts": {key: get_parts(key) for key in TOTALS},
+                "sources": SOURCES,
+            }
 
         # queue
         log.db_set({"company": self.company, "generation_status": "In Progress"})
@@ -89,7 +98,7 @@ def generate_books(log_name, filter_by):
         frappe.publish_realtime(
             "gstr9_progress",
             message={**message, "completed": completed, "total": MONTHS},
-            user=frappe.session.user,
+            **PAGE_ROOM,
         )
 
     try:
@@ -104,14 +113,12 @@ def generate_books(log_name, filter_by):
 
     except Exception as e:
         log.update_status("Failed", commit=True)
-        frappe.publish_realtime(
-            "gstr9_failed", message={**message, "error": str(e)}, user=frappe.session.user
-        )
+        frappe.publish_realtime("gstr9_failed", message={**message, "error": str(e)}, **PAGE_ROOM)
         raise
 
     log.update_status("Generated")
     # after commit: the page reads the log as soon as it hears this
-    frappe.publish_realtime("gstr9_generated", message=message, user=frappe.session.user, after_commit=True)
+    frappe.publish_realtime("gstr9_generated", message=message, after_commit=True, **PAGE_ROOM)
 
 
 def get_log_name(company_gstin, year):

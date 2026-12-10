@@ -38,10 +38,12 @@ class TestGSTR9(IntegrationTestCase):
         with patch("frappe.publish_realtime") as publish_realtime:
             self.assertEqual(gstr9.generate(COMPANY_GSTIN, YEAR, ITC_CLAIM_PERIOD), {"in_progress": True})
 
-        events = [
-            call.args[0] for call in publish_realtime.call_args_list if call.args[0].startswith("gstr9_")
-        ]
-        self.assertEqual(events, ["gstr9_progress"] * 12 + ["gstr9_generated"])
+        calls = [call for call in publish_realtime.call_args_list if call.args[0].startswith("gstr9_")]
+        self.assertEqual([call.args[0] for call in calls], ["gstr9_progress"] * 12 + ["gstr9_generated"])
+        # to everyone on the page: a colleague waiting on the same year sees it finish
+        self.assertTrue(
+            all(call.kwargs.get("docname") == "GSTR-9" and "user" not in call.kwargs for call in calls)
+        )
         self.assertEqual(frappe.db.get_value("GST Return Log", LOG_NAME, "generation_status"), "Generated")
 
         summary = gstr9.generate(COMPANY_GSTIN, YEAR, ITC_CLAIM_PERIOD)
@@ -49,6 +51,13 @@ class TestGSTR9(IntegrationTestCase):
         self.assertTrue(summary["creation"])
         self.assertEqual(self.get_taxable_value(summary, "4A"), 100)
         self.assertEqual(len(summary["books"]["4A"]), 1)
+
+        # a total row opens the documents of the rows it adds up, with their signs: 5N takes 4G off again
+        self.assertEqual(
+            sum(sign * (self.get_taxable_value(summary, part) or 0) for part, sign in summary["parts"]["5N"]),
+            self.get_taxable_value(summary, "5N"),
+        )
+        self.assertIn(("4G", -1), summary["parts"]["5N"])
 
         # a saved year opens as saved; Regenerate reads the books again
         self.make_sales_invoice()
