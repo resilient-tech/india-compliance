@@ -1,6 +1,7 @@
 from enum import Enum
 
 import frappe
+from frappe.utils import add_to_date, now_datetime
 
 from india_compliance.gst_india.api_classes.taxpayer_base import (
     TaxpayerBaseAPI,
@@ -16,6 +17,9 @@ from india_compliance.gst_india.utils.gstr_1.gstr_1_download import (
     save_gstr_1_filed_data,
     save_gstr_1_unfiled_data,
 )
+
+# each renew is a paid call, so by default keep the login only for the working day
+RENEW_LOGIN_HOURS = range(8, 20)
 
 
 class ReturnType(Enum):
@@ -50,6 +54,40 @@ def authenticate_otp(company_gstin: str, otp: str):
 def generate_evc_otp(company_gstin: str, pan: str, request_type: str):
     frappe.has_permission("GSTR-1", "write", throw=True)
     return TaxpayerBaseAPI(company_gstin).initiate_otp_for_evc(pan, request_type)
+
+
+def auto_refresh_authtoken():
+    now = now_datetime()
+    if now.hour not in RENEW_LOGIN_HOURS and not frappe.get_cached_value(
+        "GST Settings", "GST Settings", "auto_renew_returns_login"
+    ):
+        return
+
+    for gstin in frappe.get_all(
+        "GST Credential",
+        filters=[
+            ["service", "=", "Returns"],
+            ["auth_token", "is", "set"],
+            ["session_expiry", ">=", now],
+            # last hour of the token; this job runs every 10 minutes
+            ["session_expiry", "<", add_to_date(now, minutes=60)],
+        ],
+        pluck="gstin",
+    ):
+        try:
+            api = TaxpayerBaseAPI(gstin)
+            response = api.refresh_auth_token()
+
+            if response and response.error_type == "authorization_failed":
+                api.reset_auth_token()
+
+        except Exception:
+            frappe.db.rollback()
+            frappe.log_error(title=f"GST Returns Login Renewal Failed: {gstin}")
+
+        # each renew is paid, keep it even if a later GSTIN fails
+        if not frappe.flags.in_test:
+            frappe.db.commit()  # nosemgrep
 
 
 def download_queued_request():

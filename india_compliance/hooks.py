@@ -520,7 +520,7 @@ scheduler_events = {
             "india_compliance.gst_india.utils.gstr_utils.download_queued_request",
         ],
         "*/10 * * * *": [
-            "india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_reconciliation_tool.auto_refresh_authtoken",
+            "india_compliance.gst_india.utils.gstr_utils.auto_refresh_authtoken",
         ],
         "0 2 * * *": [
             "india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_reconciliation_tool.auto_download_gstr",
