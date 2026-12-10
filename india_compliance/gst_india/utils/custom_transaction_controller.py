@@ -120,6 +120,13 @@ class CustomEwaybillController:
     def validate(self):
         tax_controller = CustomTaxController(self.doc, self.TAXES_FIELD_MAP)
 
+        if self.doc.flags.ignore_mandatory:
+            # Skip throwing GST validations, but keep tax calculation (#4394)
+            tax_controller.set_taxes_and_totals()
+            set_gst_tax_type(self.doc)
+            update_gst_details(self.doc)
+            return
+
         if self.ignore_gst_validations():
             tax_controller.set_taxes_and_totals()
             return

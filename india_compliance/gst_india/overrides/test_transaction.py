@@ -281,8 +281,12 @@ class TestTransaction(IntegrationTestCase):
         """ignore_mandatory also skips GST validations beyond mandatory fields (#4394)."""
         doc = create_transaction(**self.transaction_details, do_not_submit=True)
 
-        # a GST category that mismatches the party GSTIN fails validation normally
+        # a GST category that mismatches the party GSTIN fails validation normally;
+        # the linked address category must match too, as save fetches it from there
+        address = doc.customer_address if self.is_sales_doctype else doc.supplier_address
+        frappe.db.set_value("Address", address, "gst_category", "Unregistered")
         doc.gst_category = "Unregistered"
+
         self.assertRaisesRegex(
             frappe.exceptions.ValidationError,
             re.compile(r"GST Category cannot be Unregistered for party with GSTIN"),
@@ -291,6 +295,12 @@ class TestTransaction(IntegrationTestCase):
 
         doc.flags.ignore_mandatory = True
         doc.save()
+
+        # tax calculation is retained, only the throwing validations are skipped
+        if doc.taxes:
+            self.assertTrue(doc.taxes[0].gst_tax_type)
+
+        frappe.db.set_value("Address", address, "gst_category", "Registered Regular")
 
     def test_address_fields_allow_on_submit(self):
         """Party / GST / POS fields are editable after submit; company address stays locked."""

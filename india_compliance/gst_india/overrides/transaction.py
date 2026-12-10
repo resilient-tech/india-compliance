@@ -1779,12 +1779,22 @@ def validate_transaction(doc, method=None):
     set_gst_tax_type(doc)
     update_item_gst_treatment(doc)
 
+    if not doc.place_of_supply:
+        doc.place_of_supply = get_place_of_supply(doc, doc.doctype)
+
+    if doc.flags.ignore_mandatory:
+        # Skip throwing GST validations, but keep tax calculation (#4394). Routing
+        # this through ignore_gst_validations instead would clear calculated GST
+        # data (set_gst_tax_type with an empty map, Nil-Rated treatment, zeroed
+        # item amounts) on documents that are then submitted with the flag still set.
+        update_taxable_values(doc)
+        update_item_gst_details(doc)
+        return False
+
     validate_items(doc)
 
     if doc.place_of_supply:
         validate_place_of_supply(doc)
-    else:
-        doc.place_of_supply = get_place_of_supply(doc, doc.doctype)
 
     if validate_company_address_field(doc) is False:
         return False
@@ -1977,11 +1987,6 @@ def reset_gst_details_on_cross_mapping(target_doc, source_doc):
 
 
 def ignore_gst_validations(doc):
-    # a document deliberately saved with ignore_mandatory (imports, API-created
-    # drafts, ERPNext internal saves) skips GST validations, like mandatory checks (#4394)
-    if doc.flags.ignore_mandatory:
-        return True
-
     if not is_indian_registered_company(doc) or doc.get("is_opening") == "Yes":
         return True
 
