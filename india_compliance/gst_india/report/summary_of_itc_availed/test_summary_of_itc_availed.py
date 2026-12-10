@@ -191,6 +191,26 @@ class TestSummaryOfITCAvailed(IntegrationTestCase):
         )
         self.assertEqual(domestic, before)
 
+    def test_pos_restricted_isd_purchase_is_not_reported_as_availed(self):
+        """PoS-restricted credit is never availed by the ISD either (#5380): it is out of
+        Table 4(a) on the portal, so Summary of ITC Availed must leave it out as well."""
+
+        def domestic_total_all_heads():
+            _, data = execute(_filters(getdate()))
+            return sum(
+                (row.get("igst_amount") or 0) + (row.get("cgst_amount") or 0) + (row.get("sgst_amount") or 0)
+                for row in data
+                if row.get("indent") == 1 and row.get("details") in ("Inputs", "Input Services")
+            )
+
+        before = domestic_total_all_heads()
+
+        pi = make_isd_pi(self.isd_address.name, inter_state=True)
+        self.assertEqual(pi.ineligibility_reason, "ITC restricted due to PoS rules")
+        self.assertEqual(pi.is_isd_applicable, 1)
+
+        self.assertEqual(domestic_total_all_heads(), before)
+
     def domestic_total(self):
         _, data = execute(_filters(getdate()))
 

@@ -91,6 +91,18 @@ class TestISDInvoiceRegister(IntegrationTestCase):
         self.assertEqual(rows[intra.name].supply_type, "Intra-State")
         self.assertEqual(rows[inter.name].supply_type, "Inter-State")
 
+    def test_purchase_invoice_view_includes_pos_restricted_invoices(self):
+        """PoS-restricted invoices are in Table 3, marked with their ineligibility reason (#5380)."""
+        pi = make_isd_pi(self.isd_address.name, inter_state=True)
+        self.assertEqual(pi.ineligibility_reason, "ITC restricted due to PoS rules")
+
+        rows = [row for row in self.run_report("Purchase Invoice") if row.invoice_name == pi.name]
+
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].pos, pi.place_of_supply)
+        self.assertEqual(rows[0].ineligibility_reason, "ITC restricted due to PoS rules")
+        self.assertEqual(rows[0].igst_amount, pi.items[0].igst_amount)
+
     def test_distribution_view_reports_available_and_distributed_itc(self):
         pi = make_isd_pi(self.isd_address.name)
         doc = create_distribution_invoice(

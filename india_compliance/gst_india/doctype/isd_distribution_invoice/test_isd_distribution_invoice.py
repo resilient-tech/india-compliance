@@ -792,6 +792,16 @@ class IntegrationTestISDDistributionInvoice(IntegrationTestCase):
         opening_pi = make_isd_pi(self.isd_address.name, is_opening="Yes", do_not_submit=True)
         self.assertEqual(opening_pi.is_isd_applicable, 0)
 
+    def test_pos_restricted_invoice_is_applicable_but_not_distributable(self):
+        """PoS-restricted credit belongs in GSTR-6 Table 3 but is never distributed (#5380):
+        the portal leaves it out of Table 4(a), so Rule 39(1)(b) caps distribution at zero for it."""
+        pos_pi = make_isd_pi(self.isd_address.name, inter_state=True)
+        self.assertEqual(pos_pi.ineligibility_reason, "ITC restricted due to PoS rules")
+        self.assertEqual(pos_pi.is_isd_applicable, 1)
+
+        doc = self._full_distribution(pi=pos_pi)
+        self.assertRaisesRegex(VALIDATION_ERROR, "ITC restricted due to PoS rules", doc.insert)
+
     def test_against_party_recipient_invoice_is_created(self):
         """The inter-company mapper re-defaults every company-owned value onto the recipient
         company. isd_provisional_account is the party account on an against-party document, so
@@ -1548,6 +1558,17 @@ class IntegrationTestISDBulkDistribution(IntegrationTestCase):
                 seen_rows.add(row.name)
 
         self.assertFalse(expected)
+
+    def test_pos_restricted_invoice_is_not_distributed_in_bulk(self):
+        self.bulk_pi = make_isd_pi(self.isd_address.name, inter_state=True)
+        self.assertEqual(self.bulk_pi.ineligibility_reason, "ITC restricted due to PoS rules")
+        self.assertEqual(self.bulk_pi.is_isd_applicable, 1)
+
+        self.assertRaisesRegex(
+            VALIDATION_ERROR,
+            "ITC restricted due to PoS rules",
+            lambda: self.bulk([self.row(self.recipient_address.name, 25)]),
+        )
 
     def test_rows_without_turnover_are_dropped(self):
         result = self.bulk(
