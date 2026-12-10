@@ -1974,16 +1974,18 @@ class TestEWaybill(IntegrationTestCase):
 
         self.addCleanup(restore_category)
 
+        # create the invoice before changing the category: with a mismatched
+        # category/GSTIN pair the invoice save itself would be rejected
+        pi = create_purchase_invoice(
+            vehicle_no="GJ07DL9009",
+            supplier_address=supplier_address,
+            billing_address="_Test Indian Registered Company-Billing",
+            is_out_state=1,
+        )
+
         for category in ("Tax Deductor", "Tax Collector"):
             frappe.db.set_value("Address", supplier_address, "gst_category", category)
             frappe.clear_document_cache("Address", supplier_address)
-
-            pi = create_purchase_invoice(
-                vehicle_no="GJ07DL9009",
-                supplier_address=supplier_address,
-                billing_address="_Test Indian Registered Company-Billing",
-                is_out_state=1,
-            )
 
             with self.subTest(category=category):
                 self.assertRaisesRegex(
