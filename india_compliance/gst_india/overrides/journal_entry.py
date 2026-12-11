@@ -1,12 +1,21 @@
+from collections import defaultdict
+
 import frappe
 from frappe import _
 from frappe.query_builder.functions import IfNull
+from frappe.utils import flt, get_link_to_form
 
-from india_compliance.gst_india.constants import ITC_VOUCHER_TYPES
+from india_compliance.gst_india.constants import GST_TAX_TYPES, ITC_VOUCHER_TYPES
 from india_compliance.gst_india.overrides.transaction import (
     is_indian_registered_company,
 )
 from india_compliance.gst_india.utils import get_gst_account_gst_tax_type_map, get_gstin_list
+from india_compliance.gst_india.utils.itc_reversal.queries import get_eligible_itc, get_itc_entries
+
+REVERSAL_VOUCHER_TYPE, RECLAIM_VOUCHER_TYPE = ITC_VOUCHER_TYPES
+RECLAIMABLE_REVERSAL_TYPE = "Others"
+RECLAIMABLE_REVERSAL = "Reclaimable Reversal"
+ITC_TOTAL_KEYS = (REVERSAL_VOUCHER_TYPE, RECLAIM_VOUCHER_TYPE, RECLAIMABLE_REVERSAL)
 
 
 def is_link_used_as_reference_only(doc, row):
@@ -43,6 +52,27 @@ def validate(doc, method=None):
     validate_invoices_linked_for_itc(doc)
 
 
+def before_cancel(doc, method=None):
+    if doc.voucher_type not in ITC_VOUCHER_TYPES:
+        return
+
+    invoice_names = list(
+        {row.reference_name for row in doc.accounts if is_link_used_as_reference_only(doc, row)}
+    )
+    if not invoice_names:
+        return
+
+    frappe.qb.get_query(
+        "Purchase Invoice", filters={"name": ("in", invoice_names)}, for_update=True, order_by="name asc"
+    ).run()
+
+    totals = get_linked_itc_totals(doc, [], invoice_names)
+    if doc.voucher_type == REVERSAL_VOUCHER_TYPE:
+        validate_reclaimed_within_reversed_itc(totals)
+    else:
+        validate_reversed_within_eligible_itc(totals, invoice_names)
+
+
 def set_or_validate_company_gstin(doc):
     gstin_list = get_gstin_list(doc.company)
 
@@ -63,11 +93,13 @@ def validate_invoices_linked_for_itc(doc):
 
     linked_invoices = {
         invoice.name: invoice
-        for invoice in frappe.get_all(
+        for invoice in frappe.qb.get_query(
             "Purchase Invoice",
-            filters={"name": ("in", {row.reference_name for row in invoice_link_rows})},
+            filters={"name": ("in", list({row.reference_name for row in invoice_link_rows}))},
             fields=["name", "docstatus", "company", "company_gstin", "is_return"],
-        )
+            for_update=True,
+            order_by="name asc",
+        ).run(as_dict=True)
     }
 
     for row in invoice_link_rows:
@@ -98,6 +130,8 @@ def validate_invoices_linked_for_itc(doc):
                 )
             )
 
+    validate_itc_limits(doc, invoice_link_rows, list(linked_invoices))
+
 
 def prevent_cancel_of_invoice_linked_in_itc_entry(doc, method=None):
     journal_entry = frappe.qb.DocType("Journal Entry")
@@ -124,3 +158,58 @@ def prevent_cancel_of_invoice_linked_in_itc_entry(doc, method=None):
             ),
             title=_("Linked ITC Journal Entry"),
         )
+
+
+def validate_itc_limits(doc, rows, invoice_names):
+    totals = get_linked_itc_totals(doc, rows, invoice_names)
+    validate_reversed_within_eligible_itc(totals, invoice_names)
+    validate_reclaimed_within_reversed_itc(totals)
+
+
+def get_linked_itc_totals(doc, rows, invoice_names):
+    totals = defaultdict(lambda: dict.fromkeys(ITC_TOTAL_KEYS, 0))
+
+    def add(invoice, row, voucher_type, reversal_type):
+        amounts = totals[(invoice, row.gst_tax_type)]
+        amount = get_itc_amount(row, voucher_type)
+        amounts[voucher_type] += amount
+        if voucher_type == REVERSAL_VOUCHER_TYPE and reversal_type == RECLAIMABLE_REVERSAL_TYPE:
+            amounts[RECLAIMABLE_REVERSAL] += amount
+
+    for invoice, entries in get_itc_entries(invoice_names).items():
+        for entry in entries:
+            if entry.parent != doc.name:
+                add(invoice, entry, entry.voucher_type, entry.ineligibility_reason)
+
+    for row in rows:
+        if row.gst_tax_type in GST_TAX_TYPES:
+            add(row.reference_name, row, doc.voucher_type, doc.ineligibility_reason)
+
+    return totals
+
+
+def validate_reversed_within_eligible_itc(totals, invoice_names):
+    eligible_itc = get_eligible_itc(invoice_names)
+    for (invoice, tax_type), amounts in totals.items():
+        net_reversed = amounts[REVERSAL_VOUCHER_TYPE] - amounts[RECLAIM_VOUCHER_TYPE]
+        if flt(net_reversed - eligible_itc[invoice][tax_type], 2) > 0:
+            frappe.throw(
+                _("ITC reversed for {0} ({1}) cannot be more than its eligible ITC").format(
+                    get_link_to_form("Purchase Invoice", invoice), tax_type.upper()
+                )
+            )
+
+
+def validate_reclaimed_within_reversed_itc(totals):
+    for (invoice, tax_type), amounts in totals.items():
+        if flt(amounts[RECLAIM_VOUCHER_TYPE] - amounts[RECLAIMABLE_REVERSAL], 2) > 0:
+            frappe.throw(
+                _("ITC reclaimed for {0} ({1}) cannot be more than the ITC reversed").format(
+                    get_link_to_form("Purchase Invoice", invoice), tax_type.upper()
+                )
+            )
+
+
+def get_itc_amount(row, voucher_type):
+    amount = flt(row.credit) - flt(row.debit)
+    return amount if voucher_type == REVERSAL_VOUCHER_TYPE else -amount
