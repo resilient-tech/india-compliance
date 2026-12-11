@@ -348,6 +348,13 @@ function is_e_invoice_applicable(frm, show_message = false) {
         message_list.push(__("Company GSTIN is not set. Ensure it's set in Company Address."));
     }
 
+    if (gst_settings.e_invoice_disabled_gstins?.some((row) => row.gstin === frm.doc.company_gstin)) {
+        is_einv_applicable = false;
+        message_list.push(
+            __("e-Invoice is disabled for GSTIN {0} in GST Settings.", [frm.doc.company_gstin]),
+        );
+    }
+
     if (frm.doctype === "Purchase Invoice") {
         if (!india_compliance.is_rcm_self_invoice(frm.doc)) {
             is_einv_applicable = false;
