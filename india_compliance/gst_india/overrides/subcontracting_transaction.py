@@ -11,14 +11,12 @@ from india_compliance.gst_india.constants.e_waybill import (
     ADDRESS_GSTIN_FIELD_MAP,
     buying_address,
 )
-from india_compliance.gst_india.overrides.transaction import (
-    ignore_gst_validations,
-    is_inter_state_supply,
-)
+from india_compliance.gst_india.overrides.transaction import ignore_gst_validations
 from india_compliance.gst_india.utils import (
     get_gst_accounts_by_type,
     get_items,
     get_place_of_supply,
+    is_inter_state_supply,
 )
 from india_compliance.gst_india.utils.custom_transaction_controller import CustomEwaybillController
 

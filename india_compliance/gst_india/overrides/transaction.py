@@ -45,10 +45,12 @@ from india_compliance.gst_india.utils import (
     has_changed,
     has_gst_taxes,
     is_import_transaction,
+    is_inter_state_supply,
     is_inward_transaction,
     is_oidar_gstin,
     is_overseas_doc,
     is_same_gstin_allowed,
+    is_sez_gstin,
     join_list_with_custom_separators,
     validate_gst_category,
     validate_gstin,
@@ -300,13 +302,6 @@ class GSTAccounts:
     def __init__(self, doc):
         self.doc = doc
 
-    @property
-    def _company_address_field(self):
-        if self.doc.doctype in CUSTOM_ADDRESS_FIELDS_DOCTYPES:
-            return "bill_to_address" if is_inward_transaction(self.doc) else "bill_from_address"
-
-        return "company_address" if self.is_sales_transaction else "billing_address"
-
     def validate(self, is_sales_transaction=False):
         self.is_sales_transaction = is_sales_transaction
 
@@ -425,11 +420,8 @@ class GSTAccounts:
         - Intra-State supplies should not have IGST account
         - If Intra-State, ensure both CGST and SGST accounts are used
         """
-        company_gst_category = frappe.db.get_value(
-            "Address", self.doc.get(self._company_address_field), "gst_category"
-        )
-
-        if company_gst_category == "SEZ":
+        # a local vendor often charges an SEZ CGST and SGST by mistake; the bill is booked as charged
+        if not self.is_sales_transaction and is_sez_gstin(self.doc.get("company_gstin")):
             return
 
         is_inter_state = is_inter_state_supply(self.doc)
@@ -608,57 +600,6 @@ def validate_place_of_supply(doc):
             ),
             title=_("Invalid Shipping Address"),
         )
-
-
-def is_inter_state_supply(doc):
-    if doc.doctype in CUSTOM_ADDRESS_FIELDS_DOCTYPES:
-        party_gst_category = (
-            doc.bill_from_gst_category if is_inward_transaction(doc) else doc.bill_to_gst_category
-        )
-
-    else:
-        party_gst_category = doc.gst_category
-
-    if party_gst_category == "SEZ":
-        return True
-
-    if not doc.place_of_supply:
-        return False
-
-    return doc.place_of_supply[:2] != get_source_state_code(doc)
-
-
-def get_source_state_code(doc):
-    """
-    Get the state code of the state from which goods / services are being supplied.
-    Logic opposite to that of utils.get_place_of_supply
-    """
-
-    if doc.doctype in SALES_DOCTYPES or doc.doctype == "Payment Entry":
-        return doc.company_gstin[:2]
-
-    if doc.doctype in CUSTOM_ADDRESS_FIELDS_DOCTYPES:
-        if doc.bill_from_gst_category == "Unregistered" and doc.bill_from_address:
-            return frappe.db.get_value(
-                "Address",
-                doc.bill_from_address,
-                "gst_state_number",
-            )
-
-        return (doc.bill_from_gstin or doc.bill_to_gstin)[:2]
-
-    if doc.gst_category == "Overseas":
-        return "96"
-
-    if doc.gst_category == "Unregistered" and doc.supplier_address:
-        return frappe.db.get_value(
-            "Address",
-            doc.supplier_address,
-            "gst_state_number",
-        )
-
-    # for purchase, subcontracting order and receipt
-    return (doc.supplier_gstin or doc.company_gstin)[:2]
 
 
 def validate_backdated_transaction(doc, gst_settings=None, action="submit"):
