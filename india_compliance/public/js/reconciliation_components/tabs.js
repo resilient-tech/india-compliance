@@ -27,9 +27,6 @@ function get_gstin_status_at_invoice_date(row) {
     return row.gstin_status;
 }
 
-// the portal's GSTIN search does not run in sandbox mode
-const can_search_gstin = india_compliance.is_api_enabled() && !gst_settings.sandbox_mode;
-
 function get_gstin_indicator_color(status) {
     if (status === "Active") return "green";
     if (status === "Cancelled") return "red";
@@ -251,15 +248,16 @@ reconciliation.reconciliation_tabs = class ReconciliationTabs {
             .attr("title", status || __("Unknown"))
             .prop("outerHTML");
 
-        let refresh_icon = "";
-        if (can_search_gstin && row.supplier_name === "Unknown" && row.supplier_gstin) {
-            refresh_icon = $(`<button class="btn btn-link btn-xs p-0 ml-1 refresh-gstin">`)
-                .attr({ "data-gstin": row.supplier_gstin, title: __("Get name from the GST portal") })
-                .html(frappe.utils.icon("refresh-cw", "xs"))
-                .prop("outerHTML");
+        let refresh_btn = "";
+        if (row.supplier_name === "Unknown" && row.supplier_gstin) {
+            refresh_btn =
+                india_compliance
+                    .get_gstin_refresh_btn()
+                    ?.attr("data-gstin", row.supplier_gstin)
+                    .prop("outerHTML") || "";
         }
 
-        return `${row.supplier_name}${refresh_icon}<br />${gstin_link}`;
+        return `${row.supplier_name} ${refresh_btn}<br />${gstin_link}`;
     }
 
     get_value_with_indicator(value, column, data) {
