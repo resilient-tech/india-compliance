@@ -256,6 +256,7 @@ Object.assign(india_compliance, {
 
         const refresh_btn = this.get_status_refresh_button(
             "refresh-pan",
+            __("Fetch the latest PAN status"),
             field.$wrapper.find(".pan-last-synced"),
         );
 
@@ -296,19 +297,26 @@ Object.assign(india_compliance, {
         return this.get_status_description(status, get_indicator(status), datetime, "gstin-last-synced");
     },
 
-    set_gstin_refresh_btn(field, doc) {
+    get_gstin_refresh_btn(append_to = null) {
         if (
             !this.is_api_enabled() ||
             gst_settings.sandbox_mode ||
-            !(gst_settings.autofill_party_info || gst_settings.validate_gstin_status) ||
-            field.$wrapper.find(".refresh-gstin").length
+            !(gst_settings.autofill_party_info || gst_settings.validate_gstin_status)
         )
             return;
 
-        const refresh_btn = this.get_status_refresh_button(
+        return this.get_status_refresh_button(
             "refresh-gstin",
-            field.$wrapper.find(".gstin-last-synced"),
+            __("Fetch the latest details from the GST portal"),
+            append_to,
         );
+    },
+
+    set_gstin_refresh_btn(field, doc) {
+        if (field.$wrapper.find(".refresh-gstin").length) return;
+
+        const refresh_btn = this.get_gstin_refresh_btn(field.$wrapper.find(".gstin-last-synced"));
+        if (!refresh_btn) return;
 
         refresh_btn.on("click", async function () {
             await india_compliance.set_gstin_status(field, doc, true);
@@ -328,12 +336,14 @@ Object.assign(india_compliance, {
                 </div>`;
     },
 
-    get_status_refresh_button(classes, append_to = null, style = null) {
+    get_status_refresh_button(classes, title, append_to = null, style = null) {
         if (!style) {
             style = "cursor: pointer;width: 14px;height: 14px;";
         }
 
-        const refresh_btn = $(frappe.utils.icon("refresh", "sm", classes, style));
+        const refresh_btn = $(frappe.utils.icon("refresh-cw", "sm", "", style))
+            .addClass(classes)
+            .attr("title", title);
 
         if (append_to) {
             refresh_btn.appendTo(append_to);
