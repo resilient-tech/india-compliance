@@ -1,0 +1,183 @@
+from frappe.utils import add_days, flt, getdate
+
+from india_compliance.gst_india.constants import GST_TAX_TYPES
+from india_compliance.gst_india.overrides.journal_entry import (
+    RECLAIM_VOUCHER_TYPE,
+    RECLAIMABLE_REVERSAL_TYPE,
+    REVERSAL_VOUCHER_TYPE,
+    get_itc_amount,
+)
+from india_compliance.gst_india.utils.itc_reversal.queries import (
+    PAYMENT_DAYS,
+    get_eligible_itc,
+    get_invoices,
+    get_itc_entries,
+    get_payments,
+)
+
+REVERSAL_REQUIRED = "Reversal Required"
+ALREADY_REVERSED = "Already Reversed"
+RECLAIM_AVAILABLE = "Reclaim Available"
+ALREADY_RECLAIMED = "Already Reclaimed"
+CATEGORIES = (
+    REVERSAL_REQUIRED,
+    ALREADY_REVERSED,
+    RECLAIM_AVAILABLE,
+    ALREADY_RECLAIMED,
+)
+
+
+def get_invoice_rows(report):
+    invoices = get_invoices(report)
+    if not invoices:
+        return []
+
+    names = [invoice.name for invoice in invoices]
+    eligible_itc = get_eligible_itc(names)
+    payments = get_payments(names)
+    itc_entries = get_itc_entries(names)
+
+    rows = []
+    for invoice in invoices:
+        row = get_invoice_row(
+            report,
+            invoice,
+            eligible_itc[invoice.name],
+            payments[invoice.name],
+            itc_entries[invoice.name],
+        )
+        if any(row["totals"].values()):
+            rows.append(row)
+
+    return rows
+
+
+def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
+    invoice_value = (
+        flt(invoice.base_rounded_total)
+        if flt(invoice.base_rounding_adjustment) and flt(invoice.base_rounded_total)
+        else flt(invoice.base_grand_total)
+    ) + flt(invoice.tds_amount)
+    day_180 = add_days(invoice.invoice_date, PAYMENT_DAYS)
+
+    def unpaid_ratio(on_date=None):
+        unpaid = flt(
+            sum(
+                flt(payment.amount)
+                for payment in payments
+                if payment.voucher_no == invoice.name
+                or not on_date
+                or getdate(payment.posting_date) <= on_date
+            ),
+            2,
+        )
+        return min(unpaid / invoice_value, 1) if invoice_value else 0
+
+    ratio_at_day_180 = unpaid_ratio(getdate(day_180))
+    ratio_now = unpaid_ratio(report.month_end)
+    ratio_latest = unpaid_ratio()
+
+    all_reversed_itc, all_reversed_till_month_end = get_itc_totals(
+        itc_entries, REVERSAL_VOUCHER_TYPE, report.month_end
+    )
+    reclaimable_entries = [
+        entry for entry in itc_entries if entry.ineligibility_reason == RECLAIMABLE_REVERSAL_TYPE
+    ]
+    reversed_itc, reversed_till_month_end = get_itc_totals(
+        reclaimable_entries, REVERSAL_VOUCHER_TYPE, report.month_end
+    )
+    reclaimed_itc, reclaimed_till_month_end = get_itc_totals(
+        itc_entries, RECLAIM_VOUCHER_TYPE, report.month_end
+    )
+    day_before_month_start = add_days(report.month_start, -1)
+    reversed_till_month_start = get_itc_totals(
+        reclaimable_entries, REVERSAL_VOUCHER_TYPE, day_before_month_start
+    )[1]
+    reclaimed_till_month_start = get_itc_totals(itc_entries, RECLAIM_VOUCHER_TYPE, day_before_month_start)[1]
+
+    amounts = {category: {} for category in CATEGORIES}
+    for tax_type in GST_TAX_TYPES:
+        net_reversed = reversed_itc[tax_type] - reclaimed_itc[tax_type]
+        net_reversed_till_month_end = reversed_till_month_end[tax_type] - reclaimed_till_month_end[tax_type]
+
+        reclaimed_but_unpaid = min(
+            eligible_itc[tax_type] * ratio_latest - all_reversed_itc[tax_type] + reclaimed_itc[tax_type],
+            eligible_itc[tax_type] * ratio_now
+            - all_reversed_till_month_end[tax_type]
+            + reclaimed_till_month_end[tax_type],
+        )
+
+        amounts[REVERSAL_REQUIRED][tax_type] = max(
+            eligible_itc[tax_type] * ratio_at_day_180 - all_reversed_itc[tax_type],
+            reclaimed_but_unpaid,
+            0,
+        )
+        amounts[ALREADY_REVERSED][tax_type] = (
+            reversed_till_month_end[tax_type] - reversed_till_month_start[tax_type]
+        )
+        amounts[RECLAIM_AVAILABLE][tax_type] = max(
+            min(net_reversed, net_reversed_till_month_end) - eligible_itc[tax_type] * ratio_now, 0
+        )
+        amounts[ALREADY_RECLAIMED][tax_type] = (
+            reclaimed_till_month_end[tax_type] - reclaimed_till_month_start[tax_type]
+        )
+
+    for category in CATEGORIES:
+        amounts[category] = {tax_type: flt(value, 2) for tax_type, value in amounts[category].items()}
+
+    return {
+        "purchase_invoice": invoice.name,
+        "supplier": invoice.supplier,
+        "supplier_gstin": invoice.supplier_gstin,
+        "bill_no": invoice.bill_no,
+        "invoice_date": invoice.invoice_date,
+        "day_180": day_180,
+        "invoice_value": invoice_value,
+        "eligible_itc": flt(sum(eligible_itc.values()), 2),
+        "unpaid_now": flt(invoice_value * ratio_now, 2),
+        "period_bases": invoice.period_bases,
+        "amounts": amounts,
+        "totals": {category: flt(sum(amounts[category].values()), 2) for category in CATEGORIES},
+    }
+
+
+def get_itc_totals(itc_entries, voucher_type, till_date=None):
+    till_date = getdate(till_date) if till_date else None
+    total = dict.fromkeys(GST_TAX_TYPES, 0)
+    total_till_date = dict.fromkeys(GST_TAX_TYPES, 0)
+
+    for entry in itc_entries:
+        if entry.voucher_type != voucher_type:
+            continue
+
+        amount = get_itc_amount(entry, voucher_type)
+
+        total[entry.gst_tax_type] += amount
+        if not till_date or getdate(entry.posting_date) <= till_date:
+            total_till_date[entry.gst_tax_type] += amount
+
+    return total, total_till_date
+
+
+def get_rows_for_period_basis(rows, period_basis):
+    return [row for row in rows if period_basis in row["period_bases"]]
+
+
+def get_summary(rows):
+    summary = []
+    for category in CATEGORIES:
+        category_rows = [row for row in rows if row["totals"][category]]
+        tax_totals = {
+            tax_type: flt(sum(row["amounts"][category][tax_type] for row in category_rows), 2)
+            for tax_type in GST_TAX_TYPES
+        }
+        summary.append(
+            {
+                "description": category,
+                "no_of_invoices": len(category_rows),
+                **tax_totals,
+                "total": flt(sum(tax_totals.values()), 2),
+            }
+        )
+
+    return summary
