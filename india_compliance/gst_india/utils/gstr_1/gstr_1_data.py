@@ -425,11 +425,12 @@ class GSTR1Subcategory(GSTR1CategoryConditions):
         if not bifurcate_hsn:
             invoice.hsn_sub_category = SubCategory.HSN.value
 
-        elif invoice.gst_category in ("Unregistered", "Overseas"):
-            invoice.hsn_sub_category = SubCategory.HSN_B2C.value
+        # same buyer rule as the B2B and B2C sections, so their totals tie with HSN
+        elif self.has_gstin_and_is_not_export(invoice):
+            invoice.hsn_sub_category = SubCategory.HSN_B2B.value
 
         else:
-            invoice.hsn_sub_category = SubCategory.HSN_B2B.value
+            invoice.hsn_sub_category = SubCategory.HSN_B2C.value
 
 
 class GSTR1Invoices(GSTR1Query, GSTR1Subcategory):
