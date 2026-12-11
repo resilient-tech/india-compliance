@@ -24,9 +24,7 @@ def verify_taxes_table(form, rows, tablefield="taxes"):
     for actual, expected in zip(actual_rows, rows, strict=True):
         for fieldname, value in expected.items():
             got = actual.get(fieldname)
-            matched = str(value) in str(got or "") if isinstance(value, str) else got == value
-
-            assert matched, f"{tablefield}.{fieldname}: expected {value!r}, got {got!r}"
+            assert got == value, f"{tablefield}.{fieldname}: expected {value!r}, got {got!r}"
 
 
 def fill_items_table(form, rows, tablefield="items"):
