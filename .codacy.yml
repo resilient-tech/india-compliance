@@ -1,6 +1,4 @@
 ---
-exclude_paths:
-  - ".github/helper/postgres_compat.py"
 engines:
   bandit:
     exclude_paths:
