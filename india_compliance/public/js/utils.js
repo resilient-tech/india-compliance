@@ -341,7 +341,9 @@ Object.assign(india_compliance, {
             style = "cursor: pointer;width: 14px;height: 14px;";
         }
 
-        const refresh_btn = $(frappe.utils.icon("refresh", "sm", classes, style)).attr("title", title);
+        const refresh_btn = $(frappe.utils.icon("refresh-cw", "sm", "", style))
+            .addClass(classes)
+            .attr("title", title);
 
         if (append_to) {
             refresh_btn.appendTo(append_to);
