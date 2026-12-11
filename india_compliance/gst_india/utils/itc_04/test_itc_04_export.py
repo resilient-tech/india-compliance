@@ -1,12 +1,18 @@
+import frappe
+from erpnext.controllers.subcontracting_controller import get_materials_from_supplier
 from erpnext.subcontracting.doctype.subcontracting_order.subcontracting_order import (
     make_subcontracting_receipt,
 )
 from frappe.tests import IntegrationTestCase
+from frappe.utils import flt
 
 from india_compliance.gst_india.overrides.test_subcontracting_transaction import (
     create_purchase_order,
     create_subcontracting_data,
     make_stock_transfer_entry,
+)
+from india_compliance.gst_india.report.gst_job_work_stock_movement.gst_job_work_stock_movement import (
+    JobWorkMovement,
 )
 from india_compliance.gst_india.utils.itc_04.itc_04_export import download_itc_04_json
 from india_compliance.tests.erpnext_test_utils import (
@@ -118,6 +124,55 @@ class TestITC04Export(IntegrationTestCase):
             }
         )
         self.assertDictEqual(response, data)
+
+    def test_table_5A_includes_job_worker_return(self):
+        po = create_purchase_order(
+            **SERVICE_ITEM,
+            supplier_warehouse="Finished Goods - _TIRC",
+            transaction_date="2025-01-07",
+            do_no_submit=1,
+        )
+        po.schedule_date = "2025-01-10"
+        po.save()
+        po.submit()
+
+        sco = create_subcontracting_order(po_name=po.name)
+        rm_items = get_rm_items(sco.supplied_items)
+        se = make_stock_transfer_entry(sco_no=sco.name, rm_items=rm_items, do_not_submit=1)
+        se.posting_date = "2025-01-10"
+        se.set_posting_time = 1
+        se.save()
+        se.submit()
+
+        scr = make_subcontracting_receipt(sco.name)
+        scr.items[0].qty = flt(scr.items[0].qty / 2)
+        scr.update({"posting_date": "2025-01-10", "set_posting_time": 1})
+        scr.save()
+        scr.submit()
+
+        frappe.flags.args = frappe._dict(
+            subcontract_order=sco.name,
+            rm_details=[d.name for d in sco.supplied_items],
+            order_doctype=sco.doctype,
+        )
+        try:
+            return_se = get_materials_from_supplier(sco.name)
+        finally:
+            frappe.flags.args = None
+
+        return_se.append("doc_references", {"link_doctype": "Stock Entry", "link_name": se.name})
+        return_se.update({"posting_date": "2025-01-10", "set_posting_time": 1})
+        return_se.submit()
+
+        filters = frappe._dict(
+            company=return_se.company,
+            company_gstin=sco.company_gstin,
+            from_date="2024-12-15",
+            to_date="2025-02-20",
+            category="Received back from Job Worker (Table 5A)",
+        )
+        invoice_nos = {row.invoice_no for row in JobWorkMovement(filters).data()}
+        self.assertIn(return_se.name, invoice_nos)
 
         data = download_itc_04_json(
             {
