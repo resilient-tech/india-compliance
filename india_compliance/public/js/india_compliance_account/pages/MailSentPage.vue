@@ -33,11 +33,11 @@ export default {
         },
 
         change_icon() {
-            return frappe.utils.icon("change", "sm");
+            return frappe.utils.icon("arrow-left-right", "sm");
         },
 
         refresh_icon() {
-            return frappe.utils.icon("refresh", "sm");
+            return frappe.utils.icon("refresh-cw", "sm");
         },
     },
     methods: {
