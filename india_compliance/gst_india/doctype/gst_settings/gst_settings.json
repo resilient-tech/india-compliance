@@ -92,6 +92,7 @@
   "reconcile_on_thursday",
   "credentials_tab",
   "credentials",
+  "keep_gst_login_till_api_access_ends",
   "api_secret",
   "gstn_public_certificate",
   "nic_public_key"
@@ -158,6 +159,15 @@
    "fieldtype": "Table",
    "label": "Credentials",
    "options": "GST Credential"
+  },
+  {
+   "default": "0",
+   "depends_on": "eval: india_compliance.is_api_enabled(doc)",
+   "description": "By default it is kept active from 8 AM to 8 PM each day.",
+   "fieldname": "keep_gst_login_till_api_access_ends",
+   "fieldtype": "Check",
+   "label": "Keep GST Login Active Till API Access Ends",
+   "read_only_depends_on": "eval: doc.enable_auto_reconciliation"
   },
   {
    "fieldname": "general_tab",
@@ -693,7 +703,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-01 16:00:00.000000",
+ "modified": "2026-12-10 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "GST India",
  "name": "GST Settings",
