@@ -256,6 +256,7 @@ Object.assign(india_compliance, {
 
         const refresh_btn = this.get_status_refresh_button(
             "refresh-pan",
+            __("Fetch the latest PAN status"),
             field.$wrapper.find(".pan-last-synced"),
         );
 
@@ -304,7 +305,11 @@ Object.assign(india_compliance, {
         )
             return;
 
-        return this.get_status_refresh_button("refresh-gstin", append_to);
+        return this.get_status_refresh_button(
+            "refresh-gstin",
+            __("Fetch the latest details from the GST portal"),
+            append_to,
+        );
     },
 
     set_gstin_refresh_btn(field, doc) {
@@ -331,12 +336,12 @@ Object.assign(india_compliance, {
                 </div>`;
     },
 
-    get_status_refresh_button(classes, append_to = null, style = null) {
+    get_status_refresh_button(classes, title, append_to = null, style = null) {
         if (!style) {
             style = "cursor: pointer;width: 14px;height: 14px;";
         }
 
-        const refresh_btn = $(frappe.utils.icon("refresh", "sm", classes, style));
+        const refresh_btn = $(frappe.utils.icon("refresh", "sm", classes, style)).attr("title", title);
 
         if (append_to) {
             refresh_btn.appendTo(append_to);
