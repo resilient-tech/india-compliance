@@ -129,6 +129,7 @@ frappe.ui.form.on("ITC Reversal and Reclaim", {
     year: load_report,
     month: load_report,
     period_basis: load_report,
+    include_ignored_invoices: load_report,
 });
 
 function apply_route_options(frm) {
@@ -150,7 +151,14 @@ async function load_report(frm) {
     if (company && company_gstin && month && year && period_basis) {
         const { message } = await frappe.call({
             method: "india_compliance.gst_india.doctype.itc_reversal_and_reclaim.itc_reversal_and_reclaim.get_report",
-            args: { company, company_gstin, month, year, period_basis },
+            args: {
+                company,
+                company_gstin,
+                month,
+                year,
+                period_basis,
+                include_ignored: frm.doc.include_ignored_invoices ? 1 : 0,
+            },
         });
         frm.__report = message;
         frm.doc.__itc_data = message.data || null;
@@ -334,6 +342,13 @@ class ITCReversalAndReclaim {
         this.setup_datatable(rows, this.get_detailed_columns(category), false, this.can_act_on(category));
 
         this.set_actions([category], () => this.datatable.get_checked_items(), "selected");
+        if (category === CATEGORY.REVERSAL_REQUIRED) {
+            this.add_action(
+                __("Ignore Selected"),
+                () => this.datatable.get_checked_items(),
+                (rows) => this.ignore_invoices(rows),
+            );
+        }
         this.setup_footer(false);
     }
 
@@ -360,6 +375,7 @@ class ITCReversalAndReclaim {
                     ...amounts,
                     cess: (amounts.cess || 0) + (amounts.cess_non_advol || 0),
                     total: row.totals[category],
+                    is_ignored: row.is_ignored ? __("Yes") : __("No"),
                     ...Object.fromEntries(
                         Object.entries(row.totals).map(([name, value]) => [frappe.scrub(name), value]),
                     ),
@@ -397,6 +413,37 @@ class ITCReversalAndReclaim {
 
                 action(rows);
             });
+    }
+
+    ignore_invoices(rows) {
+        const { frm } = this;
+        const { company, company_gstin, month, year } = frm.doc;
+
+        frappe.confirm(
+            __(
+                "Ignore {0} invoice(s) for ITC reversal? They will no longer show under Reversal Required. To bring one back, untick Ignore for ITC Reversal on the Purchase Invoice.",
+                [rows.length],
+            ),
+            async () => {
+                await frappe.call({
+                    method: "india_compliance.gst_india.doctype.itc_reversal_and_reclaim.itc_reversal_and_reclaim.ignore_invoices",
+                    args: {
+                        company,
+                        company_gstin,
+                        month,
+                        year,
+                        invoices: rows.map((row) => row.purchase_invoice),
+                    },
+                    freeze: true,
+                });
+
+                frappe.show_alert({
+                    message: __("Invoices ignored. Regenerating the report in the background."),
+                    indicator: "blue",
+                });
+                show_generation_in_process(frm);
+            },
+        );
     }
 
     async show_action_dialog(category, rows) {
@@ -567,6 +614,9 @@ class ITCReversalAndReclaim {
                 fieldtype: "Currency",
                 width: 180,
             },
+            ...(this.frm.doc.include_ignored_invoices
+                ? [{ name: __("Is Ignored"), fieldname: "is_ignored", width: 100 }]
+                : []),
             ...DETAILED_TOTALS[category].map((name) => ({
                 name: CATEGORY_LABEL[name],
                 fieldname: frappe.scrub(name),
