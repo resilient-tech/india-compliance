@@ -161,7 +161,7 @@ def set_is_isd_applicable(doc):
 
     if (
         doc.is_reverse_charge
-        or doc.is_opening == "Yes"
+        or doc.is_out_of_scope_of_gst
         or doc.ineligibility_reason == "ITC restricted due to PoS rules"
     ):
         return
@@ -175,14 +175,16 @@ def is_b2b_invoice(doc):
     return not (
         doc.supplier_gstin in ["", None]
         or doc.gst_category in ["Registered Composition", "Unregistered", "Overseas"]
-        or doc.supplier_gstin == doc.company_gstin
-        or doc.is_opening == "Yes"
+        or doc.is_out_of_scope_of_gst
     )
 
 
 def set_itc_classification(doc):
+    # no ITC to classify, and so no Bill of Entry either
+    if doc.is_out_of_scope_of_gst:
+        doc.itc_classification = ""
     # If the document contains single goods item then it will be categorized as Import of Goods,
-    if is_import_of_goods(doc):
+    elif is_import_of_goods(doc):
         doc.itc_classification = "Import Of Goods"
     elif is_import_of_services(doc):
         doc.itc_classification = "Import Of Service"
@@ -356,7 +358,7 @@ def show_ineligibility_alert(ineligibility_reason):
 
 
 def get_ineligibility_reason(doc):
-    if ignore_gst_validations(doc):
+    if ignore_gst_validations(doc) or doc.is_out_of_scope_of_gst:
         return ""
 
     if (
@@ -390,7 +392,7 @@ def validate_reverse_charge(doc):
 
 def validate_hsn_codes(doc):
     # To determine whether BOE is applicable or not.
-    if doc.gst_category not in IMPORT_GST_CATEGORIES:
+    if doc.gst_category not in IMPORT_GST_CATEGORIES or doc.is_out_of_scope_of_gst:
         return
 
     _validate_hsn_codes(

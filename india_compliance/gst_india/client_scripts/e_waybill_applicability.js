@@ -20,10 +20,12 @@ class EwaybillApplicability {
             message_list.push(__("Company GSTIN is not set. Ensure it's set in Company Address."));
         }
 
-        if (this.frm.doc.is_opening === "Yes") {
+        if (this.frm.doc.is_out_of_scope_of_gst) {
             is_ewb_applicable = false;
             message_list.push(
-                __("e-Waybill cannot be generated for transaction with 'Is Opening Entry' set to Yes."),
+                __("e-Waybill is not applicable for transactions Out of Scope of GST ({0}).", [
+                    __(this.frm.doc.out_of_scope_reason),
+                ]),
             );
         }
 

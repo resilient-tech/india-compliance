@@ -48,3 +48,15 @@ class TestGSTTaxRateWiseSummary(IntegrationTestCase):
 
         row = next(row for row in rows if row.get("tax_rate") == 18.0)
         self.assertEqual(row["taxable_value"], 1000)
+
+    def test_out_of_scope_invoices_left_out(self):
+        for voucher_type, create_invoice in (
+            ("Sales Invoice", create_sales_invoice),
+            ("Purchase Invoice", create_purchase_invoice),
+        ):
+            create_invoice(is_in_state=1, qty=1, rate=1000)
+            create_invoice(qty=1, rate=500, is_out_of_scope_of_gst=1)
+
+            rows = self.run_report(voucher_type)
+
+            self.assertEqual(sum(row["taxable_value"] for row in rows), 1000)

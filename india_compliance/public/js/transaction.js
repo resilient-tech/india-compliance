@@ -54,7 +54,13 @@ for (const doctype of [...TRANSACTION_DOCTYPES, "POS Invoice", "Stock Entry", "A
 }
 
 function fetch_gst_details(doctype) {
-    const event_fields = ["tax_category", "company_gstin", "place_of_supply", "is_reverse_charge"];
+    const event_fields = [
+        "tax_category",
+        "company_gstin",
+        "place_of_supply",
+        "is_reverse_charge",
+        "is_out_of_scope_of_gst",
+    ];
 
     // we are using address below to prevent multiple event triggers
     if (frappe.boot.sales_doctypes.includes(doctype)) {
@@ -144,6 +150,8 @@ async function update_gst_details(frm, event) {
         "company_gstin",
         "place_of_supply",
         "is_reverse_charge",
+        "is_out_of_scope_of_gst",
+        "out_of_scope_reason",
     ];
 
     if (frappe.boot.sales_doctypes.includes(frm.doc.doctype)) {

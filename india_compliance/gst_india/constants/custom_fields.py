@@ -3,6 +3,8 @@ import frappe
 from india_compliance.gst_india.constants import (
     GST_CATEGORIES,
     GST_TAX_RATES,
+    OUT_OF_SCOPE_MARKED_BY_USER,
+    OUT_OF_SCOPE_REASONS_SET_BY_IC,
     PORT_CODES,
     STATE_NUMBERS,
 )
@@ -927,7 +929,7 @@ CUSTOM_FIELDS = {
             "fieldname": "gst_treatment",
             "label": "GST Treatment",
             "fieldtype": "Autocomplete",
-            "options": "Taxable\nZero-Rated\nNil-Rated\nExempted\nNon-GST",
+            "options": "Taxable\nZero-Rated\nNil-Rated\nExempted\nNon-GST\nOut of Scope",
             "fetch_from": "item_tax_template.gst_treatment",
             "fetch_if_empty": 1,
             "insert_after": "item_tax_template",
@@ -1554,6 +1556,35 @@ PURCHASE_REVERSE_CHARGE_FIELDS = {
     "Purchase Receipt": {**reverse_charge_field, "insert_after": "is_return"},
     "Purchase Order": {**reverse_charge_field, "insert_after": "supplier_warehouse"},
     "Supplier Quotation": {**reverse_charge_field, "insert_after": "has_unit_price_items"},
+}
+
+out_of_scope_fields = [
+    {
+        "fieldname": "is_out_of_scope_of_gst",
+        "label": "Out of Scope of GST",
+        "fieldtype": "Check",
+        "insert_after": "is_reverse_charge",
+        "description": "Left out of every GST return, e-Invoice and e-Waybill",
+        "print_hide": 1,
+        "default": "0",
+        # a reason IC set goes away only when its rule stops holding
+        "read_only_depends_on": f"eval:{list(OUT_OF_SCOPE_REASONS_SET_BY_IC)}.includes(doc.out_of_scope_reason)",
+    },
+    {
+        "fieldname": "out_of_scope_reason",
+        "label": "Out of Scope Reason",
+        "fieldtype": "Select",
+        "options": "\n".join(("", *OUT_OF_SCOPE_REASONS_SET_BY_IC, OUT_OF_SCOPE_MARKED_BY_USER)),
+        "insert_after": "is_out_of_scope_of_gst",
+        "depends_on": "eval:doc.is_out_of_scope_of_gst",
+        "read_only": 1,
+        "print_hide": 1,
+    },
+]
+
+# Same doctypes as reverse charge => POS Invoice and Stock Entry excluded.
+OUT_OF_SCOPE_OF_GST_FIELDS = {
+    (*SALES_REVERSE_CHARGE_FIELDS, *PURCHASE_REVERSE_CHARGE_FIELDS): out_of_scope_fields
 }
 
 IRN_FIELD = {

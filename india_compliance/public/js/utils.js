@@ -379,7 +379,7 @@ Object.assign(india_compliance, {
             india_compliance.is_e_invoice_enabled() &&
                 doc.is_reverse_charge &&
                 !doc.supplier_gstin &&
-                doc.is_opening !== "Yes",
+                !doc.is_out_of_scope_of_gst,
         );
     },
 
