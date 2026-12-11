@@ -4,7 +4,7 @@ const WARNING_ICON = `
         title='2A/2B Status: Unreconciled'
         style='display: block; z-index: 1; top: 5px; width: 24px; height: 24px;'
     >
-        <div>${frappe.utils.icon("solid-warning", "md")}</div>
+        <div>${frappe.utils.icon("triangle-alert", "md")}</div>
     </span>
 `;
 
