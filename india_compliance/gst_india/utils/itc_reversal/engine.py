@@ -115,8 +115,8 @@ def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
         amounts[ALREADY_REVERSED][tax_type] = (
             reversed_till_month_end[tax_type] - reversed_till_month_start[tax_type]
         )
-        amounts[RECLAIM_AVAILABLE][tax_type] = (
-            0 if ratio_now else max(min(net_reversed, net_reversed_till_month_end), 0)
+        amounts[RECLAIM_AVAILABLE][tax_type] = max(
+            min(net_reversed, net_reversed_till_month_end) - eligible_itc[tax_type] * ratio_now, 0
         )
         amounts[ALREADY_RECLAIMED][tax_type] = (
             reclaimed_till_month_end[tax_type] - reclaimed_till_month_start[tax_type]

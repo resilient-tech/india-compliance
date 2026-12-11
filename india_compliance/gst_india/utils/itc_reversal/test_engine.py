@@ -71,6 +71,22 @@ class TestITCReversalEngine(IntegrationTestCase):
         self.link(create_itc_reversal_journal_entry, invoice, 9, "2025-09-30")
         self.assertEqual(self.summary("September")[REVERSAL_REQUIRED]["total"], 0)
 
+    def test_paid_share_is_reclaimed_in_the_month_of_payment(self):
+        """A half-paid invoice gets no reclaim, or gets it in the month before the payment."""
+        invoice = self.make_invoice()
+        self.link(create_itc_reversal_journal_entry, invoice, 9, "2025-07-31")
+        self.pay(invoice, 59, "2025-08-10")
+
+        self.assertEqual(self.summary("July")[RECLAIM_AVAILABLE]["total"], 0)
+        self.assertEqual(self.summary("August")[RECLAIM_AVAILABLE]["total"], 9)
+
+        self.link(create_itc_reclaim_journal_entry, invoice, 4.5, "2025-08-31")
+        self.assertEqual(self.summary("August")[RECLAIM_AVAILABLE]["total"], 0)
+        self.assertEqual(self.summary("August")[REVERSAL_REQUIRED]["total"], 0)
+
+        self.pay(invoice, 59, "2025-09-05")
+        self.assertEqual(self.summary("September")[RECLAIM_AVAILABLE]["total"], 9)
+
     def test_reclaim_after_part_payments_in_paise(self):
         """An invoice paid in paise instalments stays unpaid, so its reversed ITC is never reclaimable."""
         invoice = self.make_invoice()
