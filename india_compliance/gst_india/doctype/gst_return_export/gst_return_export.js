@@ -203,10 +203,10 @@ class ReturnExportView {
         if (!frm.layout?.wrapper || !this.sync_status?.has_missing_sync) return;
 
         const action = india_compliance.is_api_enabled()
-            ? `<a href="#" class="alert-link gst-export-sync-now">${__("Sync now")}</a>`
+            ? `<a href="#" class="font-weight-bold gst-export-sync-now">${__("Sync now")}</a>`
             : "";
         const $alert = $(`
-            <div class="gst-export-sync-alert alert alert-primary fade show d-flex align-items-center justify-content-between border-0" role="alert">
+            <div class="gst-export-sync-alert alert alert-info fade show flex items-center justify-between border-0" role="alert">
                 <div>${__("Some months in the selected period aren't synced yet.")}</div>
                 ${action}
             </div>

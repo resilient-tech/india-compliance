@@ -5,7 +5,7 @@ const DOCTYPE = "Purchase Reconciliation Tool";
 
 const api_enabled = india_compliance.is_api_enabled();
 const ALERT_HTML = `
-    <div class="d-flex align-items-center justify-content-between">
+    <div class="flex items-center justify-between">
         <div>
             You have missing GSTR-2B downloads
         </div>

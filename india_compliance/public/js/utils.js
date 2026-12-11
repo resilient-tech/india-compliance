@@ -319,9 +319,9 @@ Object.assign(india_compliance, {
         const user_date = frappe.datetime.str_to_user(datetime);
         const pretty_date = frappe.datetime.prettyDate(datetime);
 
-        return `<div class="d-flex indicator ${indicator}" style="font-size: 12px">
+        return `<div class="flex indicator ${indicator}" style="font-size: 12px">
                     <strong>${status}</strong>
-                    <span class="d-flex justify-content-between align-items-center ${classes}"
+                    <span class="flex justify-between items-center ${classes}"
                         title="${user_date}" style="margin-left: auto;gap: 2px">
                        <span style="text-align: end;"> ${datetime ? "Synced " + pretty_date : ""}</span>
                     </span>
@@ -513,7 +513,7 @@ Object.assign(india_compliance, {
         const color = STATUS_COLORS[frm.doc.reconciliation_status];
 
         frm.get_field(field).set_description(
-            `<div class="d-flex indicator ${color}">
+            `<div class="flex indicator ${color}">
                 2A/2B Status:&nbsp;<strong>${frm.doc.reconciliation_status}</strong>
             </div>`,
         );
