@@ -35,8 +35,8 @@ class TestPurchaseInvoice(UITest):
         verify_autofilled_values(form, {"place_of_supply": self.place_of_supply})
 
         taxes = [
-            {"account_head": "CGST", "rate": 9},
-            {"account_head": "SGST", "rate": 9},
+            {"account_head": f"Input Tax CGST - {self.company.abbr}", "rate": 9},
+            {"account_head": f"Input Tax SGST - {self.company.abbr}", "rate": 9},
         ]
         verify_taxes_table(form, taxes)
 
