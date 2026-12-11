@@ -24,6 +24,11 @@ const DETAILED_TOTALS = {
     [CATEGORY.ALREADY_RECLAIMED]: [CATEGORY.ALREADY_RECLAIMED],
 };
 
+const ACTIONS = {
+    [CATEGORY.REVERSAL_REQUIRED]: { all: __("Reverse All"), selected: __("Reverse Selected") },
+    [CATEGORY.RECLAIM_AVAILABLE]: { all: __("Reclaim All"), selected: __("Reclaim Selected") },
+};
+
 const TAX_FIELDS = [
     ["igst", __("IGST")],
     ["cgst", __("CGST")],
@@ -267,6 +272,7 @@ class ITCReversalAndReclaim {
                     </div>
                     <div class="flex items-center">
                         <div class="filter-actions"></div>
+                        <div class="report-actions page-actions custom-actions hidden-xs hidden-md flex"></div>
                         <div class="view-actions ml-2"></div>
                     </div>
                 </div>
@@ -311,6 +317,7 @@ class ITCReversalAndReclaim {
             this.show_detailed_view($(e.currentTarget).data("category"));
         });
 
+        this.set_actions(Object.keys(ACTIONS), (category) => this.get_category_rows(category), "all");
         this.setup_footer(true);
     }
 
@@ -324,7 +331,9 @@ class ITCReversalAndReclaim {
         this.set_title(CATEGORY_LABEL[category], null, true);
 
         const rows = filter_data(this.get_category_rows(category), this.filter_group.get_filters());
-        this.setup_datatable(rows, this.get_detailed_columns(category), false);
+        this.setup_datatable(rows, this.get_detailed_columns(category), false, this.can_act_on(category));
+
+        this.set_actions([category], () => this.datatable.get_checked_items(), "selected");
         this.setup_footer(false);
     }
 
@@ -358,13 +367,127 @@ class ITCReversalAndReclaim {
             });
     }
 
-    setup_datatable(data, columns, is_summary) {
+    can_act_on(category) {
+        return !!ACTIONS[category];
+    }
+
+    set_actions(categories, get_rows, scope) {
+        this.$tab.find(".report-actions").empty();
+
+        categories
+            .filter((category) => this.can_act_on(category) && this.get_category_rows(category).length)
+            .forEach((category) =>
+                this.add_action(
+                    ACTIONS[category][scope],
+                    () => get_rows(category),
+                    (rows) => this.show_action_dialog(category, rows),
+                ),
+            );
+    }
+
+    add_action(label, get_rows, action) {
+        $(`<button class="btn btn-default ellipsis ml-2">${label}</button>`)
+            .appendTo(this.$tab.find(".report-actions"))
+            .on("click", () => {
+                const rows = get_rows();
+                if (!rows.length) {
+                    frappe.msgprint(__("Please select at least one invoice"));
+                    return;
+                }
+
+                action(rows);
+            });
+    }
+
+    async show_action_dialog(category, rows) {
+        const { frm } = this;
+        const gst_accounts = await india_compliance.get_account_options(frm.doc.company);
+        const month_end = moment(this.get_month_start()).endOf("month").format("YYYY-MM-DD");
+        const today = frappe.datetime.get_today();
+        const is_filed = frm.__report?.filing_status === "Filed";
+        const filed_warning = __("GSTR-3B for {0} {1} is already filed. Do you still want to proceed?", [
+            __(frm.doc.month),
+            frm.doc.year,
+        ]);
+
+        const dialog = new frappe.ui.Dialog({
+            title: CATEGORY_LABEL[category],
+            fields: [
+                {
+                    fieldtype: "HTML",
+                    hidden: !is_filed,
+                    options: `<div class="alert itc-filed-warning">${filed_warning}</div>`,
+                },
+                {
+                    fieldname: "reversal_account",
+                    label: __("Reversal Account"),
+                    fieldtype: "Link",
+                    options: "Account",
+                    reqd: 1,
+                    get_query: () => ({
+                        filters: { company: frm.doc.company, is_group: 0, name: ["not in", gst_accounts] },
+                    }),
+                },
+                {
+                    fieldname: "posting_date",
+                    label: __("Posting Date"),
+                    fieldtype: "Date",
+                    reqd: 1,
+                    default: today < month_end ? today : month_end,
+                },
+                {
+                    fieldtype: "HTML",
+                    options: `<p class="text-muted">${__(
+                        "A submitted Journal Entry will be created for {0} invoice(s).",
+                        [rows.length],
+                    )}</p>`,
+                },
+            ],
+            primary_action_label: __("Create Journal Entry"),
+            primary_action: async (values) => {
+                const { message } = await frappe.call({
+                    method: "india_compliance.gst_india.doctype.itc_reversal_and_reclaim.itc_reversal_and_reclaim.create_journal_entry",
+                    args: {
+                        company: frm.doc.company,
+                        company_gstin: frm.doc.company_gstin,
+                        month: frm.doc.month,
+                        year: frm.doc.year,
+                        period_basis: frm.doc.period_basis,
+                        category,
+                        invoices: rows.map((row) => row.purchase_invoice),
+                        ...values,
+                    },
+                    freeze: true,
+                });
+
+                dialog.hide();
+                frappe.msgprint({
+                    title: __("Journal Entry Created"),
+                    message: __(
+                        "{0} created. This report is being regenerated in the background. Regenerate the GSTR 3B Report for {1} {2} to see the latest figures.",
+                        [
+                            frappe.utils.get_form_link("Journal Entry", message, true),
+                            frm.doc.month,
+                            frm.doc.year,
+                        ],
+                    ),
+                    indicator: "green",
+                });
+                show_generation_in_process(frm);
+            },
+        });
+
+        dialog.show();
+    }
+
+    setup_datatable(data, columns, is_summary, with_checkbox = false) {
         this.datatable = new india_compliance.DataTableManager({
             $wrapper: this.$tab.find(".data-table").empty(),
             columns,
             data,
             options: {
-                checkboxColumn: false,
+                checkboxColumn: with_checkbox,
+                checkedRowStatus: false,
                 treeView: is_summary,
                 showTotalRow: !is_summary,
                 noDataMessage: __("No Data"),
@@ -389,6 +512,11 @@ class ITCReversalAndReclaim {
         this.$tab.find(".tab-title-text").text(title);
         this.$tab.find(".tab-subtitle-text").text(subtitle || "");
         this.$tab.find(".tab-back-button").toggle(with_back_button);
+    }
+
+    get_month_start() {
+        const month = moment().month(this.frm.doc.month).format("MM");
+        return `${this.frm.doc.year}-${month}-01`;
     }
 
     get_summary_columns() {
