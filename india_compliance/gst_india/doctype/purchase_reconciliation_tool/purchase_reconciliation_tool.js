@@ -157,7 +157,8 @@ frappe.ui.form.on(DOCTYPE, {
     handle_download_message(frm) {
         frappe.realtime.on("gstr_2a_2b_download_message", (message) => {
             frm.dashboard.hide();
-            if (message.indicator) frm.download_incomplete = true;
+            // msgprint colours an uncoloured message blue, on the object both forms' listeners share
+            if (["orange", "red"].includes(message.indicator)) frm.download_incomplete = true;
             frappe.msgprint(message);
         });
     },
