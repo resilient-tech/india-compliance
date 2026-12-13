@@ -632,6 +632,13 @@ class TestGSTR2b(TestGSTRMixin, FrappeTestCase):
         self.assertEqual(events["regenerate_gstr_2b"], {"gstin": self.gstin, "return_period": not_generated})
         self.assertTrue(events["update_2a_2b_transactions_progress"]["is_last_period"])
 
+        # the form shows success 1s after the last month reaches 100%, so warnings must come first
+        sent = [(call.args[0], call.args[1].get("is_last_period")) for call in publish.call_args_list]
+        self.assertLess(
+            max(i for i, (event, _) in enumerate(sent) if event == "gstr_2a_2b_download_message"),
+            sent.index(("update_2a_2b_transactions_progress", True)),
+        )
+
         self.assertEqual(
             frappe.db.get_value(self.doctype, {"bill_no": "AFTER-UNHANDLED-ANSWER"}, "return_period_2b"),
             downloaded,
