@@ -596,7 +596,7 @@ class TestGSTR2b(TestGSTRMixin, FrappeTestCase):
     @patch("india_compliance.gst_india.utils.gstr_2.GSTR2bAPI")
     @patch("india_compliance.gst_india.utils.gstr_2.is_gstr_3b_filed_on_portal", return_value=False)
     def test_unhandled_portal_answer_is_reported_not_skipped(self, _, gstr_2b_api):
-        not_generated, downloaded, unknown_answer, before_cutoff = "102020", "112020", "122020", "012021"
+        not_generated, unknown_answer, downloaded, before_cutoff = "102020", "112020", "122020", "012021"
         supplier = self.test_data["data"]["docdata"]["b2b"][0]
         data = frappe._dict(
             gstin=self.gstin,
@@ -607,10 +607,10 @@ class TestGSTR2b(TestGSTRMixin, FrappeTestCase):
         )
         answers = {
             not_generated: frappe._dict(error_type="not_generated"),
-            downloaded: frappe._dict(data=data),
             unknown_answer: frappe._dict(
                 error_type="unknown_portal_error", error=frappe._dict(message="Unexpected reply")
             ),
+            downloaded: frappe._dict(data=data),
             before_cutoff: frappe._dict(error_type="requested_before_cutoff_date"),
         }
         gstr_2b_api.return_value.get_data.side_effect = answers.get
@@ -632,13 +632,6 @@ class TestGSTR2b(TestGSTRMixin, FrappeTestCase):
         self.assertEqual(events["regenerate_gstr_2b"], {"gstin": self.gstin, "return_period": not_generated})
         self.assertTrue(events["update_2a_2b_transactions_progress"]["is_last_period"])
 
-        # the form shows success 1s after the last month reaches 100%, so warnings must come first
-        sent = [(call.args[0], call.args[1].get("is_last_period")) for call in publish.call_args_list]
-        self.assertLess(
-            max(i for i, (event, _) in enumerate(sent) if event == "gstr_2a_2b_download_message"),
-            sent.index(("update_2a_2b_transactions_progress", True)),
-        )
-
         self.assertEqual(
             frappe.db.get_value(self.doctype, {"bill_no": "AFTER-UNHANDLED-ANSWER"}, "return_period_2b"),
             downloaded,
@@ -652,6 +645,19 @@ class TestGSTR2b(TestGSTRMixin, FrappeTestCase):
                     "return_period": ("in", [unknown_answer, before_cutoff]),
                 },
             )
+        )
+
+        # the form shows success 1s after the last month first reaches 100%, so the warning must come first
+        with patch("frappe.publish_realtime") as publish:
+            download_gstr_2b(self.gstin, [unknown_answer, downloaded])
+
+        sent = [
+            (call.args[0], call.args[1].get("return_period"), call.args[1].get("current_progress"))
+            for call in publish.call_args_list
+        ]
+        self.assertLess(
+            sent.index(("gstr_2a_2b_download_message", None, None)),
+            sent.index(("update_2a_2b_transactions_progress", downloaded, 100)),
         )
 
     def assert_every_file_kept(self, period):
