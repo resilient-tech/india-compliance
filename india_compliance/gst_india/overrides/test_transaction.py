@@ -219,12 +219,46 @@ class TestTransaction(IntegrationTestCase):
         )
         self.assertDocumentEqual({"gst_treatment": "Out of Scope"}, next_doc.items[0])
 
-        # unticked: back in scope
-        draft = create_transaction(**self.transaction_details, is_out_of_scope_of_gst=1, do_not_submit=True)
+        # the next document drops GST rows; a charge on one stands on the row kept above it, else on the net total
+        doc = create_transaction(**self.transaction_details, is_out_of_scope_of_gst=1, do_not_save=True)
+        charge = {"account_head": "Freight and Forwarding Charges - _TIRC", "cost_center": "Main - _TIRC"}
+        _append_taxes(doc, "CGST", rate=0)
+        doc.append("taxes", {**charge, "charge_type": "Actual", "description": "Freight", "tax_amount": 10})
+        _append_taxes(doc, "SGST", rate=0)
+        for description, row_id in (("Insurance", "1"), ("Packing", "3")):
+            doc.append(
+                "taxes",
+                {
+                    **charge,
+                    "charge_type": "On Previous Row Total",
+                    "row_id": row_id,
+                    "description": description,
+                    "rate": 10,
+                },
+            )
+        doc.submit()
+
+        next_doc = self._make_next_document(doc)
+        self.assertEqual(
+            [
+                (row.idx, row.description, row.charge_type, row.row_id or "", abs(row.tax_amount))
+                for row in next_doc.taxes
+            ],
+            [
+                (1, "Freight", "Actual", "", 10),
+                (2, "Insurance", "On Net Total", "", 10),
+                (3, "Packing", "On Previous Row Total", "1", 11),
+            ],
+        )
+
+        # unticked: back in scope, each item with its own treatment again
+        draft = create_transaction(**self.transaction_details, is_out_of_scope_of_gst=1, do_not_save=True)
+        append_item(draft, frappe._dict(item_code="_Test Non GST Item", item_tax_template="Non-GST - _TIRC"))
+        draft.insert()
         draft.is_out_of_scope_of_gst = 0
         draft.save()
         self.assertDocumentEqual({"is_out_of_scope_of_gst": 0, "out_of_scope_reason": ""}, draft)
-        self.assertDocumentEqual({"gst_treatment": "Nil-Rated"}, draft.items[0])
+        self.assertEqual([item.gst_treatment for item in draft.items], ["Nil-Rated", "Non-GST"])
 
     def _make_next_document(self, doc):
         """The document a user makes next from this one: an order, a receipt, an invoice or a return."""

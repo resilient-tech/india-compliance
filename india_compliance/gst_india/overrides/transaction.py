@@ -1572,9 +1572,12 @@ class ItemGSTTreatment:
             item.gst_treatment = "Taxable"
 
     def set_for_no_taxes(self):
+        self.update_gst_treatment_map()
+
         for item in self._items:
-            if item.gst_treatment not in ("Exempted", "Non-GST"):
-                item.gst_treatment = "Nil-Rated"
+            # the template's: a treatment for the whole document, like Out of Scope, may have replaced it
+            treatment = self.gst_treatment_map.get(item.item_tax_template) or item.gst_treatment
+            item.gst_treatment = treatment if treatment in ("Exempted", "Non-GST") else "Nil-Rated"
 
     def update_gst_treatment_map(self):
         item_templates = set()
@@ -1960,7 +1963,23 @@ def after_mapping(target_doc, method=None, source_doc=None):
     ):
         gst_accounts = get_gst_account_gst_tax_type_map()
         target_doc.taxes_and_charges = ""
-        target_doc.set("taxes", [row for row in target_doc.taxes if row.account_head not in gst_accounts])
+
+        # rows point at rows by number; a charge on a dropped GST row stands on the last row kept above it
+        taxes, new_row_no = [], {}
+        for row_no, row in enumerate(target_doc.taxes, 1):
+            if row.account_head not in gst_accounts:
+                taxes.append(row)
+            new_row_no[row_no] = len(taxes)
+
+        for row_no, row in enumerate(taxes, 1):
+            row.idx = row_no
+            if row.row_id:
+                base_row_no = new_row_no.get(cint(row.row_id))
+                row.row_id = str(base_row_no) if base_row_no else None
+                if not base_row_no:
+                    row.charge_type = "On Net Total"
+
+        target_doc.set("taxes", taxes)
         target_doc.calculate_taxes_and_totals()
 
     reset_gst_details_on_cross_mapping(target_doc, source_doc)
