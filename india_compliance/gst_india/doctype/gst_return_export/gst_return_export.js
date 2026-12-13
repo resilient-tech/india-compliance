@@ -100,6 +100,7 @@ function set_realtime_listeners(frm) {
 
     frappe.realtime.on(DOWNLOAD_MESSAGE, (message) => {
         frm.dashboard.hide();
+        if (message.indicator) frm.sync_incomplete = true;
         frappe.msgprint(message);
     });
 
@@ -359,6 +360,7 @@ class GSTR2View extends ReturnExportView {
                 }
 
                 dialog.hide();
+                frm.sync_incomplete = false;
                 this.show_progress(0, __("Fetching data from the GST Portal"));
 
                 const { message } = await frm.taxpayer_api_call("sync_return_data", {
@@ -409,7 +411,7 @@ class GSTR2View extends ReturnExportView {
     on_sync_complete() {
         setTimeout(() => {
             this.frm.dashboard.hide();
-            this.frm.dashboard.set_headline(__("Successfully Synced"));
+            if (!this.frm.sync_incomplete) this.frm.dashboard.set_headline(__("Successfully Synced"));
             this.refresh_view();
             setTimeout(() => this.frm.dashboard.clear_headline(), 2000);
         }, 1000);
