@@ -2033,6 +2033,7 @@ def set_out_of_scope_of_gst(doc):
 
 def get_out_of_scope(doc):
     """Out of Scope of GST and its reason: IC's rules first, then the user's tick."""
+    # only invoices reach the returns; a same-GSTIN Delivery Note still needs its e-Waybill
     if doc.doctype in ("Sales Invoice", "Purchase Invoice") and is_indian_registered_company(doc):
         if doc.is_opening == "Yes":
             return 1, OUT_OF_SCOPE_OPENING_ENTRY
