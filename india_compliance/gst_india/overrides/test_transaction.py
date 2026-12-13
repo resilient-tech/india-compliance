@@ -153,12 +153,16 @@ class TestTransaction(IntegrationTestCase):
         """A ticked document drops GST, still runs the usual checks, and passes the tick to the next document."""
         doc = create_transaction(**self.transaction_details, is_in_state=True, do_not_submit=True)
 
-        # toggling on the form: the GST template and rows go, then come back
+        # toggling on the form: GST goes, with the reverse charge and export ticks that would charge it; then GST comes back
+        ticks = [field for field in ("is_reverse_charge", "is_export_with_gst") if doc.meta.has_field(field)]
         party_details = doc.as_dict()
         out_of_scope = get_gst_details(
-            {**party_details, "is_out_of_scope_of_gst": 1}, self.doctype, doc.company
+            {**party_details, "is_out_of_scope_of_gst": 1, **dict.fromkeys(ticks, 1)},
+            self.doctype,
+            doc.company,
         )
         self.assertEqual((out_of_scope.taxes_and_charges, out_of_scope.taxes), ("", []))
+        self.assertEqual({field: out_of_scope.get(field) for field in ticks}, dict.fromkeys(ticks, 0))
 
         in_scope = get_gst_details({**party_details, "is_out_of_scope_of_gst": 0}, self.doctype, doc.company)
         self.assertTrue(in_scope.taxes_and_charges)
@@ -218,6 +222,23 @@ class TestTransaction(IntegrationTestCase):
             {"is_out_of_scope_of_gst": 1, "out_of_scope_reason": "Marked by User", "taxes": []}, next_doc
         )
         self.assertDocumentEqual({"gst_treatment": "Out of Scope"}, next_doc.items[0])
+
+        # a return follows what it returns, whatever its own tick says
+        if doc.meta.has_field("return_against"):
+            for original, tick in (
+                (doc, 0),
+                (create_transaction(**self.transaction_details, is_in_state=True), 1),
+            ):
+                return_doc = make_return_doc(self.doctype, original.name)
+                return_doc.is_out_of_scope_of_gst = tick
+                return_doc.save()
+                self.assertEqual(return_doc.is_out_of_scope_of_gst, original.is_out_of_scope_of_gst)
+
+        # a save drops the reverse charge and export ticks too, e.g. from the API or an order that had them
+        ticked = create_transaction(
+            **self.transaction_details, is_out_of_scope_of_gst=1, **dict.fromkeys(ticks, 1)
+        )
+        self.assertEqual({field: ticked.get(field) for field in ticks}, dict.fromkeys(ticks, 0))
 
         # the next document drops GST rows; a charge on one stands on the row kept above it, else on the net total
         doc = create_transaction(**self.transaction_details, is_out_of_scope_of_gst=1, do_not_save=True)
@@ -299,6 +320,12 @@ class TestTransaction(IntegrationTestCase):
             {"is_out_of_scope_of_gst": 1, "out_of_scope_reason": "Opening Entry"}, opening
         )
         self.assertTrue(get_gst_details(opening.as_dict(), self.doctype, opening.company).taxes)
+
+        # and its reverse charge, which other documents out of scope lose
+        rcm_opening = create_transaction(
+            **self.transaction_details, is_opening="Yes", is_reverse_charge=1, do_not_submit=True
+        )
+        self.assertEqual(rcm_opening.is_reverse_charge, 1)
 
         # same GSTIN on both sides: the invoice is ticked, and GST is refused as before (test_validate_same_company_and_party_gstin)
         same_gstin = create_transaction(**self.transaction_details, do_not_save=True)

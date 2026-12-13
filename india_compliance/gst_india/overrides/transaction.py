@@ -905,12 +905,17 @@ def get_gst_details(
     if doctype == "Payment Entry":
         return gst_details
 
-    # Taxes Not Applicable; a tick IC set follows its rule (same GSTIN below; an opening entry keeps its GST)
+    # a tick IC set follows its rule (same GSTIN below; an opening entry keeps its GST)
+    is_marked_out_of_scope = (
+        party_details.get("is_out_of_scope_of_gst")
+        and party_details.get("out_of_scope_reason") not in OUT_OF_SCOPE_REASONS_SET_BY_IC
+    )
+    if is_marked_out_of_scope:
+        untick_gst_payment(gst_details, frappe.get_meta(doctype))
+
+    # Taxes Not Applicable
     if (
-        (
-            party_details.get("is_out_of_scope_of_gst")
-            and party_details.get("out_of_scope_reason") not in OUT_OF_SCOPE_REASONS_SET_BY_IC
-        )
+        is_marked_out_of_scope
         or (
             not allow_same_gstin
             and (
@@ -2045,9 +2050,13 @@ def set_out_of_scope_of_gst(doc):
 
     doc.is_out_of_scope_of_gst, doc.out_of_scope_reason = get_out_of_scope(doc)
 
+    # an opening entry keeps what it was booked with
+    if not doc.is_out_of_scope_of_gst or doc.out_of_scope_reason == OUT_OF_SCOPE_OPENING_ENTRY:
+        return
+
     # ERPNext's save may not add GST back from a tax template or the items' tax templates
-    if doc.is_out_of_scope_of_gst and doc.out_of_scope_reason != OUT_OF_SCOPE_OPENING_ENTRY:
-        doc.flags.dont_auto_add_taxes = True
+    doc.flags.dont_auto_add_taxes = True
+    untick_gst_payment(doc, doc.meta)
 
 
 def get_out_of_scope(doc):
@@ -2063,11 +2072,27 @@ def get_out_of_scope(doc):
         if company_gstin and company_gstin == doc.get(address_fields.party_gstin_field):
             return 1, OUT_OF_SCOPE_SAME_GSTIN
 
+    # a return reverses its original, so it takes the user's tick from there
+    if doc.get("return_against"):
+        original_reason = frappe.db.get_value(doc.doctype, doc.return_against, "out_of_scope_reason")
+        return (1, OUT_OF_SCOPE_MARKED_BY_USER) if original_reason == OUT_OF_SCOPE_MARKED_BY_USER else (0, "")
+
     # IC's tick goes once its rule stops holding, e.g. the party changed
     if doc.out_of_scope_reason in OUT_OF_SCOPE_REASONS_SET_BY_IC or not doc.is_out_of_scope_of_gst:
         return 0, ""
 
     return 1, OUT_OF_SCOPE_MARKED_BY_USER
+
+
+def untick_gst_payment(target, meta):
+    """No GST, so none to pay: neither by the buyer under reverse charge nor on an export."""
+    target.update(
+        {
+            fieldname: 0
+            for fieldname in ("is_reverse_charge", "is_export_with_gst")
+            if meta.has_field(fieldname)
+        }
+    )
 
 
 def on_change_item(doc, method=None):
