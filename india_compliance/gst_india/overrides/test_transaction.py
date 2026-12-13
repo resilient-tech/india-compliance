@@ -2775,3 +2775,18 @@ class TestSEZCompany(IntegrationTestCase):
 
         # its print shows the taxes as charged
         self.assertIn("CGST", get_gst_breakup(purchase)[0])
+
+        # but not IGST next to them, nor CGST without SGST
+        for accounts, error in (
+            (("IGST", "CGST", "SGST"), r"Cannot charge IGST for intra-state supplies"),
+            (("CGST",), r"Cannot use only one of CGST or SGST"),
+        ):
+            purchase = create_transaction(
+                doctype="Purchase Invoice",
+                bill_no=frappe.generate_hash(length=5),
+                billing_address=self.sez_address.name,
+                supplier_address="_Test Registered Supplier-Billing",
+                do_not_save=True,
+            )
+            _append_taxes(purchase, accounts)
+            self.assertRaisesRegex(frappe.exceptions.ValidationError, re.compile(error), purchase.insert)

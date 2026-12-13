@@ -420,11 +420,15 @@ class GSTAccounts:
         - Intra-State supplies should not have IGST account
         - If Intra-State, ensure both CGST and SGST accounts are used
         """
-        # a local vendor often charges an SEZ CGST and SGST by mistake; the bill is booked as charged
-        if not self.is_sales_transaction and is_sez_gstin(self.doc.get("company_gstin")):
-            return
-
         is_inter_state = is_inter_state_supply(self.doc)
+
+        # a local vendor often charges an SEZ CGST and SGST by mistake; the bill is booked as charged
+        if (
+            not self.is_sales_transaction
+            and is_sez_gstin(self.doc.get("company_gstin"))
+            and self.used_accounts.intersection(self.intra_state_accounts)
+        ):
+            is_inter_state = False
 
         for row in self.gst_tax_rows:
             if is_inter_state:
