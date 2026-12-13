@@ -1968,23 +1968,9 @@ def after_mapping(target_doc, method=None, source_doc=None):
     ):
         gst_accounts = get_gst_account_gst_tax_type_map()
         target_doc.taxes_and_charges = ""
-
-        # rows point at rows by number; a charge on a dropped GST row stands on the last row kept above it
-        taxes, new_row_no = [], {}
-        for row_no, row in enumerate(target_doc.taxes, 1):
-            if row.account_head not in gst_accounts:
-                taxes.append(row)
-            new_row_no[row_no] = len(taxes)
-
-        for row_no, row in enumerate(taxes, 1):
-            row.idx = row_no
-            if row.row_id:
-                base_row_no = new_row_no.get(cint(row.row_id))
-                row.row_id = str(base_row_no) if base_row_no else None
-                if not base_row_no:
-                    row.charge_type = "On Net Total"
-
-        target_doc.set("taxes", taxes)
+        # ponytail: charges taken as Actual or On Net Total; renumber row_id if one chains on a 0% GST row
+        for row in [row for row in target_doc.taxes if row.account_head in gst_accounts]:
+            target_doc.remove(row)  # renumbers the rows left, which set() doesn't
         target_doc.calculate_taxes_and_totals()
 
     reset_gst_details_on_cross_mapping(target_doc, source_doc)

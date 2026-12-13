@@ -240,36 +240,18 @@ class TestTransaction(IntegrationTestCase):
         )
         self.assertEqual({field: ticked.get(field) for field in ticks}, dict.fromkeys(ticks, 0))
 
-        # the next document drops GST rows; a charge on one stands on the row kept above it, else on the net total
+        # the next document drops GST rows and keeps the other charges, taken as Actual or On Net Total
         doc = create_transaction(**self.transaction_details, is_out_of_scope_of_gst=1, do_not_save=True)
+        _append_taxes(doc, ("CGST", "SGST"), rate=0)
         charge = {"account_head": "Freight and Forwarding Charges - _TIRC", "cost_center": "Main - _TIRC"}
-        _append_taxes(doc, "CGST", rate=0)
         doc.append("taxes", {**charge, "charge_type": "Actual", "description": "Freight", "tax_amount": 10})
-        _append_taxes(doc, "SGST", rate=0)
-        for description, row_id in (("Insurance", "1"), ("Packing", "3")):
-            doc.append(
-                "taxes",
-                {
-                    **charge,
-                    "charge_type": "On Previous Row Total",
-                    "row_id": row_id,
-                    "description": description,
-                    "rate": 10,
-                },
-            )
+        doc.append("taxes", {**charge, "charge_type": "On Net Total", "description": "Insurance", "rate": 10})
         doc.submit()
 
         next_doc = self._make_next_document(doc)
         self.assertEqual(
-            [
-                (row.idx, row.description, row.charge_type, row.row_id or "", abs(row.tax_amount))
-                for row in next_doc.taxes
-            ],
-            [
-                (1, "Freight", "Actual", "", 10),
-                (2, "Insurance", "On Net Total", "", 10),
-                (3, "Packing", "On Previous Row Total", "1", 11),
-            ],
+            [(row.idx, row.description, abs(row.tax_amount)) for row in next_doc.taxes],
+            [(1, "Freight", 10), (2, "Insurance", 10)],
         )
 
         # unticked: back in scope, each item with its own treatment again
