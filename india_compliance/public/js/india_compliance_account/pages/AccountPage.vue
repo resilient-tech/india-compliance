@@ -190,9 +190,9 @@ export default {
             const datetime = last_usage_synced_on
                 ? moment
                       .unix(last_usage_synced_on)
-                      .tz(frappe.boot.time_zone.user)
+                      .tz(frappe.boot.time_zone.system)
                       .format(frappe.defaultDatetimeFormat)
-                : frappe.datetime.now_datetime();
+                : frappe.datetime.system_datetime();
 
             return frappe.datetime.str_to_user(datetime);
         },
