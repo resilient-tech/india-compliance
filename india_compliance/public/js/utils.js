@@ -267,12 +267,11 @@ Object.assign(india_compliance, {
                 </div>`;
     },
 
-    set_gstin_refresh_btn(field, doc) {
+    get_gstin_refresh_btn(append_to = null) {
         if (
             !this.is_api_enabled() ||
             gst_settings.sandbox_mode ||
-            !(gst_settings.autofill_party_info || gst_settings.validate_gstin_status) ||
-            field.$wrapper.find(".refresh-gstin").length
+            !(gst_settings.autofill_party_info || gst_settings.validate_gstin_status)
         )
             return;
 
@@ -280,7 +279,17 @@ Object.assign(india_compliance, {
             <svg class="icon icon-sm refresh-gstin" style="">
                 <use class="" href="#icon-refresh" style="cursor: pointer"></use>
             </svg>
-        `).appendTo(field.$wrapper.find(".gstin-last-updated"));
+        `);
+
+        if (append_to) refresh_btn.appendTo(append_to);
+        return refresh_btn;
+    },
+
+    set_gstin_refresh_btn(field, doc) {
+        if (field.$wrapper.find(".refresh-gstin").length) return;
+
+        const refresh_btn = this.get_gstin_refresh_btn(field.$wrapper.find(".gstin-last-updated"));
+        if (!refresh_btn) return;
 
         refresh_btn.on("click", async function () {
             await india_compliance.set_gstin_status(field, doc, true);
