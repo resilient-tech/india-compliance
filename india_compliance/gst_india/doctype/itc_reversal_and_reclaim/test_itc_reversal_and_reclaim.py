@@ -156,6 +156,10 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
         with time_machine.travel("2025-08-05", tick=False):
             reversal = self.post("July", REVERSAL_REQUIRED, invoice, "2025-07-31")
             self.assertEqual(
+                frappe.db.get_value("Journal Entry", reversal, "user_remark"),
+                "ITC reversed under Rule 37(1) of the CGST Rules, 2017 for 1 invoice(s) not paid within 180 days of the invoice date, as per ITC Reversal and Reclaim for July 2025",
+            )
+            self.assertEqual(
                 frappe.db.count(
                     "Journal Entry Account", {"parent": reversal, "reference_name": invoice.name}
                 ),
