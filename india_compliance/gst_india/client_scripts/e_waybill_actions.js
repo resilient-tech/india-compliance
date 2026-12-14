@@ -1319,7 +1319,7 @@ function get_hours(date, hours, date_time_format = frappe.defaultDatetimeFormat)
 function can_extend_e_waybill_now(valid_upto) {
     const extend_after = get_hours(valid_upto, -8);
     const extend_before = get_hours(valid_upto, 8);
-    const now = frappe.datetime.now_datetime();
+    const now = frappe.datetime.system_datetime();
 
     if (extend_after < now && now < extend_before) return true;
     return false;
@@ -1328,7 +1328,7 @@ function can_extend_e_waybill_now(valid_upto) {
 function has_extend_validity_expired(frm) {
     const valid_upto = frm.doc.__onload?.e_waybill_info?.valid_upto;
     const extend_before = get_hours(valid_upto, 8);
-    const now = frappe.datetime.now_datetime();
+    const now = frappe.datetime.system_datetime();
 
     if (now > extend_before) return true;
     return false;
