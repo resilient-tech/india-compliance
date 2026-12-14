@@ -1,6 +1,6 @@
 const WARNING_ICON = `
     <span
-        class='warning-icon link-btn mb-auto mt-auto'
+        class='warning-icon link-btn my-auto'
         title='2A/2B Status: Unreconciled'
         style='display: block; z-index: 1; top: 5px; width: 24px; height: 24px;'
     >

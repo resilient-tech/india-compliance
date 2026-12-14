@@ -134,7 +134,7 @@ class TestUpdateDocs(IntegrationTestCase):
     def test_is_blocked_without_write_access(self):
         todo = self.todos[0]
 
-        test_user = frappe.get_doc("User", "test@example.com")
+        test_user = frappe.get_doc("User", {"email": "test@example.com"})
         test_user.add_roles("Report Manager")
         self.addCleanup(test_user.remove_roles, "Report Manager")
         self.addCleanup(frappe.clear_cache, user=test_user.name)

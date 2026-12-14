@@ -92,6 +92,11 @@ TAXABLE_GST_TREATMENTS = ("Taxable", "Zero-Rated")
 IMPORT_GST_CATEGORIES = ("Overseas", "SEZ")
 ISD_GST_CATEGORY = "Input Service Distributor"
 
+OUT_OF_SCOPE_OPENING_ENTRY = "Opening Entry"
+OUT_OF_SCOPE_SAME_GSTIN = "Same GSTIN"
+OUT_OF_SCOPE_MARKED_BY_USER = "Marked by User"
+OUT_OF_SCOPE_REASONS_SET_BY_IC = (OUT_OF_SCOPE_OPENING_ENTRY, OUT_OF_SCOPE_SAME_GSTIN)
+
 
 STATE_NUMBERS = {
     "Andaman and Nicobar Islands": "35",

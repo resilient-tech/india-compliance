@@ -741,10 +741,6 @@ class GSTR1 {
             $(".gst-ledger-difference").remove();
         }
 
-        $(function () {
-            $('[data-toggle="tooltip"]').tooltip();
-        });
-
         const net_transactions = {
             IGST: gst_liability["total_igst_amount"] || 0,
             CGST: gst_liability["total_cgst_amount"] || 0,
@@ -768,7 +764,7 @@ class GSTR1 {
             <div class="m-2 text-center" style="font-size: 13px">
                 <span>Net Output GST Liability (Credit - Debit)</span>
             </div>
-            <div class="m-3 d-flex justify-content-around align-items-center">
+            <div class="m-3 flex justify-between items-center">
                 ${ledger_balance_cards}
             </div>
         </div>`;
@@ -1085,8 +1081,8 @@ class TabManager {
 
     setup_wrapper() {
         this.wrapper.append(`
-            <div class="m-3 d-flex justify-content-between align-items-center">
-                <div class="d-flex align-items-center">
+            <div class="m-3 flex justify-between items-center">
+                <div class="flex items-center">
                     <div class="tab-back-button mr-4">
                         <a>${frappe.utils.icon("arrow-left", "md")}</a>
                     </div>
@@ -2513,8 +2509,8 @@ class ErrorsTab extends TabManager {
 
     setup_wrapper() {
         this.wrapper.append(`
-            <div class="m-3 d-flex justify-content-between align-items-center">
-                <div class="d-flex align-items-center">
+            <div class="m-3 flex justify-between items-center">
+                <div class="flex items-center">
                     <div>
                         <div class="tab-title-text">&nbsp</div>
                         <div class="tab-subtitle-text"></div>
@@ -3241,7 +3237,7 @@ function refresh_filing_preference(frm) {
 
     $pref_wrapper
         .empty()
-        .addClass("flex align-center justify-content-between")
+        .addClass("flex align-center justify-between")
         .append($("<span></span>").text(text))
         .append($("<span></span>").attr("title", "Refresh Filing Preference from GSTN").html(ref_btn_html));
 

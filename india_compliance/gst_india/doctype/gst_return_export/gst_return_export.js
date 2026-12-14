@@ -100,6 +100,8 @@ function set_realtime_listeners(frm) {
 
     frappe.realtime.on(DOWNLOAD_MESSAGE, (message) => {
         frm.dashboard.hide();
+        // msgprint colours an uncoloured message blue, on the object both forms' listeners share
+        if (["orange", "red"].includes(message.indicator)) frm.sync_incomplete = true;
         frappe.msgprint(message);
     });
 
@@ -202,10 +204,10 @@ class ReturnExportView {
         if (!frm.layout?.wrapper || !this.sync_status?.has_missing_sync) return;
 
         const action = india_compliance.is_api_enabled()
-            ? `<a href="#" class="alert-link gst-export-sync-now">${__("Sync now")}</a>`
+            ? `<a href="#" class="font-weight-bold gst-export-sync-now">${__("Sync now")}</a>`
             : "";
         const $alert = $(`
-            <div class="gst-export-sync-alert alert alert-primary fade show d-flex align-items-center justify-content-between border-0" role="alert">
+            <div class="gst-export-sync-alert alert alert-info fade show flex items-center justify-between border-0" role="alert">
                 <div>${__("Some months in the selected period aren't synced yet.")}</div>
                 ${action}
             </div>
@@ -359,6 +361,7 @@ class GSTR2View extends ReturnExportView {
                 }
 
                 dialog.hide();
+                frm.sync_incomplete = false;
                 this.show_progress(0, __("Fetching data from the GST Portal"));
 
                 const { message } = await frm.taxpayer_api_call("sync_return_data", {
@@ -409,7 +412,7 @@ class GSTR2View extends ReturnExportView {
     on_sync_complete() {
         setTimeout(() => {
             this.frm.dashboard.hide();
-            this.frm.dashboard.set_headline(__("Successfully Synced"));
+            if (!this.frm.sync_incomplete) this.frm.dashboard.set_headline(__("Successfully Synced"));
             this.refresh_view();
             setTimeout(() => this.frm.dashboard.clear_headline(), 2000);
         }, 1000);

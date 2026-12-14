@@ -38,7 +38,7 @@
 				<td data-label="bill_no">{{ inward_supply.bill_no || '-' }}</td>
 				<td data-label="bill_no">
 					<span data-booked>{{ purchase.bill_no || '-' }}</span><br>
-					<span data-reported class="d-none">{{ inward_supply.bill_no }}</span>
+					<span data-reported class="hide">{{ inward_supply.bill_no }}</span>
 				</td>
 			</tr>
 			<tr data-compare="bill_date">
@@ -49,7 +49,7 @@
 				</td>
 				<td data-label="bill_date">
 					<span data-booked>{{ frappe.format(purchase.bill_date, {'fieldtype': 'Date'}) || '-' }}</span><br>
-					<span data-reported class="d-none">{{ frappe.format(inward_supply.bill_date, {'fieldtype': 'Date'}) }}</span>
+					<span data-reported class="hide">{{ frappe.format(inward_supply.bill_date, {'fieldtype': 'Date'}) }}</span>
 				</td>
 			</tr>
 			<tr data-compare="place_of_supply">

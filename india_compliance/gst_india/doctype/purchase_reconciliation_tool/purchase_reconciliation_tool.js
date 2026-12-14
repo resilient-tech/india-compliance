@@ -5,7 +5,7 @@ const DOCTYPE = "Purchase Reconciliation Tool";
 
 const api_enabled = india_compliance.is_api_enabled();
 const ALERT_HTML = `
-    <div class="d-flex align-items-center justify-content-between">
+    <div class="flex items-center justify-between">
         <div>
             You have missing GSTR-2B downloads
         </div>
@@ -113,6 +113,7 @@ frappe.ui.form.on(DOCTYPE, {
     include_ignored: render_empty_state,
 
     show_progress(frm, type) {
+        frm.download_incomplete = false;
         if (type == "download") {
             frappe.run_serially([
                 () => frm.events.update_progress(frm, "update_2a_2b_api_progress"),
@@ -143,7 +144,7 @@ frappe.ui.form.on(DOCTYPE, {
                 setTimeout(() => {
                     frm.dashboard.hide();
                     frm.refresh();
-                    frm.dashboard.set_headline("Successfully Imported");
+                    if (!frm.download_incomplete) frm.dashboard.set_headline("Successfully Imported");
                     setTimeout(() => {
                         frm.dashboard.clear_headline();
                         frm.trigger("company_gstin");
@@ -156,6 +157,8 @@ frappe.ui.form.on(DOCTYPE, {
     handle_download_message(frm) {
         frappe.realtime.on("gstr_2a_2b_download_message", (message) => {
             frm.dashboard.hide();
+            // msgprint colours an uncoloured message blue, on the object both forms' listeners share
+            if (["orange", "red"].includes(message.indicator)) frm.download_incomplete = true;
             frappe.msgprint(message);
         });
     },

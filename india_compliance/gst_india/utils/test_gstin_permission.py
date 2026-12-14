@@ -23,8 +23,8 @@ from india_compliance.tests.erpnext_test_utils import create_fiscal_year
 OWN_GSTIN = "24AAQCA8719H1ZC"  # _Test Indian Registered Company (user is permitted)
 OTHER_GSTIN = "29AAQCA8719H1Z1"  # another company (user is not permitted)
 SECOND_OWN_GSTIN = "24AAQCA8719H3ZA"
-TEST_USER = "gstin-perm-test@example.com"
-AUDITOR_USER = "gstin-perm-auditor@example.com"  # reads GL Entry of every company, no GST Settings
+TEST_USER_EMAIL = "gstin-perm-test@example.com"
+AUDITOR_EMAIL = "gstin-perm-auditor@example.com"  # reads GL Entry of every company, no GST Settings
 
 
 class TestGstinPermission(IntegrationTestCase):
@@ -47,52 +47,60 @@ class TestGstinPermission(IntegrationTestCase):
         frappe.db.set_value("Company", "_Test Indian Registered Company", "gstin", OWN_GSTIN)
         frappe.db.set_value("Company", cls.other_company, "gstin", OTHER_GSTIN)
 
-        if not frappe.db.exists("User", TEST_USER):
-            frappe.get_doc(
+        cls.user = (
+            frappe.db.get_value("User", {"email": TEST_USER_EMAIL})
+            or frappe.get_doc(
                 {
                     "doctype": "User",
-                    "email": TEST_USER,
+                    "email": TEST_USER_EMAIL,
                     "first_name": "Perm",
                     "roles": [{"role": "Accounts Manager"}, {"role": "Accounts User"}],
                 }
-            ).insert(ignore_permissions=True)
+            )
+            .insert(ignore_permissions=True)
+            .name
+        )
 
-        if not frappe.db.exists("User", AUDITOR_USER):
-            frappe.get_doc(
+        cls.auditor = (
+            frappe.db.get_value("User", {"email": AUDITOR_EMAIL})
+            or frappe.get_doc(
                 {
                     "doctype": "User",
-                    "email": AUDITOR_USER,
+                    "email": AUDITOR_EMAIL,
                     "first_name": "Auditor",
                     "roles": [{"role": "Auditor"}],
                 }
-            ).insert(ignore_permissions=True)
+            )
+            .insert(ignore_permissions=True)
+            .name
+        )
 
     def tearDown(self):
-        frappe.db.delete("User Permission", {"user": TEST_USER})
-        frappe.clear_cache(user=TEST_USER)
+        frappe.db.delete("User Permission", {"user": self.user})
+        frappe.clear_cache(user=self.user)
 
     def restrict_user_to_own_company(self, applicable_for=None):
         permission = {
             "doctype": "User Permission",
-            "user": TEST_USER,
+            "user": self.user,
             "allow": "Company",
             "for_value": "_Test Indian Registered Company",
         }
         if applicable_for:
             permission["applicable_for"] = applicable_for
         frappe.get_doc(permission).insert(ignore_permissions=True)
-        frappe.clear_cache(user=TEST_USER)
+        frappe.clear_cache(user=self.user)
 
     def test_restricted_user_scoped_to_own_company(self):
         self.restrict_user_to_own_company()
-        with self.set_user(TEST_USER):
+        with self.set_user(self.user):
             validate_company_gstin_access(OWN_GSTIN)
             with self.assertRaises(frappe.PermissionError):
                 validate_company_gstin_access(OTHER_GSTIN)
 
     def test_applicable_for_scopes_check_to_its_doctype(self):
         self.restrict_user_to_own_company(applicable_for="GST Inward Supply")
-        with self.set_user(TEST_USER):
+        with self.set_user(self.user):
             with self.assertRaises(frappe.PermissionError):
                 validate_company_gstin_access(OTHER_GSTIN, "GST Inward Supply")
             validate_company_gstin_access(OTHER_GSTIN, "GST Return Log")
@@ -103,7 +111,7 @@ class TestGstinPermission(IntegrationTestCase):
             return "ran"
 
         self.restrict_user_to_own_company()
-        with self.set_user(TEST_USER):
+        with self.set_user(self.user):
             self.assertEqual(action(company_gstin=OWN_GSTIN), "ran")
             with self.assertRaises(frappe.PermissionError):
                 action(company_gstin=OTHER_GSTIN)
@@ -115,7 +123,7 @@ class TestGstinPermission(IntegrationTestCase):
             return "ran"
 
         self.restrict_user_to_own_company(applicable_for="GST Inward Supply")
-        with self.set_user(TEST_USER):
+        with self.set_user(self.user):
             self.assertEqual(action(company_gstin=OTHER_GSTIN), "ran")
 
     def test_all_sentinel_validates_company_argument(self):
@@ -124,7 +132,7 @@ class TestGstinPermission(IntegrationTestCase):
             return "ran"
 
         self.restrict_user_to_own_company()
-        with self.set_user(TEST_USER):
+        with self.set_user(self.user):
             self.assertEqual(action(company_gstin="All", company="_Test Indian Registered Company"), "ran")
             with self.assertRaises(frappe.PermissionError):
                 action(company_gstin="All", company=self.other_company)
@@ -139,7 +147,7 @@ class TestGstinPermission(IntegrationTestCase):
                 return "ran"
 
         self.restrict_user_to_own_company()
-        with self.set_user(TEST_USER):
+        with self.set_user(self.user):
             self.assertEqual(Tool("_Test Indian Registered Company").action(company_gstin="All"), "ran")
             with self.assertRaises(frappe.PermissionError):
                 Tool(self.other_company).action(company_gstin="All")
@@ -150,7 +158,7 @@ class TestGstinPermission(IntegrationTestCase):
             return "ran"
 
         self.restrict_user_to_own_company()
-        with self.set_user(TEST_USER):
+        with self.set_user(self.user):
             with self.assertRaises(frappe.PermissionError):
                 action(company_gstin="All")
 
@@ -168,7 +176,7 @@ class TestGstinPermission(IntegrationTestCase):
         self.restrict_user_to_own_company()
 
         with patch("india_compliance.gst_india.utils.gstr_utils.TaxpayerBaseAPI") as api:
-            with self.set_user(TEST_USER):
+            with self.set_user(self.user):
                 request_otp(company_gstin=OWN_GSTIN)
                 authenticate_otp(company_gstin=OWN_GSTIN, otp="123456")
 
@@ -197,7 +205,7 @@ class TestGstinPermission(IntegrationTestCase):
         self.restrict_user_to_own_company()
         filters = frappe._dict(company=own_company, from_date=getdate(), to_date=getdate())
 
-        with self.set_user(TEST_USER):
+        with self.set_user(self.user):
             _columns, data, message = execute(filters)
             self.assertTrue(data)
             self.assertIn("no Company GSTIN", message)
@@ -215,14 +223,14 @@ class TestGstinPermission(IntegrationTestCase):
         invoice.company_gstin = SECOND_OWN_GSTIN
         invoice.save()
 
-        with self.set_user(AUDITOR_USER):
+        with self.set_user(self.auditor):
             self.assertEqual(get_pending_voucher_types(own_company)[0], ["Sales Invoice"])
             with self.assertRaises(frappe.PermissionError):
                 update_company_gstin(own_company)
             with self.assertRaises(frappe.PermissionError):
                 update_company_gstin()
 
-        with self.set_user(TEST_USER), patch("frappe.db.commit"):
+        with self.set_user(self.user), patch("frappe.db.commit"):
             skipped = update_company_gstin()
 
         self.assertNotIn(self.other_company, skipped)

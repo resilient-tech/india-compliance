@@ -29,7 +29,9 @@
                     </div>
                     <router-link
                         v-if="!is_unlimited_account"
-                        class="btn btn-primary btn-lg"
+                        class="es-button"
+                        data-variant="solid"
+                        data-size="lg"
                         to="/purchase-credits"
                     >
                         Purchase Credits

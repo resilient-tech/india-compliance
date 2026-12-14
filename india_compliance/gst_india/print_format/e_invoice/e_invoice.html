@@ -152,11 +152,11 @@
 						{% set value = item[field] %}
 						<!-- Currency -->
 						{% if field.endswith(("Val", "Amt", "Price")) or field == "Discount" %}
-							<td class="text-right text-nowrap">
+							<td class="text-right whitespace-nowrap">
 								{{ frappe.utils.fmt_money(value, currency="INR") }}
 							</td>
 						{% elif field.endswith("Rt") %}
-							<td class="text-right text-nowrap">
+							<td class="text-right whitespace-nowrap">
 								{% if value % 1 == 0 %}
 								{{ "{}%".format(frappe.utils.cint(value)) }}
 								{% elif value % 0.1 == 0 %}
@@ -194,7 +194,7 @@
 		<tbody>
 			<tr>
 				{% for field in amount_fields %}
-					<td class="text-right text-nowrap">
+					<td class="text-right whitespace-nowrap">
 						{{ frappe.utils.fmt_money(amounts[field], currency="INR")}}
 					</td>
 				{% endfor %}
