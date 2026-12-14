@@ -1,6 +1,7 @@
 import re
 
 import frappe
+from erpnext.accounts.doctype.journal_entry.mapper import make_reverse_journal_entry
 from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
 from frappe.tests import IntegrationTestCase, change_settings
 
@@ -262,6 +263,15 @@ class TestJournalEntry(IntegrationTestCase):
 
         with gstr_3b_filed_on_portal(reversal.company_gstin, format_period(reversal.posting_date)):
             reversal.cancel()
+
+    def test_itc_entry_cannot_be_undone_with_a_reverse_journal_entry(self):
+        """Reversing an ITC entry posts negative ITC amounts that GSTR-3B reports in the wrong table."""
+        invoice = create_purchase_invoice(is_in_state=1)
+        reversal = self._submit_itc_entry_linked_to_invoice(create_itc_reversal_journal_entry, invoice)
+
+        reverse_entry = make_reverse_journal_entry(reversal.name)
+        reverse_entry.posting_date = reversal.posting_date
+        self.assertRaisesRegex(frappe.ValidationError, "Cancel .* instead", reverse_entry.insert)
 
     def test_itc_limit_check_skips_linked_reverse_charge_row(self):
         """A linked reverse charge row crashes the ITC limit check."""
