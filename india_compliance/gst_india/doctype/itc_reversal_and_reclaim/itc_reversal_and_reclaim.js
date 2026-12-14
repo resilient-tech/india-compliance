@@ -169,7 +169,7 @@ function render_form_actions(frm) {
 
     frm.page.clear_indicator();
     frm.set_intro("");
-    frm.set_df_property("month", "description", is_filed ? __("This month's GSTR-3B is filed") : "");
+    frm.set_df_property("month", "description", is_filed ? __("This period's GSTR-3B is filed") : "");
 
     if (report.generation_status === "In Process") {
         frm.set_intro(__("Report generation is in progress. This page will refresh automatically."), "blue");
