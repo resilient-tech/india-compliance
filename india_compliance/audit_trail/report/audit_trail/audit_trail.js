@@ -57,7 +57,7 @@ frappe.query_reports["Audit Trail"] = {
             label: __("Select Dates"),
             fieldtype: "DateRange",
             depends_on: "eval: doc.date_option === 'Custom'",
-            default: [frappe.datetime.month_start(), frappe.datetime.now_date()],
+            default: [india_compliance.this_month_start(), frappe.datetime.get_today()],
         },
         {
             fieldname: "user",
