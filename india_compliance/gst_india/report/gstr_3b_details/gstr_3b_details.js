@@ -118,5 +118,5 @@ function custom_report_column_total(...args) {
 }
 
 function get_options() {
-    return india_compliance.get_options_for_year("Monthly").options.slice(0, 3);
+    return india_compliance.get_options_for_year().slice(0, 3);
 }

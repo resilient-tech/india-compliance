@@ -557,24 +557,12 @@ Object.assign(india_compliance, {
         }
     },
 
-    get_options_for_year(filing_frequency) {
-        const today = new Date();
-        let current_year = today.getFullYear();
-        const current_month_idx = today.getMonth();
+    get_options_for_year() {
+        const current_year = new Date().getFullYear();
         const start_year = 2017;
-        const year_range = current_year - start_year + 1;
-        const options = Array.from({ length: year_range }, (_, index) =>
-            (start_year + year_range - index - 1).toString(),
+        return Array.from({ length: current_year - start_year + 1 }, (_, index) =>
+            String(current_year - index),
         );
-
-        if (
-            (filing_frequency === "Monthly" && current_month_idx === 0) ||
-            (filing_frequency === "Quarterly" && current_month_idx < 3)
-        )
-            current_year--;
-
-        current_year = current_year.toString();
-        return { options, current_year };
     },
 
     // Yes: true, No or close: false

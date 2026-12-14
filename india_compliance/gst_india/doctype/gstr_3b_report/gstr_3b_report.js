@@ -129,8 +129,7 @@ function append_form(frm) {
 }
 
 function set_options_for_year_month(frm) {
-    const { options } = india_compliance.get_options_for_year("Monthly");
-    frm.set_df_property("year", "options", options.slice(0, 3));
+    frm.set_df_property("year", "options", india_compliance.get_options_for_year().slice(0, 3));
 
     if (!frm.is_new()) return;
 
