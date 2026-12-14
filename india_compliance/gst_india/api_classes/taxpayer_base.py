@@ -466,11 +466,6 @@ class TaxpayerBaseAPI(TaxpayerAuthenticate):
                 title=_("API Request Failed"),
             )
 
-        # renew seals the app key with the session key, so this error means the session has ended
-        if response.error_type == "invalid_public_key" and self.is_renewing_auth_token:
-            response.error_type = "authorization_failed"
-            return
-
         # Handle invalid public key
         if response.error_type == "invalid_public_key":
             StaticResourcesAPI().get_gstn_public_certificate(
@@ -483,6 +478,10 @@ class TaxpayerBaseAPI(TaxpayerAuthenticate):
         if error_code in self.IGNORED_ERROR_CODES:
             response.error_type = self.IGNORED_ERROR_CODES[error_code]
             response.gstin = self.company_gstin
+
+            # renew seals the app key with the session key, so this error means the session has ended
+            if response.error_type == "invalid_public_key" and self.is_renewing_auth_token:
+                response.error_type = "authorization_failed"
 
             if response.error_type == "otp_requested":
                 raise OTPRequestedError(response=response)
