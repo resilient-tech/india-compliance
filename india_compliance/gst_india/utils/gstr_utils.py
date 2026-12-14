@@ -73,6 +73,7 @@ def auto_refresh_authtoken():
             ["session_expiry", "<", add_to_date(now, minutes=60)],
         ],
         pluck="gstin",
+        distinct=True,
     ):
         try:
             api = TaxpayerBaseAPI(gstin)
@@ -82,7 +83,6 @@ def auto_refresh_authtoken():
                 api.reset_auth_token()
 
         except Exception:
-            frappe.db.rollback()
             frappe.log_error(title=f"GST Returns Login Renewal Failed: {gstin}")
 
         # each renew is paid, keep it even if a later GSTIN fails
