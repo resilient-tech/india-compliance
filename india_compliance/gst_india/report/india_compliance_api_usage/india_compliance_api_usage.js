@@ -8,14 +8,14 @@ frappe.query_reports["India Compliance API Usage"] = {
             label: __("From"),
             fieldtype: "Date",
             reqd: 1,
-            default: frappe.datetime.add_months(frappe.datetime.now_date(), -6),
+            default: frappe.datetime.add_months(frappe.datetime.get_today(), -6),
         },
         {
             fieldname: "to_date",
             label: __("To"),
             fieldtype: "Date",
             reqd: 1,
-            default: frappe.datetime.now_date(),
+            default: frappe.datetime.get_today(),
         },
         {
             fieldname: "report_by",
@@ -29,7 +29,9 @@ frappe.query_reports["India Compliance API Usage"] = {
     onload(query_report) {
         query_report.filters.forEach((filter) => {
             if (filter.fieldtype === "Date") {
-                filter.datepicker.update({ maxDate: new Date() });
+                filter.datepicker.update({
+                    maxDate: frappe.datetime.str_to_obj(frappe.datetime.get_today()),
+                });
             }
         });
     },
