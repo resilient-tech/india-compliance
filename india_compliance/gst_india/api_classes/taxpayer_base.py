@@ -310,6 +310,8 @@ class TaxpayerAuthenticate(BaseAPI):
                 "gstin": self.company_gstin,
                 "username": self.username,
                 "service": "Returns",
+                # a new OTP login may have replaced this token meanwhile
+                "auth_token": self.auth_token,
             },
             {"auth_token": None, "session_ip": None},
         )

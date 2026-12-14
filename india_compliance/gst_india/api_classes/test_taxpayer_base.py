@@ -1,5 +1,6 @@
 import datetime
 import json
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
 
@@ -10,7 +11,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests.utils import FrappeTestCase, change_settings
 from frappe.utils import get_system_timezone
 
 from india_compliance.exceptions import OTPRequestedError
@@ -136,6 +137,37 @@ class TestReturnsLogin(FrappeTestCase):
         self.assertRaises(OTPRequestedError, self.fetch_filing_preference)
         self.assertEqual(self.sent_actions(), ["OTPREQUEST"])
 
+    def test_no_renew_when_returns_api_cannot_run(self):
+        self.travel()
+        authenticate_otp(company_gstin=GSTIN, otp="123456")
+        self.sent_actions()
+
+        self.travel(hours=5, minutes=5)
+        with patch("frappe.log_error") as log_error:
+            for settings in ({"sandbox_mode": 1}, {"enable_api": 0}):
+                with change_settings("GST Settings", settings):
+                    auto_refresh_authtoken()
+
+        self.assertEqual(self.sent_actions(), [])
+        log_error.assert_not_called()
+
+    def test_failed_renew_keeps_a_new_login(self):
+        self.travel()
+        authenticate_otp(company_gstin=GSTIN, otp="123456")
+        self.sent_actions()
+
+        def otp_login_while_renewing():
+            # the user enters a new OTP while GSTN answers the old renew
+            frappe.db.set_value("GST Credential", {"gstin": GSTIN}, "auth_token", "token-new")
+            return {"status_cd": 0, "error": {"error_cd": "AUTH4038", "message": "Session Expired"}}
+
+        self.replies["REFRESHTOKEN"] = otp_login_while_renewing
+        self.travel(hours=5, minutes=5)
+        auto_refresh_authtoken()
+
+        self.assertEqual(self.sent_actions(), ["REFRESHTOKEN"])
+        self.assertEqual(frappe.db.get_value("GST Credential", {"gstin": GSTIN}, "auth_token"), "token-new")
+
     def at(self, **offset):
         """Local time this far after the login."""
         return LOGIN_TIME + datetime.timedelta(**offset)
@@ -148,7 +180,8 @@ class TestReturnsLogin(FrappeTestCase):
         self.addCleanup(traveller.stop)
 
     def reply_to_authenticate(self, request):
-        return 200, {}, json.dumps(self.replies[json.loads(request.body)["action"]])
+        reply = self.replies[json.loads(request.body)["action"]]
+        return 200, {}, json.dumps(reply() if callable(reply) else reply)
 
     def mock_token_reply(self, action, auth_token):
         self.replies[action] = {
