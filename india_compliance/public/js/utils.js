@@ -52,29 +52,6 @@ Object.assign(india_compliance, {
 
     HSN_BIFURCATION_FROM: frappe.datetime.str_to_obj("2025-05-01"),
 
-    // Stock Entry purposes for Subcontracting Inward (company is the job worker)
-    SUBCONTRACTING_INWARD_PURPOSES: ["Subcontracting Delivery", "Return Raw Material to Customer"],
-
-    // Stock Entry purposes where goods move between subcontracting parties
-    SUBCONTRACTING_PURPOSES: [
-        "Send to Subcontractor",
-        "Subcontracting Delivery",
-        "Return Raw Material to Customer",
-    ],
-
-    // Stock Entry purposes eligible for e-Waybill
-    E_WAYBILL_STOCK_ENTRY_PURPOSES: [
-        "Material Transfer",
-        "Material Issue",
-        "Send to Subcontractor",
-        "Subcontracting Delivery",
-        "Return Raw Material to Customer",
-    ],
-
-    is_subcontracting_inward_entry(doc) {
-        return this.SUBCONTRACTING_INWARD_PURPOSES.includes(doc.purpose);
-    },
-
     get_month_year_from_period(period) {
         /**
          * Returns month or quarter and year from the period
@@ -231,39 +208,32 @@ Object.assign(india_compliance, {
         if (!message) return;
 
         const [pan_status, datetime] = message;
+        const STATUS_COLORS = {
+            Valid: "green",
+            "Not Linked": "red",
+            Invalid: "red",
+        };
 
-        function get_indicator(status) {
-            switch (status) {
-                case "Valid":
-                    return "green";
-                case "Not Linked":
-                    return "red";
-                case "Invalid":
-                    return "red";
-                default:
-                    return "orange";
-            }
-        }
-
-        const pan_desc = this.get_status_description(
-            pan_status,
-            get_indicator(pan_status),
-            datetime,
-            "pan-last-synced",
+        const user_date = frappe.datetime.str_to_user(datetime);
+        const pretty_date = frappe.datetime.prettyDate(datetime);
+        const pan_desc = $(
+            `<div class="d-flex indicator ${STATUS_COLORS[pan_status] || "orange"}">
+                Status:&nbsp;<strong>${pan_status}</strong>
+                <span class="text-right ml-auto">
+                    <span title="${user_date}">
+                        ${datetime ? "updated " + pretty_date : ""}
+                    </span>
+                    <svg class="icon icon-sm refresh-pan" style="cursor: pointer;">
+                        <use href="#icon-refresh"></use>
+                    </svg>
+                </span>
+            </div>`,
         );
 
-        field.set_description(pan_desc);
-
-        const refresh_btn = this.get_status_refresh_button(
-            "refresh-pan",
-            field.$wrapper.find(".pan-last-synced"),
-        );
-
-        refresh_btn.on("click", async function () {
+        pan_desc.find(".refresh-pan").on("click", async function () {
             await india_compliance.set_pan_status(field, true);
         });
-
-        return;
+        return field.set_description(pan_desc);
     },
 
     validate_gst_transporter_id(transporter_id, doc) {
@@ -279,21 +249,22 @@ Object.assign(india_compliance, {
 
     get_gstin_status_desc(status, datetime) {
         if (!status) return;
+        const user_date = frappe.datetime.str_to_user(datetime);
+        const pretty_date = frappe.datetime.prettyDate(datetime);
 
-        function get_indicator(status) {
-            switch (status) {
-                case "Active":
-                    return "green";
-                case "Cancelled":
-                    return "red";
-                case "Not Available":
-                    return "grey";
-                default:
-                    return "orange";
-            }
-        }
-
-        return this.get_status_description(status, get_indicator(status), datetime, "gstin-last-synced");
+        const STATUS_COLORS = {
+            Active: "green",
+            Cancelled: "red",
+            "Not Available": "grey",
+        };
+        return `<div class="d-flex indicator ${STATUS_COLORS[status] || "orange"}">
+                    Status:&nbsp;<strong>${status}</strong>
+                    <span class="text-right ml-auto gstin-last-updated">
+                        <span title="${user_date}">
+                            ${datetime ? "updated " + pretty_date : ""}
+                        </span>
+                    </span>
+                </div>`;
     },
 
     get_gstin_refresh_btn(append_to = null) {
@@ -304,45 +275,25 @@ Object.assign(india_compliance, {
         )
             return;
 
-        return this.get_status_refresh_button("refresh-gstin", append_to);
+        const refresh_btn = $(`
+            <svg class="icon icon-sm refresh-gstin" style="">
+                <use class="" href="#icon-refresh" style="cursor: pointer"></use>
+            </svg>
+        `);
+
+        if (append_to) refresh_btn.appendTo(append_to);
+        return refresh_btn;
     },
 
     set_gstin_refresh_btn(field, doc) {
         if (field.$wrapper.find(".refresh-gstin").length) return;
 
-        const refresh_btn = this.get_gstin_refresh_btn(field.$wrapper.find(".gstin-last-synced"));
+        const refresh_btn = this.get_gstin_refresh_btn(field.$wrapper.find(".gstin-last-updated"));
         if (!refresh_btn) return;
 
         refresh_btn.on("click", async function () {
             await india_compliance.set_gstin_status(field, doc, true);
         });
-    },
-
-    get_status_description(status, indicator, datetime, classes) {
-        const user_date = frappe.datetime.str_to_user(datetime);
-        const pretty_date = frappe.datetime.prettyDate(datetime);
-
-        return `<div class="d-flex indicator ${indicator}" style="font-size: 12px">
-                    <strong>${status}</strong>
-                    <span class="d-flex justify-content-between align-items-center ${classes}"
-                        title="${user_date}" style="margin-left: auto;gap: 2px">
-                       <span style="text-align: end;"> ${datetime ? "Synced " + pretty_date : ""}</span>
-                    </span>
-                </div>`;
-    },
-
-    get_status_refresh_button(classes, append_to = null, style = null) {
-        if (!style) {
-            style = "cursor: pointer;width: 14px;height: 14px;";
-        }
-
-        const refresh_btn = $(frappe.utils.icon("refresh-cw", "sm", "", style, classes));
-
-        if (append_to) {
-            refresh_btn.appendTo(append_to);
-        }
-
-        return refresh_btn;
     },
 
     set_state_options(frm) {
@@ -374,6 +325,16 @@ Object.assign(india_compliance, {
 
     is_e_invoice_enabled() {
         return india_compliance.is_api_enabled() && gst_settings.enable_e_invoice;
+    },
+
+    // is_rcm_self_invoice in gst_india/utils/e_invoice.py, and e-Invoice on
+    is_rcm_self_invoice(doc) {
+        return Boolean(
+            india_compliance.is_e_invoice_enabled() &&
+                doc.is_reverse_charge &&
+                !doc.supplier_gstin &&
+                doc.is_opening !== "Yes",
+        );
     },
 
     validate_pan(pan) {
@@ -578,10 +539,9 @@ Object.assign(india_compliance, {
         });
     },
 
-    last_month_name() {
-        const today = frappe.datetime.now_date(true);
-        const last_month = today.getMonth() - 1;
-        return this.MONTH[last_month];
+    last_month_period() {
+        const start = moment(this.last_month_start());
+        return { month: this.MONTH[start.month()], year: String(start.year()) };
     },
 
     last_month_start() {
@@ -606,24 +566,12 @@ Object.assign(india_compliance, {
         }
     },
 
-    get_options_for_year(filing_frequency) {
-        const today = new Date();
-        let current_year = today.getFullYear();
-        const current_month_idx = today.getMonth();
+    get_options_for_year() {
+        const current_year = new Date().getFullYear();
         const start_year = 2017;
-        const year_range = current_year - start_year + 1;
-        const options = Array.from({ length: year_range }, (_, index) =>
-            (start_year + year_range - index - 1).toString(),
+        return Array.from({ length: current_year - start_year + 1 }, (_, index) =>
+            String(current_year - index),
         );
-
-        if (
-            (filing_frequency === "Monthly" && current_month_idx === 0) ||
-            (filing_frequency === "Quarterly" && current_month_idx < 3)
-        )
-            current_year--;
-
-        current_year = current_year.toString();
-        return { options, current_year };
     },
 
     // Yes: true, No or close: false
@@ -666,17 +614,37 @@ Object.assign(india_compliance, {
             .addClass("text-danger");
     },
 
-    // same banner every other form uses. returns it, to wire links inside
-    show_doc_alert(frm, message, color = "blue", on_close = null) {
-        const alert = frm.dashboard.set_headline(`<div>${message}</div>`, color, !on_close);
-        if (on_close) alert.find(".close-message").on("click", on_close);
+    show_dismissable_alert(wrapper, message, alert_type = "primary", on_close = null) {
+        const alert = $(`
+            <div class="container">
+            <div
+                class="alert alert-${alert_type} alert-dismissable fade show d-flex justify-content-between border-0"
+                role="alert"
+            >
+                <div>${message}</div>
+                <button
+                    type="button"
+                    class="close"
+                    data-dismiss="alert"
+                    aria-label="Close"
+                    style="outline: 0px solid black !important"
+                >
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            </div>
+        `).prependTo(wrapper);
+
+        alert.on("closed.bs.alert", () => {
+            if (on_close) on_close();
+        });
+
         return alert;
     },
 
     is_e_waybill_applicable_for_subcontracting(doc) {
         if (
             !(
-                india_compliance.is_indian_registered_company(doc.company) &&
                 gst_settings.enable_api &&
                 gst_settings.enable_e_waybill &&
                 gst_settings.enable_e_waybill_for_sc
@@ -687,7 +655,7 @@ Object.assign(india_compliance, {
 
         if (doc.doctype != "Stock Entry") return true;
 
-        if (!india_compliance.E_WAYBILL_STOCK_ENTRY_PURPOSES.includes(doc.purpose)) {
+        if (!["Material Transfer", "Material Issue", "Send to Subcontractor"].includes(doc.purpose)) {
             return false;
         }
 
@@ -698,43 +666,6 @@ Object.assign(india_compliance, {
         if (!company) return false;
 
         return frappe.boot.indian_registered_companies?.includes(company);
-    },
-
-    is_e_waybill_applicable_for_asset_movement(doc) {
-        return !!(
-            india_compliance.is_indian_registered_company(doc.company) &&
-            gst_settings.enable_api &&
-            gst_settings.enable_e_waybill &&
-            gst_settings.enable_e_waybill_from_asset_movement
-        );
-    },
-
-    set_address_display_events(doctype) {
-        // Used by Stock Entry and Asset Movement
-        const event_fields = ["bill_from_address", "bill_to_address", "ship_from_address", "ship_to_address"];
-
-        const events = Object.fromEntries(
-            event_fields.map((field) => [
-                field,
-                (frm) => {
-                    erpnext.utils.get_address_display(frm, field, `${field}_display`, false);
-                },
-            ]),
-        );
-
-        frappe.ui.form.on(doctype, events);
-    },
-
-    get_items_fieldname(doctype) {
-        if (doctype == "Asset Movement") {
-            return "assets";
-        }
-
-        return "items";
-    },
-
-    get_items(doc) {
-        return doc[this.get_items_fieldname(doc.doctype)] || [];
     },
 
     get_inward_subcategory_options(sub_section) {
