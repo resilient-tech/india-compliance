@@ -127,10 +127,10 @@ frappe.ui.form.on("ITC Reversal and Reclaim", {
 });
 
 function apply_route_options(frm) {
-    const { company, company_gstin, month, year } = frappe.route_options || {};
+    const { company, company_gstin, month, year, period_basis } = frappe.route_options || {};
     if (!company_gstin) return false;
 
-    Object.assign(frm.doc, { company, month, year });
+    Object.assign(frm.doc, { company, month, year, period_basis: period_basis || frm.doc.period_basis });
     frm.route_gstin = company_gstin;
     frappe.route_options = null;
     frm.trigger("company");
@@ -477,6 +477,10 @@ function open_gstr3b_report(frm) {
             return;
         }
 
-        frappe.new_doc("GSTR 3B Report", { company: frm.doc.company, ...filters });
+        frappe.new_doc("GSTR 3B Report", {
+            company: frm.doc.company,
+            filter_by: frm.doc.period_basis,
+            ...filters,
+        });
     });
 }
