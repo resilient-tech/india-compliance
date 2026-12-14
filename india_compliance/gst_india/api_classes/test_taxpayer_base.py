@@ -10,7 +10,11 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
+<<<<<<< HEAD
 from frappe.tests.utils import FrappeTestCase
+=======
+from frappe.tests import IntegrationTestCase, change_settings
+>>>>>>> 7cc6ae1 (fix(gst-returns): skip login renewal when the Returns API cannot run)
 from frappe.utils import get_system_timezone
 
 from india_compliance.exceptions import OTPRequestedError
@@ -135,6 +139,20 @@ class TestReturnsLogin(FrappeTestCase):
         # next call asks for OTP without another renew
         self.assertRaises(OTPRequestedError, self.fetch_filing_preference)
         self.assertEqual(self.sent_actions(), ["OTPREQUEST"])
+
+    def test_no_renew_when_returns_api_cannot_run(self):
+        self.travel()
+        authenticate_otp(company_gstin=GSTIN, otp="123456")
+        self.sent_actions()
+        errors = frappe.db.count("Error Log")
+
+        self.travel(hours=5, minutes=5)
+        for settings in ({"sandbox_mode": 1}, {"enable_api": 0}):
+            with change_settings("GST Settings", settings):
+                auto_refresh_authtoken()
+
+        self.assertEqual(self.sent_actions(), [])
+        self.assertEqual(frappe.db.count("Error Log"), errors)
 
     def at(self, **offset):
         """Local time this far after the login."""
