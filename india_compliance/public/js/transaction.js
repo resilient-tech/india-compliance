@@ -26,6 +26,7 @@ const HSN_CODE_DOCTYPES = [
 
 for (const doctype of TRANSACTION_DOCTYPES) {
     fetch_gst_details(doctype);
+    keep_gst_ticks_on_party_change(doctype);
     validate_overseas_gst_category(doctype);
     set_and_validate_gstin_status(doctype);
     show_out_of_scope_reason(doctype);
@@ -81,6 +82,25 @@ function fetch_gst_details(doctype) {
     );
 
     frappe.ui.form.on(doctype, events);
+}
+
+function keep_gst_ticks_on_party_change(doctype) {
+    // ERPNext's party details can't see these ticks, so fetch again once it refreshes the form
+    const mark = (frm) => {
+        frm.__refetch_gst_details = Boolean(frm.doc.is_out_of_scope_of_gst || frm.doc.is_export_with_gst);
+    };
+
+    frappe.ui.form.on(doctype, {
+        customer: mark,
+        supplier: mark,
+        party_name: mark,
+        refresh(frm) {
+            if (!frm.__refetch_gst_details) return;
+
+            frm.__refetch_gst_details = false;
+            update_gst_details(frm, "party");
+        },
+    });
 }
 
 async function update_gst_details(frm, event) {
