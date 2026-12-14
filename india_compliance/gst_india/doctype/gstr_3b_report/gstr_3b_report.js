@@ -15,7 +15,8 @@ frappe.ui.form.on("GSTR 3B Report", {
 
         if (frm.doc.company && frm.is_new()) {
             india_compliance.set_gstin_options(frm, false, true).then((options) => {
-                if (options && options.length) frm.set_value("company_gstin", options[0]);
+                if (options && options.length && !frm.doc.company_gstin)
+                    frm.set_value("company_gstin", options[0]);
             });
         }
     },
@@ -99,6 +100,7 @@ function open_itc_reversal_and_reclaim(frm) {
         company_gstin: frm.doc.company_gstin,
         month: frm.doc.month_or_quarter,
         year: frm.doc.year,
+        period_basis: frm.doc.filter_by,
     };
     frappe.set_route("Form", "ITC Reversal and Reclaim");
 }
@@ -144,7 +146,7 @@ function set_options_for_year_month(frm) {
     const { options, current_year } = india_compliance.get_options_for_year("Monthly");
     frm.set_df_property("year", "options", options.slice(0, 3));
 
-    if (!frm.is_new()) return;
+    if (!frm.is_new() || frm.doc.company_gstin) return;
 
     const last_month_name = india_compliance.last_month_name();
 
