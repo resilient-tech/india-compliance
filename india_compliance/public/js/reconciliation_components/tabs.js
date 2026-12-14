@@ -169,8 +169,37 @@ reconciliation.reconciliation_tabs = class ReconciliationTabs {
                     cellHeight: 55,
                 },
             });
+
+            this.tabs[`${tab}_tab`].datatable.$datatable.on("click", ".refresh-gstin", (e) =>
+                this.refresh_gstin(e),
+            );
         });
         this.set_listeners();
+    }
+
+    // the portal search saves the names on the GSTIN record, the next load names the rows from it
+    async refresh_gstin(e) {
+        const gstin = $(e.currentTarget).siblings(".supplier-gstin").text().trim();
+        const { message } = await frappe.call({
+            method: "india_compliance.gst_india.doctype.gstin.gstin.get_gstin_status",
+            args: { gstin, force_update: true },
+            freeze: true,
+            freeze_message: __("Fetching supplier details from the GST portal"),
+        });
+        if (!message) return;
+
+        const supplier_name = message.legal_name || message.trade_name;
+        this.data.forEach((row) => {
+            if (row.supplier_gstin !== gstin) return;
+
+            row.gstin_status = message.status;
+            row.gstin_cancelled_date = message.cancelled_date;
+            if (row.supplier_name === "Unknown" && supplier_name) row.supplier_name = supplier_name;
+        });
+
+        // rows changed in place, so refresh would see the same data and skip
+        this.rendered_data = null;
+        this.refresh(this.data);
     }
 
     // holds a column in a fixed order, anything unlisted goes last
@@ -215,7 +244,12 @@ reconciliation.reconciliation_tabs = class ReconciliationTabs {
             .addClass(`indicator ${get_gstin_indicator_color(status)}`)
             .attr("title", status || __("Unknown"))
             .prop("outerHTML");
-        return `${row.supplier_name}<br />${gstin_link}`;
+
+        this.refresh_btn_html ??= india_compliance.get_gstin_refresh_btn()?.prop("outerHTML") || "";
+        const refresh_btn =
+            row.supplier_name === "Unknown" && row.supplier_gstin ? this.refresh_btn_html : "";
+
+        return `${row.supplier_name} ${refresh_btn}<br />${gstin_link}`;
     }
 
     get_value_with_indicator(value, column, data) {
