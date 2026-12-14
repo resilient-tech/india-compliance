@@ -84,7 +84,12 @@ class TestMaskSensitiveInfo(IntegrationTestCase):
                 },
                 "data": {
                     "app_key": "data_app_key",
-                    "body": {"app_key": "body_app_key", "username": "test_user"},
+                    "auth_token": "data_auth_token",
+                    "body": {
+                        "app_key": "body_app_key",
+                        "auth_token": "body_auth_token",
+                        "username": "test_user",
+                    },
                 },
             }
         )
@@ -103,6 +108,10 @@ class TestMaskSensitiveInfo(IntegrationTestCase):
         self.assertEqual(log.data["app_key"], BaseAPI.PLACEHOLDER)
         self.assertEqual(log.data["body"]["app_key"], BaseAPI.PLACEHOLDER)
         self.assertEqual(log.data["body"]["username"], "test_user")
+
+        # REFRESHTOKEN sends the live token in its request
+        self.assertEqual(log.data["auth_token"], BaseAPI.PLACEHOLDER)
+        self.assertEqual(log.data["body"]["auth_token"], BaseAPI.PLACEHOLDER)
 
     def test_mask_sensitive_info_handles_missing_data(self):
         """Test that masking works when some data structures are missing"""

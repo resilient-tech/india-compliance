@@ -42,6 +42,10 @@ frappe.ui.form.on("GST Settings", {
         if (!frm.doc.attach_e_waybill_print || frm.doc.fetch_e_waybill_data) return;
         frm.set_value("fetch_e_waybill_data", 1);
     },
+    enable_auto_reconciliation(frm) {
+        if (!frm.doc.enable_auto_reconciliation || frm.doc.keep_gst_login_till_api_access_ends) return;
+        frm.set_value("keep_gst_login_till_api_access_ends", 1);
+    },
     enable_e_invoice: set_auto_generate_e_waybill,
     auto_generate_e_invoice: set_auto_generate_e_waybill,
     generate_e_waybill_with_e_invoice: set_auto_generate_e_waybill,
