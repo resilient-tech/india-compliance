@@ -1,5 +1,6 @@
 import datetime
 import json
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
 
@@ -140,15 +141,15 @@ class TestReturnsLogin(IntegrationTestCase):
         self.travel()
         authenticate_otp(company_gstin=GSTIN, otp="123456")
         self.sent_actions()
-        errors = frappe.db.count("Error Log")
 
         self.travel(hours=5, minutes=5)
-        for settings in ({"sandbox_mode": 1}, {"enable_api": 0}):
-            with change_settings("GST Settings", settings):
-                auto_refresh_authtoken()
+        with patch("frappe.log_error") as log_error:
+            for settings in ({"sandbox_mode": 1}, {"enable_api": 0}):
+                with change_settings("GST Settings", settings):
+                    auto_refresh_authtoken()
 
         self.assertEqual(self.sent_actions(), [])
-        self.assertEqual(frappe.db.count("Error Log"), errors)
+        log_error.assert_not_called()
 
     def test_failed_renew_keeps_a_new_login(self):
         self.travel()
