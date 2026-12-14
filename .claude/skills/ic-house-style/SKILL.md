@@ -35,16 +35,17 @@ A string compared in an if gets a name. A string that is a map key stays
 One line. Only where the code can't say it.
 
 Say why, not what. Never restate the name or the signature.
-Delete it if the line below already reads clearly.
+Delete it if the line below, or the error message it raises, already says it.
 
 Law or spec behind the code? Cite it above the function or constant:
 `# Law: <provision>; Notfn <no>/<year>-CT dt DD.MM.YYYY, w.e.f. DD.MM.YYYY`.
 Use Circ for a circular and Adv for a GSTN advisory. For an API, name the
 portal and the version: NIC e-invoice API v1.03.
 
-Function over about 12 lines? Mark its steps in one to three words, in order:
+Function or test over about 12 lines? Mark its steps in one to three words, in
+order. No sentence where three words do: readers skip long comments.
 
-# validate, # queue; # headers, # rows, # write.
+# validate, # queue; # headers, # rows, # write; # form toggle, # GST refused.
 
 Deliberate shortcut? `# ponytail: <the ceiling>, <the upgrade path>`.
 
@@ -65,7 +66,7 @@ One line, or none.
 
 Module: what lives here.
 Function: only when the name cannot carry it.
-Test: what breaks if it fails.
+Test: none. Its name and step labels say what it checks.
 No bullet lists, no command snippets, no design notes. Those go in docs.
 
 ## Functions

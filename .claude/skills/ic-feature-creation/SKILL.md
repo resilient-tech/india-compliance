@@ -25,9 +25,18 @@ for where something is hooked up.
   (`EWaybillData`, `GSTTransactionData`).
 - **One call site → inline it.** Don't add to `gst_india/utils/__init__.py` for
   a single caller.
-- **Delete what you replaced**, in the same commit.
+- **Delete what you replaced**, in the same commit, Python and JS: a check left
+  beside its replacement shows the user a second message.
 - **Client gate → same guard server-side.** A hidden button is not a permission
   check.
+- **Put a check where its kind already lives**, and read that code first: GST
+  rows in `GSTAccounts`, the claim period in `set_or_validate_itc_claim_period`.
+  Every caller then gets it.
+- **A rule many queries share → one stored flag**, set before validate. Queries
+  and JS read the flag, and the old per-query checks go (`is_out_of_scope_of_gst`).
+- **Guard the effect, not each cause.** Throw when the flag changes, not once per
+  reason that can change it.
+- **A new document-level GST tick → the doctypes that carry Is Reverse Charge.**
 - **Custom field or property setter → bump the numbered patch** in
   `patches.txt`, or existing sites never receive it.
 - Reuse Exsisting Utilities instead of creating your own whenever possible.
@@ -38,6 +47,11 @@ for where something is hooked up.
   taxes. The taxes table cannot sit above the items table.
 - **Workflow unknown → ask before laying out the form.** Don't guess the order
   the user works in.
+- **First section: only what the user acts on.** A read-only status, like a
+  reason or a classification, goes in GST Details on More Info. Show it as the
+  field's help text where the user needs it by the box
+  (`set_out_of_scope_description` in `public/js/transaction.js`).
+- **No field description that repeats the label.**
 - Client scripts: one file per doctype in `gst_india/client_scripts/`,
 - `const DOCTYPE = "..."` at the top, thin handlers, logic in functions below.
 - **`doctype_js` list order is load order.** A script calling
@@ -61,3 +75,8 @@ for where something is hooked up.
   **Never hit a real API.**
 - Run one module:
   `bench --site <test-site> run-tests --app india_compliance --module <dotted.path>`
+
+## Docs
+
+- **A feature users see ships a docs PR** in `resilient-tech/india-compliance-docs`,
+  linked from this PR. That repo's `ic-user-docs` skill has the rules.
