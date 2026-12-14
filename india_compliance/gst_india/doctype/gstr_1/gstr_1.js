@@ -3176,9 +3176,9 @@ function set_options_for_month_or_quarter(frm) {
      * @param {Object} frm
      */
 
-    const today = frappe.datetime.now_date(true);
-    const current_year = String(today.getFullYear());
-    const current_month_idx = today.getMonth();
+    const today = moment(frappe.datetime.now_date());
+    const current_year = String(today.year());
+    const current_month_idx = today.month();
     let options;
 
     if (!frm.doc.year) frm.doc.year = current_year;
