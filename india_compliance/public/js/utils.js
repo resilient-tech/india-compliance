@@ -535,12 +535,14 @@ Object.assign(india_compliance, {
         return { month: this.MONTH[start.month()], year: String(start.year()) };
     },
 
+    // frappe's today is in the user's time zone; the browser clock can be a day off around midnight
     last_month_start() {
-        return frappe.datetime.add_months(frappe.datetime.month_start(), -1);
+        const today = moment(frappe.datetime.now_date());
+        return today.subtract(1, "months").startOf("month").format(frappe.defaultDateFormat);
     },
 
     last_month_end() {
-        return frappe.datetime.add_days(frappe.datetime.month_start(), -1);
+        return moment(this.last_month_start()).endOf("month").format(frappe.defaultDateFormat);
     },
 
     last_half_year(position) {
