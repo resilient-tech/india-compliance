@@ -545,9 +545,12 @@ Object.assign(india_compliance, {
     },
 
     // frappe's today is in the user's time zone; the browser clock can be a day off around midnight
+    this_month_start() {
+        return moment(frappe.datetime.get_today()).startOf("month").format(frappe.defaultDateFormat);
+    },
+
     last_month_start() {
-        const today = moment(frappe.datetime.get_today());
-        return today.subtract(1, "months").startOf("month").format(frappe.defaultDateFormat);
+        return moment(this.this_month_start()).subtract(1, "months").format(frappe.defaultDateFormat);
     },
 
     last_month_end() {
