@@ -402,7 +402,7 @@ class ITCReversalAndReclaim {
     async show_action_dialog(category, rows) {
         const { frm } = this;
         const gst_accounts = await india_compliance.get_account_options(frm.doc.company);
-        const month_end = moment(this.get_month_start()).endOf("month").format("YYYY-MM-DD");
+        const period_end = this.data.as_on;
         const today = frappe.datetime.get_today();
         const is_filed = frm.__report?.filing_status === "Filed";
         const filed_warning = __("GSTR-3B for {0} {1} is already filed. Do you still want to proceed?", [
@@ -433,7 +433,7 @@ class ITCReversalAndReclaim {
                     label: __("Posting Date"),
                     fieldtype: "Date",
                     reqd: 1,
-                    default: today < month_end ? today : month_end,
+                    default: today < period_end ? today : period_end,
                 },
                 {
                     fieldtype: "HTML",
@@ -512,11 +512,6 @@ class ITCReversalAndReclaim {
         this.$tab.find(".tab-title-text").text(title);
         this.$tab.find(".tab-subtitle-text").text(subtitle || "");
         this.$tab.find(".tab-back-button").toggle(with_back_button);
-    }
-
-    get_month_start() {
-        const month = moment().month(this.frm.doc.month).format("MM");
-        return `${this.frm.doc.year}-${month}-01`;
     }
 
     get_summary_columns() {
