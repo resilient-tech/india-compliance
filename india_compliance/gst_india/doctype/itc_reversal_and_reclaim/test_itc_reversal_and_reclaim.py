@@ -154,10 +154,10 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
         self.pay(invoice, 59, "2025-03-01")
 
         with time_machine.travel("2025-08-05", tick=False):
-            reversal = self.post("July", REVERSAL_REQUIRED, invoice, "2025-07-31")
+            [reversal] = self.post("July", REVERSAL_REQUIRED, invoice, "2025-07-31")
             self.assertEqual(
                 frappe.db.get_value("Journal Entry", reversal, "user_remark"),
-                "ITC reversed under Rule 37(1) of the CGST Rules, 2017 for 1 invoice(s) not paid within 180 days of the invoice date, as per ITC Reversal and Reclaim for July 2025",
+                f"ITC reversed under Rule 37(1) of the CGST Rules, 2017 for Purchase Invoice {invoice.name}, not paid within 180 days of the invoice date, as per ITC Reversal and Reclaim for July 2025",
             )
             self.assertEqual(
                 frappe.db.count(
@@ -207,8 +207,8 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
                     "2025-07-15",
                 )
 
-    def test_reversal_account_rows_are_split_by_invoice_cost_center(self):
-        """All GST expense lands in the company default cost center, whatever cost center the invoices carry."""
+    def test_each_invoice_gets_its_own_journal_entry(self):
+        """Invoices share one Journal Entry, or an entry's reversal account row ignores the invoice's cost center."""
         cost_center = frappe.get_doc(
             {
                 "doctype": "Cost Center",
@@ -219,12 +219,11 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
         ).insert(ignore_if_duplicate=True)
         default_cost_center = frappe.get_cached_value("Company", COMPANY, "cost_center")
 
-        invoices = [self.make_invoice().name for _ in range(3)]
+        invoices = [self.make_invoice().name for _ in range(2)]
         frappe.db.set_value("Purchase Invoice", invoices[0], "cost_center", cost_center.name)
-        frappe.db.set_value("Purchase Invoice", invoices[2], "cost_center", default_cost_center)
 
         with time_machine.travel("2025-08-05", tick=False):
-            reversal = create_journal_entry(
+            journal_entries = create_journal_entry(
                 COMPANY,
                 self.gstin,
                 "July",
@@ -235,35 +234,22 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
                 "2025-07-31",
             )
 
-        reversal_account_rows = frappe.get_all(
-            "Journal Entry Account",
-            filters={"parent": reversal, "account": REVERSAL_ACCOUNT},
-            fields=["cost_center", "debit"],
-            order_by="idx",
-        )
-        self.assertEqual(
-            {row.cost_center: row.debit for row in reversal_account_rows},
-            {cost_center.name: 18, default_cost_center: 36},
-        )
-
-    def test_reversal_with_over_100_rows_is_submitted(self):
-        """A reversal for 50 intra-state invoices has 101 rows and must not be left as a queued draft."""
-        invoices = [self.make_invoice().name for _ in range(50)]
-
-        with time_machine.travel("2025-08-05", tick=False):
-            reversal = create_journal_entry(
-                COMPANY,
-                self.gstin,
-                "July",
-                "2025",
-                REVERSAL_REQUIRED,
-                invoices,
-                REVERSAL_ACCOUNT,
-                "2025-07-31",
+        self.assertEqual(len(journal_entries), 2)
+        for invoice, journal_entry, expected_cost_center in zip(
+            invoices, journal_entries, (cost_center.name, default_cost_center), strict=True
+        ):
+            rows = frappe.get_all(
+                "Journal Entry Account",
+                filters={"parent": journal_entry},
+                fields=["account", "reference_name", "cost_center", "debit"],
             )
-
-        self.assertEqual(frappe.db.count("Journal Entry Account", {"parent": reversal}), 101)
-        self.assertEqual(frappe.db.get_value("Journal Entry", reversal, "docstatus"), 1)
+            self.assertEqual(
+                {row.reference_name for row in rows if row.account != REVERSAL_ACCOUNT}, {invoice}
+            )
+            self.assertEqual(
+                [(row.cost_center, row.debit) for row in rows if row.account == REVERSAL_ACCOUNT],
+                [(expected_cost_center, 18)],
+            )
 
     def make_invoice(self):
         with time_machine.travel("2025-01-10", tick=False):

@@ -440,7 +440,7 @@ class ITCReversalAndReclaim {
                 {
                     fieldtype: "HTML",
                     options: `<p class="text-muted">${__(
-                        "A submitted Journal Entry will be created for {0} invoice(s).",
+                        "A submitted Journal Entry will be created for each of the {0} invoice(s).",
                         [rows.length],
                     )}</p>`,
                 },
@@ -464,14 +464,10 @@ class ITCReversalAndReclaim {
 
                 dialog.hide();
                 frappe.msgprint({
-                    title: __("Journal Entry Created"),
+                    title: __("Journal Entries Created"),
                     message: __(
-                        "{0} created. This report is being regenerated in the background. Regenerate the GSTR 3B Report for {1} {2} to see the latest figures.",
-                        [
-                            frappe.utils.get_form_link("Journal Entry", message, true),
-                            frm.doc.month,
-                            frm.doc.year,
-                        ],
+                        "{0} Journal Entry(s) created. This report is being regenerated in the background. Regenerate the GSTR 3B Report for {1} {2} to see the latest figures.",
+                        [message.length, frm.doc.month, frm.doc.year],
                     ),
                     indicator: "green",
                 });
