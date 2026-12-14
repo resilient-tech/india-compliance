@@ -58,6 +58,7 @@
   "e_invoice_applicable_from",
   "e_invoice_applicable_companies",
   "e_invoice_from_pi_applicable_from",
+  "e_invoice_disabled_gstins",
   "gstr_1_section_break",
   "enable_gstr_1_api",
   "compare_unfiled_data",
@@ -337,6 +338,14 @@
    "fieldname": "e_invoice_from_pi_applicable_from",
    "fieldtype": "Date",
    "label": "e-Invoice from Purchase Invoice Applicable From"
+  },
+  {
+   "depends_on": "eval: doc.enable_e_invoice",
+   "description": "No e-Invoice is generated for these GSTINs, e.g. an SEZ unit (Notification 61/2020-CT)",
+   "fieldname": "e_invoice_disabled_gstins",
+   "fieldtype": "Table",
+   "label": "Disable e-Invoice for GSTINs",
+   "options": "e-Invoice Disabled GSTIN"
   },
   {
    "fieldname": "gst_uom_map",
@@ -693,7 +702,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-01 16:00:00.000000",
+ "modified": "2026-12-09 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "GST India",
  "name": "GST Settings",
