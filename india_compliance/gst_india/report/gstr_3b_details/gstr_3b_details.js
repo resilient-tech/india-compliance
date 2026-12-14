@@ -3,6 +3,7 @@
 /* eslint-disable */
 
 const AMOUNT_FIELDS = ["igst_amount", "cgst_amount", "sgst_amount", "cess_amount", "intra", "inter"];
+const LAST_MONTH = india_compliance.last_month_period();
 
 frappe.query_reports["GSTR-3B Details"] = {
     filters: [
@@ -30,7 +31,7 @@ frappe.query_reports["GSTR-3B Details"] = {
             label: __("Year"),
             fieldtype: "Select",
             reqd: 1,
-            default: india_compliance.last_month_period().year,
+            default: LAST_MONTH.year,
             options: get_options(),
         },
         {
@@ -38,7 +39,7 @@ frappe.query_reports["GSTR-3B Details"] = {
             label: __("Month or Quarter"),
             fieldtype: "Select",
             reqd: 1,
-            default: india_compliance.last_month_period().month,
+            default: LAST_MONTH.month,
             options: [
                 "Apr - Jun",
                 "Jul - Sep",
