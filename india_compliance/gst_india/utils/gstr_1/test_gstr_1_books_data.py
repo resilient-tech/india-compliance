@@ -1230,6 +1230,7 @@ class TestGSTR1BooksData(IntegrationTestCase):
             data[SubCategory.NIL_EXEMPT.value]["Intra-State supplies to registered persons"][0],
         )
 
+    @change_settings("GST Settings", {"enable_overseas_transactions": 1})
     def test_hsn_summary_with_bifurcation(self):
         si = create_sales_invoice(
             customer="_Test Registered Customer",
@@ -1259,6 +1260,38 @@ class TestGSTR1BooksData(IntegrationTestCase):
             },
             data[SubCategory.HSN_B2B.value][key],
         )
+
+        # a GSTIN with category Unregistered is old data (save blocks it now); GSTR-1 shows it as B2B
+        legacy_si = create_sales_invoice(
+            customer="_Test Registered Customer",
+            is_in_state=True,
+            gst_hsn_code="55998899",
+        )
+        legacy_si.db_set("gst_category", "Unregistered")
+
+        create_sales_invoice(
+            customer="_Test Registered Customer",
+            customer_address="_Test Registered Customer-Billing-1",
+            gst_hsn_code="55779966",
+        )
+        create_sales_invoice(
+            customer="_Test Foreign Customer",
+            customer_address="_Test Foreign Customer-Billing",
+            gst_hsn_code="55667788",
+        )
+
+        data = GSTR1BooksData(filters=FILTERS).prepare_mapped_data()
+        hsn_types = {
+            row["hsn_code"]: row["document_type"]
+            for sub_category in (SubCategory.HSN_B2B.value, SubCategory.HSN_B2C.value)
+            for row in data[sub_category].values()
+        }
+
+        self.assertIn(legacy_si.name, data[SubCategory.B2B_REGULAR.value])
+        self.assertEqual(hsn_types["55998899"], SubCategory.HSN_B2B.value)
+        # SEZ has a GSTIN, an export has none
+        self.assertEqual(hsn_types["55779966"], SubCategory.HSN_B2B.value)
+        self.assertEqual(hsn_types["55667788"], SubCategory.HSN_B2C.value)
 
     def test_hsn_summary_without_bifurcation(self):
         # create 2023-2024 fiscal year
