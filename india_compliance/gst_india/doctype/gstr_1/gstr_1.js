@@ -1215,8 +1215,10 @@ class TabManager {
 
     setup_footer_actions(wrapper) {
         const me = this;
+        // runs on every render; without unbinding, one click would toggle once per earlier render
+        $(wrapper).off("click.footer_actions");
         ["expand", "collapse"].forEach((action) => {
-            $(wrapper).on("click", `.${action}`, function (e) {
+            $(wrapper).on("click.footer_actions", `.${action}`, function (e) {
                 e.preventDefault();
                 me.datatable.datatable.rowmanager[`${action}AllNodes`]();
                 $(wrapper).find("[data-action=collapse_all_rows]").toggle();
