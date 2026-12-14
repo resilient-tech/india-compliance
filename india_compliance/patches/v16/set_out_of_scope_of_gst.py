@@ -13,7 +13,6 @@ PARTY_GSTIN_FIELDS = {
 
 
 def execute():
-    """Tick Out of Scope of GST on past opening and same-GSTIN invoices, as a save now does."""
     companies = frappe.get_all("Company", {"country": "India"}, pluck="name")
     if not companies:
         return
@@ -26,7 +25,7 @@ def execute():
             & (doc.company_gstin == doc[party_gstin_field]),
         }
 
-        # opening first, as on save; a reason already set stays
+        # opening first, as on save
         for reason, condition in rules.items():
             (
                 frappe.qb.update(doc)

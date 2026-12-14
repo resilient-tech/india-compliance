@@ -150,10 +150,9 @@ class TestTransaction(IntegrationTestCase):
         doc.insert()
 
     def test_out_of_scope_of_gst(self):
-        """A ticked document drops GST, still runs the usual checks, and passes the tick to the next document."""
         doc = create_transaction(**self.transaction_details, is_in_state=True, do_not_submit=True)
 
-        # toggling on the form: GST goes, with the reverse charge and export ticks that would charge it; then GST comes back
+        # form toggle
         ticks = [field for field in ("is_reverse_charge", "is_export_with_gst") if doc.meta.has_field(field)]
         party_details = doc.as_dict()
         out_of_scope = get_gst_details(
@@ -168,7 +167,7 @@ class TestTransaction(IntegrationTestCase):
         self.assertTrue(in_scope.taxes_and_charges)
         self.assertTrue(in_scope.taxes)
 
-        # GST left on a ticked document stops the save
+        # GST refused
         doc.is_out_of_scope_of_gst = 1
         self.assertRaisesRegex(
             frappe.exceptions.ValidationError,
@@ -176,13 +175,13 @@ class TestTransaction(IntegrationTestCase):
             doc.save,
         )
 
-        # what ticking does on the form
+        # tick on form
         doc.reload()
         doc.is_out_of_scope_of_gst = 1
         doc.update(get_gst_details(doc.as_dict(), self.doctype, doc.company))
         doc.submit()
 
-        # the usual life cycle still ran: place of supply and taxable values are set
+        # usual checks ran
         self.assertDocumentEqual(
             {
                 "is_out_of_scope_of_gst": 1,
@@ -202,7 +201,7 @@ class TestTransaction(IntegrationTestCase):
             )
 
         if self.doctype == "Purchase Invoice":
-            # no ITC, no Bill of Entry, nothing to reconcile
+            # no ITC
             self.assertDocumentEqual(
                 {
                     "itc_classification": "",
@@ -215,7 +214,7 @@ class TestTransaction(IntegrationTestCase):
             )
             self.assertFalse(doc.itc_claim_period)
 
-        # the next document, or the return, carries the tick
+        # next document
         next_doc = self._make_next_document(doc)
         next_doc.save()
         self.assertDocumentEqual(
@@ -223,7 +222,7 @@ class TestTransaction(IntegrationTestCase):
         )
         self.assertDocumentEqual({"gst_treatment": "Out of Scope"}, next_doc.items[0])
 
-        # a return follows what it returns, whatever its own tick says
+        # returns follow original
         if doc.meta.has_field("return_against"):
             for original, tick in (
                 (doc, 0),
@@ -234,13 +233,13 @@ class TestTransaction(IntegrationTestCase):
                 return_doc.save()
                 self.assertEqual(return_doc.is_out_of_scope_of_gst, original.is_out_of_scope_of_gst)
 
-        # a save drops the reverse charge and export ticks too, e.g. from the API or an order that had them
+        # save drops ticks
         ticked = create_transaction(
             **self.transaction_details, is_out_of_scope_of_gst=1, **dict.fromkeys(ticks, 1)
         )
         self.assertEqual({field: ticked.get(field) for field in ticks}, dict.fromkeys(ticks, 0))
 
-        # the next document drops GST rows and keeps the other charges, taken as Actual or On Net Total
+        # other charges kept
         doc = create_transaction(**self.transaction_details, is_out_of_scope_of_gst=1, do_not_save=True)
         _append_taxes(doc, ("CGST", "SGST"), rate=0)
         charge = {"account_head": "Freight and Forwarding Charges - _TIRC", "cost_center": "Main - _TIRC"}
@@ -254,7 +253,7 @@ class TestTransaction(IntegrationTestCase):
             [(1, "Freight", 10), (2, "Insurance", 10)],
         )
 
-        # unticked: back in scope, each item with its own treatment again
+        # untick
         draft = create_transaction(**self.transaction_details, is_out_of_scope_of_gst=1, do_not_save=True)
         append_item(draft, frappe._dict(item_code="_Test Non GST Item", item_tax_template="Non-GST - _TIRC"))
         draft.insert()
@@ -264,7 +263,6 @@ class TestTransaction(IntegrationTestCase):
         self.assertEqual([item.gst_treatment for item in draft.items], ["Nil-Rated", "Non-GST"])
 
     def _make_next_document(self, doc):
-        """The document a user makes next from this one: an order, a receipt, an invoice or a return."""
         if doc.doctype in ("Sales Invoice", "Purchase Invoice"):
             return make_return_doc(doc.doctype, doc.name)
 
@@ -287,14 +285,13 @@ class TestTransaction(IntegrationTestCase):
         return next_doc
 
     def test_out_of_scope_of_gst_set_by_ic(self):
-        """Opening and same-GSTIN invoices are ticked with their reason, left out of returns, and kept so after submit."""
         if self.doctype not in ("Sales Invoice", "Purchase Invoice"):
             return
 
         party_gstin_field = "billing_address_gstin" if self.is_sales_doctype else "supplier_gstin"
         in_scope = create_transaction(**self.transaction_details, is_in_state=True)
 
-        # an opening entry keeps the GST it was booked with, also when the form refetches taxes
+        # opening keeps GST
         opening = create_transaction(
             **self.transaction_details, is_in_state=True, is_opening="Yes", do_not_submit=True
         )
@@ -303,13 +300,13 @@ class TestTransaction(IntegrationTestCase):
         )
         self.assertTrue(get_gst_details(opening.as_dict(), self.doctype, opening.company).taxes)
 
-        # and its reverse charge, which other documents out of scope lose
+        # and reverse charge
         rcm_opening = create_transaction(
             **self.transaction_details, is_opening="Yes", is_reverse_charge=1, do_not_submit=True
         )
         self.assertEqual(rcm_opening.is_reverse_charge, 1)
 
-        # same GSTIN on both sides: the invoice is ticked, and GST is refused as before (test_validate_same_company_and_party_gstin)
+        # same GSTIN
         same_gstin = create_transaction(**self.transaction_details, do_not_save=True)
         same_gstin.company_gstin = "24AAQCA8719H1ZC"
         same_gstin.set(party_gstin_field, same_gstin.company_gstin)
@@ -318,7 +315,7 @@ class TestTransaction(IntegrationTestCase):
             {"is_out_of_scope_of_gst": 1, "out_of_scope_reason": "Same GSTIN"}, same_gstin
         )
 
-        # a tick IC set, left on the form after the party changed, doesn't clear the new party's GST
+        # stale IC tick
         stale = {**in_scope.as_dict(), "is_out_of_scope_of_gst": 1, "out_of_scope_reason": "Same GSTIN"}
         self.assertTrue(get_gst_details(stale, self.doctype, in_scope.company).taxes)
 
@@ -338,7 +335,7 @@ class TestTransaction(IntegrationTestCase):
         self.assertIn(in_scope.name, invoices)
         self.assertNotIn(same_gstin.name, invoices)
 
-        # after submit, no edit may move an invoice into or out of GST
+        # after submit
         same_gstin.reload()
         if self.is_sales_doctype:
             same_gstin.customer_address = "_Test Registered Customer-Billing-3"
@@ -352,7 +349,7 @@ class TestTransaction(IntegrationTestCase):
         )
 
         if self.is_sales_doctype:
-            # moving onto an address with the company's own GSTIN is refused too
+            # onto same GSTIN
             in_scope.reload()
             in_scope.customer_address = "_Test Same GSTIN Customer-Billing"
             self.assertRaisesRegex(
@@ -361,13 +358,13 @@ class TestTransaction(IntegrationTestCase):
                 in_scope.save,
             )
 
-            # another address with the same GSTIN keeps it out of scope, so that change is allowed
+            # still same GSTIN
             same_gstin.reload()
             same_gstin.customer_address = "_Test Same GSTIN Customer-Billing"
             same_gstin.save()
             self.assertEqual(same_gstin.is_out_of_scope_of_gst, 1)
 
-        # the patch ticks invoices saved before the flag existed
+        # patch
         frappe.db.set_value(
             self.doctype, same_gstin.name, {"is_out_of_scope_of_gst": 0, "out_of_scope_reason": ""}
         )
@@ -379,7 +376,7 @@ class TestTransaction(IntegrationTestCase):
             (1, "Same GSTIN"),
         )
 
-        # the rule that ticked it no longer holds: back in scope
+        # no longer opening
         opening.is_opening = "No"
         opening.save()
         self.assertDocumentEqual({"is_out_of_scope_of_gst": 0, "out_of_scope_reason": ""}, opening)
@@ -389,13 +386,12 @@ class TestTransaction(IntegrationTestCase):
         {"enable_overseas_transactions": 1, "enable_rcm_for_unregistered_supplier": 1, "rcm_threshold": 0},
     )
     def test_out_of_scope_of_gst_exceptions(self):
-        """Ticked documents get no GST from item tax templates, and no export, import or RCM treatment."""
         if self.doctype not in ("Sales Invoice", "Purchase Invoice"):
             return
 
         filters = {"company": "_Test Indian Registered Company", "company_gstin": "24AAQCA8719H1ZC"}
 
-        # a save doesn't add GST back from the items' tax templates
+        # item tax templates
         with change_settings("Accounts Settings", {"add_taxes_from_item_tax_template": 1}):
             doc = create_transaction(**self.transaction_details, is_out_of_scope_of_gst=1, do_not_save=True)
             doc.items[0].item_tax_template = "GST 18% - _TIRC"
@@ -403,7 +399,7 @@ class TestTransaction(IntegrationTestCase):
             self.assertDocumentEqual({"taxes": []}, doc)
 
         if self.is_sales_doctype:
-            # goods bought and sold abroad: not an export
+            # not an export
             doc = create_transaction(
                 **self.transaction_details, customer="_Test Foreign Customer", is_out_of_scope_of_gst=1
             )
@@ -417,14 +413,14 @@ class TestTransaction(IntegrationTestCase):
             self.assertNotIn(doc.name, {row.invoice_no for row in rows})
             return
 
-        # bought abroad and never imported: no Import of Goods, no Bill of Entry
+        # not an import
         doc = create_transaction(
             **self.transaction_details, supplier="_Test Foreign Supplier", is_out_of_scope_of_gst=1
         )
         self.assertDocumentEqual({"itc_classification": "", "is_boe_applicable": 0}, doc)
         self.assertEqual(doc.items[0].pending_boe_qty, 0)
 
-        # an unregistered supplier above the RCM limit: no reverse charge is applied
+        # no RCM
         rcm = create_transaction(
             **self.transaction_details, supplier="_Test Unregistered Supplier", is_out_of_scope_of_gst=1
         )
@@ -1532,7 +1528,7 @@ class TestTransaction(IntegrationTestCase):
             "igst_amount": 0,
             "cgst_amount": 0,
             "sgst_amount": 0,
-            # an opening invoice is ticked Out of Scope of GST
+            # opening invoices are Out of Scope
             "gst_treatment": "Out of Scope"
             if self.doctype in ("Sales Invoice", "Purchase Invoice")
             else "Nil-Rated",

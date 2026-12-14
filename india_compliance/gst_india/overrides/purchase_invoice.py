@@ -180,7 +180,7 @@ def is_b2b_invoice(doc):
 
 
 def set_itc_classification(doc):
-    # no ITC to classify, and so no Bill of Entry either
+    # no ITC, so no Bill of Entry
     if doc.is_out_of_scope_of_gst:
         doc.itc_classification = ""
     # If the document contains single goods item then it will be categorized as Import of Goods,

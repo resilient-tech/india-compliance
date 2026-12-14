@@ -18,7 +18,7 @@ port_code_options = frappe.as_json(
     [{"label": f"{code} - {name}", "value": code} for code, name in PORT_CODES.items()]
 )
 
-# out of scope, so no GST to pay under reverse charge or on an export; an opening entry keeps what it was booked with
+# opening keeps its GST
 NO_GST_TO_PAY = (
     f"eval:doc.is_out_of_scope_of_gst && doc.out_of_scope_reason != '{OUT_OF_SCOPE_OPENING_ENTRY}'"
 )
@@ -1560,7 +1560,7 @@ SALES_REVERSE_CHARGE_FIELDS = {
 }
 
 PURCHASE_REVERSE_CHARGE_FIELDS = {
-    # purchase_invoice.js sets it read only, for imported goods as well
+    # purchase_invoice.js sets read only
     "Purchase Invoice": {**reverse_charge_field, "insert_after": "is_return", "read_only_depends_on": ""},
     "Purchase Receipt": {**reverse_charge_field, "insert_after": "is_return"},
     "Purchase Order": {**reverse_charge_field, "insert_after": "supplier_warehouse"},
@@ -1575,7 +1575,6 @@ out_of_scope_fields = [
         "insert_after": "is_reverse_charge",
         "print_hide": 1,
         "default": "0",
-        # IC's rules set it, and a return takes it from its original
         "read_only_depends_on": f"eval:{list(OUT_OF_SCOPE_REASONS_SET_BY_IC)}.includes(doc.out_of_scope_reason) || doc.return_against",
     },
     {
@@ -1590,7 +1589,6 @@ out_of_scope_fields = [
     },
 ]
 
-# Same doctypes as reverse charge => POS Invoice and Stock Entry excluded.
 OUT_OF_SCOPE_OF_GST_FIELDS = {
     (*SALES_REVERSE_CHARGE_FIELDS, *PURCHASE_REVERSE_CHARGE_FIELDS): out_of_scope_fields
 }

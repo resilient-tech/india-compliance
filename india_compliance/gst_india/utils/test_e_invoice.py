@@ -1104,7 +1104,6 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
             is_in_state=True,
         )
 
-        # same company and billing GSTIN: Out of Scope of GST once saved
         same_gstin = create_sales_invoice(customer="_Test Registered Customer", do_not_save=True)
         same_gstin.company_gstin = same_gstin.billing_address_gstin = "24AAQCA8719H1ZC"
         same_gstin.insert()

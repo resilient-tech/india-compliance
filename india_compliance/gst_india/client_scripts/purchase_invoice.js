@@ -54,7 +54,7 @@ frappe.ui.form.on(DOCTYPE, {
     },
 
     refresh(frm) {
-        // each refresh, not onload: a save may tick Out of Scope of GST
+        // a save may tick Out of Scope
         toggle_reverse_charge(frm);
         india_compliance.set_reconciliation_status(frm, "bill_no");
         if (
@@ -137,7 +137,7 @@ function toggle_reverse_charge(frm) {
     // has_goods_item
     else if (has_goods_items(frm)) is_read_only = 1;
 
-    // same rule as read_only_depends_on on the other doctypes (NO_GST_TO_PAY)
+    // as NO_GST_TO_PAY
     if (frm.doc.is_out_of_scope_of_gst && frm.doc.out_of_scope_reason !== "Opening Entry") is_read_only = 1;
 
     frm.set_df_property("is_reverse_charge", "read_only", is_read_only);
