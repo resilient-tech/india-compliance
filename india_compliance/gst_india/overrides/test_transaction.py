@@ -7,36 +7,24 @@ from erpnext.accounts.doctype.purchase_invoice.purchase_invoice import (
 )
 from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
 from erpnext.accounts.party import _get_party_details, get_regional_address_details
-<<<<<<< HEAD
+from erpnext.buying.doctype.purchase_order.purchase_order import make_purchase_receipt
+from erpnext.buying.doctype.supplier_quotation.supplier_quotation import (
+    make_purchase_order as make_purchase_order_from_supplier_quotation,
+)
 from erpnext.controllers.accounts_controller import (
     update_child_qty_rate,
     update_gl_dict_with_regional_fields,
 )
 from erpnext.controllers.sales_and_purchase_return import make_return_doc
 from erpnext.controllers.taxes_and_totals import get_regional_round_off_accounts
+from erpnext.selling.doctype.quotation.quotation import make_sales_order as make_sales_order_from_quotation
 from erpnext.selling.doctype.sales_order.sales_order import (
     make_delivery_note,
     make_purchase_order,
 )
 from erpnext.stock.doctype.delivery_note.delivery_note import make_sales_invoice
-=======
-from erpnext.accounts.services.base_gl_composer import update_gl_dict_with_regional_fields
-from erpnext.accounts.services.child_item_update import update_child_qty_rate
-from erpnext.buying.doctype.purchase_order.mapper import make_purchase_receipt
-from erpnext.buying.doctype.supplier_quotation.mapper import (
-    make_purchase_order as make_purchase_order_from_supplier_quotation,
-)
-from erpnext.controllers.sales_and_purchase_return import make_return_doc
-from erpnext.controllers.taxes_and_totals import get_regional_round_off_accounts
-from erpnext.selling.doctype.quotation.mapper import make_sales_order as make_sales_order_from_quotation
-from erpnext.selling.doctype.sales_order.mapper import (
-    make_delivery_note,
-    make_purchase_order,
-)
-from erpnext.stock.doctype.delivery_note.mapper import make_sales_invoice
-from erpnext.stock.doctype.purchase_receipt.mapper import make_purchase_invoice
->>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))
 from erpnext.stock.doctype.purchase_receipt.purchase_receipt import (
+    make_purchase_invoice,
     update_regional_gl_entries,
 )
 from frappe.desk.form.load import run_onload
