@@ -91,11 +91,6 @@ class SalesInvoiceEwaybill extends EwaybillApplicability {
             message_list.push(__("Customer Address is mandatory to generate e-Waybill."));
         }
 
-        if (this.frm.doc.company_gstin === this.frm.doc.billing_address_gstin) {
-            is_ewb_generatable = false;
-            message_list.push(__("Company GSTIN and Billing Address GSTIN are same."));
-        }
-
         if (show_message) {
             this.frm._ewb_message_list.push(...message_list);
         }
@@ -116,11 +111,6 @@ class PurchaseInvoiceEwaybill extends EwaybillApplicability {
         if (!this.frm.doc.supplier_address) {
             is_ewb_generatable = false;
             message_list.push(__("Supplier Address is mandatory to generate e-Waybill."));
-        }
-
-        if (this.frm.doc.company_gstin === this.frm.doc.supplier_gstin) {
-            is_ewb_generatable = false;
-            message_list.push(__("Company GSTIN and Supplier GSTIN are same."));
         }
 
         if (show_message) {
