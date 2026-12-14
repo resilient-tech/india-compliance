@@ -185,11 +185,14 @@ export default {
     },
     computed: {
         last_synced_on() {
-            let { last_usage_synced_on } = this.subscriptionDetails;
+            const { last_usage_synced_on } = this.subscriptionDetails;
 
-            const datetime = (last_usage_synced_on ? moment.unix(last_usage_synced_on) : moment()).format(
-                frappe.defaultDatetimeFormat,
-            );
+            const datetime = last_usage_synced_on
+                ? moment
+                      .unix(last_usage_synced_on)
+                      .tz(frappe.boot.time_zone.user)
+                      .format(frappe.defaultDatetimeFormat)
+                : frappe.datetime.now_datetime();
 
             return frappe.datetime.str_to_user(datetime);
         },
