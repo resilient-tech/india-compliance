@@ -12,7 +12,11 @@ from india_compliance.gst_india.doctype.gstr_import_log.gstr_import_log import (
     create_import_log,
     toggle_scheduled_jobs,
 )
-from india_compliance.gst_india.utils import create_notification, validate_gstin_permission
+from india_compliance.gst_india.utils import (
+    create_notification,
+    is_api_enabled,
+    validate_gstin_permission,
+)
 from india_compliance.gst_india.utils.gstr_1.gstr_1_download import (
     save_gstr_1_filed_data,
     save_gstr_1_unfiled_data,
@@ -57,10 +61,13 @@ def generate_evc_otp(company_gstin: str, pan: str, request_type: str):
 
 
 def auto_refresh_authtoken():
+    settings = frappe.get_cached_doc("GST Settings")
+    # the Returns API refuses to run here, so a renew would only log an error
+    if not is_api_enabled(settings) or settings.sandbox_mode:
+        return
+
     now = now_datetime()
-    if now.hour not in RENEW_LOGIN_HOURS and not frappe.get_cached_value(
-        "GST Settings", "GST Settings", "keep_gst_login_till_api_access_ends"
-    ):
+    if now.hour not in RENEW_LOGIN_HOURS and not settings.keep_gst_login_till_api_access_ends:
         return
 
     for gstin in frappe.get_all(
