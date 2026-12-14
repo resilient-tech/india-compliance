@@ -624,28 +624,6 @@ def parse_params(fun):
     return wrapper
 
 
-def auto_refresh_authtoken():
-    enable_auto_reconciliation = frappe.get_cached_value(
-        "GST Settings", "GST Settings", "enable_auto_reconciliation"
-    )
-
-    if not enable_auto_reconciliation:
-        return
-
-    for credential in frappe.get_all(
-        "GST Credential",
-        filters={
-            "service": "Returns",
-            "session_expiry": (">=", now_datetime()),
-        },
-        fields=["session_key", "session_expiry", "gstin", "auth_token"],
-    ):
-        if credential.session_key and credential.session_expiry < add_to_date(now_datetime(), minutes=10):
-            api = TaxpayerBaseAPI(credential.gstin)
-            response = api.refresh_auth_token()
-            api.process_response(response)
-
-
 class AutoReconcile:
     def __init__(self):
         self.gst_settings = frappe.get_cached_doc("GST Settings")
