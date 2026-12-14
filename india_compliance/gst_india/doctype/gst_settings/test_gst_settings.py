@@ -6,13 +6,6 @@ import frappe
 from frappe.tests import IntegrationTestCase, change_settings
 from frappe.utils.data import getdate
 
-<<<<<<< HEAD
-=======
-from india_compliance.gst_india.doctype.gst_settings.gst_settings import (
-    RETRY_E_INVOICE_E_WAYBILL_JOB,
-)
-
->>>>>>> 55e7140 (feat(gst-settings): add option to auto-renew the GST Returns login)
 IGNORE_TEST_RECORD_DEPENDENCIES = ["Company", "Account", "UOM"]
 
 
@@ -26,18 +19,6 @@ class TestGSTSettings(IntegrationTestCase):
         doc = frappe.get_doc("GST Settings")
         doc.save()
 
-<<<<<<< HEAD
-=======
-    def test_retry_scheduled_job_follows_setting(self):
-        job = frappe.db.get_value("Scheduled Job Type", {"method": RETRY_E_INVOICE_E_WAYBILL_JOB})
-        self.assertTrue(job, f"Scheduled Job Type is missing for {RETRY_E_INVOICE_E_WAYBILL_JOB}")
-
-        with change_settings("GST Settings", {"enable_retry_einv_ewb_generation": 0}):
-            with change_settings("GST Settings", {"enable_retry_einv_ewb_generation": 1}):
-                self.assertEqual(frappe.db.get_value("Scheduled Job Type", job, "stopped"), 0)
-
-            self.assertEqual(frappe.db.get_value("Scheduled Job Type", job, "stopped"), 1)
-
     def test_auto_reconciliation_keeps_gst_login_till_api_access_ends(self):
         # its 02:00 download needs a live login
         with change_settings(
@@ -47,7 +28,6 @@ class TestGSTSettings(IntegrationTestCase):
                 frappe.db.get_single_value("GST Settings", "keep_gst_login_till_api_access_ends"), 1
             )
 
->>>>>>> 55e7140 (feat(gst-settings): add option to auto-renew the GST Returns login)
     def test_validate_duplicate_account(self):
         doc = frappe.get_doc("GST Settings")
         doc.append(
