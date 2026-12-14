@@ -28,6 +28,7 @@ for (const doctype of TRANSACTION_DOCTYPES) {
     fetch_gst_details(doctype);
     validate_overseas_gst_category(doctype);
     set_and_validate_gstin_status(doctype);
+    show_out_of_scope_reason(doctype);
 }
 
 for (const doctype of HSN_CODE_DOCTYPES) {
@@ -351,6 +352,19 @@ function validate_gstin_status(gstin_doc, frm, gstin_field_name) {
             message: __("Status of {0} is {1}", [gstin_field.df.label, gstin_doc.status]),
             title: __("Invalid GSTIN Status"),
         });
+}
+
+function show_out_of_scope_reason(doctype) {
+    frappe.ui.form.on(doctype, {
+        refresh: set_out_of_scope_description,
+        is_out_of_scope_of_gst: set_out_of_scope_description,
+    });
+}
+
+function set_out_of_scope_description(frm) {
+    // the reason field sits away in GST Details
+    const reason = frm.doc.is_out_of_scope_of_gst && frm.doc.out_of_scope_reason;
+    frm.set_df_property("is_out_of_scope_of_gst", "description", reason ? __(reason) : "");
 }
 
 function show_gst_invoice_no_banner(frm) {
