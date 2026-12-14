@@ -242,6 +242,15 @@ def make_journal_entry(report, category, rows, reversal_account, posting_date):
         else "credit_in_account_currency"
     )
     gst_accounts = get_gst_accounts_by_type(report.company, "Input")
+    remark = (
+        _(
+            "ITC reversed under Rule 37(1) of the CGST Rules, 2017 for {0} invoice(s) not paid within 180 days of the invoice date, as per ITC Reversal and Reclaim for {1} {2}"
+        )
+        if voucher_type == REVERSAL_VOUCHER_TYPE
+        else _(
+            "ITC reclaimed under Rule 37(2) of the CGST Rules, 2017 for {0} invoice(s) paid to the supplier after the reversal, as per ITC Reversal and Reclaim for {1} {2}"
+        )
+    )
 
     journal_entry = frappe.new_doc("Journal Entry")
     journal_entry.update(
@@ -250,9 +259,7 @@ def make_journal_entry(report, category, rows, reversal_account, posting_date):
             "company": report.company,
             "company_gstin": report.company_gstin,
             "posting_date": posting_date,
-            "user_remark": _("{0} as per ITC Reversal and Reclaim for {1} {2}").format(
-                _(voucher_type), _(report.month), report.year
-            ),
+            "user_remark": remark.format(len(rows), _(report.month), report.year),
         }
     )
     if voucher_type == REVERSAL_VOUCHER_TYPE:
