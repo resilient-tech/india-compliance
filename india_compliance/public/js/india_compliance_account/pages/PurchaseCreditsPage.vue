@@ -193,7 +193,7 @@ export default {
                 tax: this.tax,
                 taxRate: this.taxRate,
                 grandTotal: this.grandTotal,
-                validity: frappe.datetime.add_months(frappe.datetime.now_date(), this.creditsValidity),
+                validity: frappe.datetime.add_months(frappe.datetime.get_today(), this.creditsValidity),
             };
 
             const orderCreated = await this.$store.dispatch("createOrder", orderDetails);
