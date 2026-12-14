@@ -48,6 +48,22 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
             report = get_report(COMPANY, self.gstin, "July", "2025", "Posting Date")["data"]
             self.assertEqual(report["summary"][0]["total"], 18)
 
+    def test_quarter_covers_its_three_months(self):
+        """A quarterly filer's report covers only one month, or files under the wrong return period."""
+        self.make_invoice()
+
+        report = get_report_context(COMPANY, self.gstin, "Jul - Sep", "2025")
+        self.assertEqual(
+            (str(report.month_start), str(report.month_end), report.return_period),
+            ("2025-07-01", "2025-09-30", "092025"),
+        )
+
+        with time_machine.travel("2025-10-05", tick=False):
+            self.assertEqual(self.generate("Jul - Sep")[REVERSAL_REQUIRED]["total"], 18)
+
+        with gstr_3b_filed_on_portal(self.gstin, "092025"):
+            self.assertEqual(get_report(COMPANY, self.gstin, "Jul - Sep", "2025")["filing_status"], "Filed")
+
     def test_report_shows_the_filing_status(self):
         """A month whose GSTR-3B is filed shows as Not Filed."""
         self.make_invoice()
@@ -66,8 +82,8 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
         with self.assertRaisesRegex(frappe.ValidationError, "is not a GSTIN of Company"):
             get_report_context(COMPANY, "29AAACC1206D1ZI", "July", "2025")
 
-        with self.assertRaisesRegex(frappe.ValidationError, "is not a valid month"):
-            get_report_context(COMPANY, self.gstin, "Apr - Jun", "2025")
+        with self.assertRaisesRegex(frappe.ValidationError, "is not a valid month or quarter"):
+            get_report_context(COMPANY, self.gstin, "Q2", "2025")
 
         for year in ("", "20xx"):
             with self.assertRaisesRegex(frappe.ValidationError, "is not a valid year"):

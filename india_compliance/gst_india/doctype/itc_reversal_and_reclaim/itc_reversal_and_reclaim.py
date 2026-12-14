@@ -9,8 +9,8 @@ from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
     get_decompressed_data,
 )
 from india_compliance.gst_india.utils import (
-    MONTHS,
     get_gstin_list,
+    get_month_or_quarter_dict,
     get_period,
     validate_company_access,
 )
@@ -124,8 +124,8 @@ def get_report_context(company, company_gstin, month, year, period_basis=CLAIM_P
     if company_gstin not in get_gstin_list(company):
         frappe.throw(_("{0} is not a GSTIN of Company {1}").format(company_gstin, company))
 
-    if month not in MONTHS:
-        frappe.throw(_("{0} is not a valid month").format(month))
+    if month not in get_month_or_quarter_dict():
+        frappe.throw(_("{0} is not a valid month or quarter").format(month))
 
     if not year.isdigit():
         frappe.throw(_("{0} is not a valid year").format(year))
@@ -134,8 +134,9 @@ def get_report_context(company, company_gstin, month, year, period_basis=CLAIM_P
         frappe.throw(_("{0} is not a valid ITC month basis").format(period_basis))
 
     validate_company_access(company, "Purchase Invoice")
-    month_start = getdate(f"{year}-{get_period(month)[0]:02d}-01")
-    month_end = get_last_day(month_start)
+    first_month, last_month = get_period(month)
+    month_start = getdate(f"{year}-{first_month:02d}-01")
+    month_end = get_last_day(f"{year}-{last_month:02d}-01")
     return_period = get_period(month, year)
     data_key = frappe.scrub(f"{month}-{year}-{company_gstin}")
     filing_status = frappe.db.get_value(
