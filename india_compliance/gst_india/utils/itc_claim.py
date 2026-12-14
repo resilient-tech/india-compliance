@@ -37,6 +37,11 @@ ITC_CLAIM_PERIOD_DEFERRED = "Deferred"
 def set_or_validate_itc_claim_period(doc) -> None:
     """Set ITC claim period if empty, then validate it."""
 
+    # no ITC
+    if doc.get("is_out_of_scope_of_gst"):
+        doc.itc_claim_period = None
+        return
+
     if not doc.get("itc_claim_period"):
         doc.itc_claim_period = _calculate_itc_claim_period(doc)
 

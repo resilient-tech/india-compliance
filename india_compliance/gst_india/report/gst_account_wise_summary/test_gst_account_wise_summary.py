@@ -57,3 +57,12 @@ class TestGSTAccountWiseSummary(IntegrationTestCase):
         self.assertEqual(row["total_amount"], 200.0)
         self.assertEqual(row["total_itc"], 36.0)
         self.assertEqual(row["total_itc_availed"], 36.0)
+
+    def test_out_of_scope_invoices_left_out(self):
+        pi = create_purchase_invoice(is_in_state=1, qty=1, rate=1000)
+        create_purchase_invoice(qty=1, rate=500, is_out_of_scope_of_gst=1)
+
+        _, data = execute(_filters(getdate()))
+
+        row = next(r for r in data if r.get("account_name") == pi.items[0].expense_account)
+        self.assertEqual(row["total_amount"], 1000.0)

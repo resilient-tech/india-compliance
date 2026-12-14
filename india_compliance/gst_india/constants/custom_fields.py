@@ -3,6 +3,9 @@ import frappe
 from india_compliance.gst_india.constants import (
     GST_CATEGORIES,
     GST_TAX_RATES,
+    OUT_OF_SCOPE_MARKED_BY_USER,
+    OUT_OF_SCOPE_OPENING_ENTRY,
+    OUT_OF_SCOPE_REASONS_SET_BY_IC,
     PORT_CODES,
     STATE_NUMBERS,
 )
@@ -13,6 +16,11 @@ gst_category_options = "\n".join(GST_CATEGORIES)
 default_gst_category = "Unregistered"
 port_code_options = frappe.as_json(
     [{"label": f"{code} - {name}", "value": code} for code, name in PORT_CODES.items()]
+)
+
+# opening keeps its GST
+NO_GST_TO_PAY = (
+    f"eval:doc.is_out_of_scope_of_gst && doc.out_of_scope_reason != '{OUT_OF_SCOPE_OPENING_ENTRY}'"
 )
 
 
@@ -626,6 +634,7 @@ CUSTOM_FIELDS = {
         "insert_after": "is_reverse_charge",
         "print_hide": 1,
         "depends_on": 'eval:doc.gst_category == "SEZ" || (doc.gst_category == "Overseas" && doc.place_of_supply == "96-Other Countries")',
+        "read_only_depends_on": NO_GST_TO_PAY,
         "default": "0",
         "translatable": 0,
     },
@@ -927,7 +936,7 @@ CUSTOM_FIELDS = {
             "fieldname": "gst_treatment",
             "label": "GST Treatment",
             "fieldtype": "Autocomplete",
-            "options": "Taxable\nZero-Rated\nNil-Rated\nExempted\nNon-GST",
+            "options": "Taxable\nZero-Rated\nNil-Rated\nExempted\nNon-GST\nOut of Scope",
             "fetch_from": "item_tax_template.gst_treatment",
             "fetch_if_empty": 1,
             "insert_after": "item_tax_template",
@@ -1539,6 +1548,7 @@ reverse_charge_field = {
     "fieldtype": "Check",
     "print_hide": 1,
     "default": "0",
+    "read_only_depends_on": NO_GST_TO_PAY,
 }
 
 # POS Invoice excluded, since it isn't designed for reverse charge transactions
@@ -1550,10 +1560,44 @@ SALES_REVERSE_CHARGE_FIELDS = {
 }
 
 PURCHASE_REVERSE_CHARGE_FIELDS = {
-    "Purchase Invoice": {**reverse_charge_field, "insert_after": "is_return"},
+    # purchase_invoice.js sets read only
+    "Purchase Invoice": {**reverse_charge_field, "insert_after": "is_return", "read_only_depends_on": ""},
     "Purchase Receipt": {**reverse_charge_field, "insert_after": "is_return"},
     "Purchase Order": {**reverse_charge_field, "insert_after": "supplier_warehouse"},
     "Supplier Quotation": {**reverse_charge_field, "insert_after": "has_unit_price_items"},
+}
+
+out_of_scope_field = {
+    "fieldname": "is_out_of_scope_of_gst",
+    "label": "Out of Scope of GST",
+    "fieldtype": "Check",
+    "insert_after": "is_reverse_charge",
+    "print_hide": 1,
+    "default": "0",
+    "read_only_depends_on": f"eval:{list(OUT_OF_SCOPE_REASONS_SET_BY_IC)}.includes(doc.out_of_scope_reason) || doc.return_against",
+}
+
+out_of_scope_reason_field = {
+    "fieldname": "out_of_scope_reason",
+    "label": "Out of Scope Reason",
+    "fieldtype": "Select",
+    "options": "\n".join(("", *OUT_OF_SCOPE_REASONS_SET_BY_IC, OUT_OF_SCOPE_MARKED_BY_USER)),
+    "depends_on": "eval:doc.is_out_of_scope_of_gst",
+    "read_only": 1,
+    "print_hide": 1,
+}
+
+# reason ends GST Details, or follows Place of Supply where there is none; transaction.js shows it under the tick
+OUT_OF_SCOPE_OF_GST_FIELDS = {
+    (*SALES_REVERSE_CHARGE_FIELDS, *PURCHASE_REVERSE_CHARGE_FIELDS): [out_of_scope_field],
+    ("Sales Order", "Delivery Note", "Sales Invoice"): [
+        {**out_of_scope_reason_field, "insert_after": "ecommerce_supply_type"}
+    ],
+    "Purchase Invoice": [{**out_of_scope_reason_field, "insert_after": "isd_credit_distributed_percent"}],
+    "Purchase Receipt": [{**out_of_scope_reason_field, "insert_after": "ineligibility_reason"}],
+    ("Quotation", "Supplier Quotation", "Purchase Order"): [
+        {**out_of_scope_reason_field, "insert_after": "place_of_supply"}
+    ],
 }
 
 IRN_FIELD = {
