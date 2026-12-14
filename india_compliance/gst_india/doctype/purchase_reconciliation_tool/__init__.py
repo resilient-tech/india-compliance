@@ -428,7 +428,7 @@ class PurchaseInvoice:
             .on(self.PI_ITEM.parent == self.PI.name)
             .where(self.PI.docstatus == 1)
             .where(IfNull(self.PI.reconciliation_status, "") != "Not Applicable")
-            .where(self.PI.is_opening == "No")
+            .where(self.PI.is_out_of_scope_of_gst == 0)
             .where(self.PI_ITEM.parenttype == "Purchase Invoice")
             .where(self.PI_ITEM.gst_treatment.isin(TAXABLE_GST_TREATMENTS))
             .groupby(self.PI.name)
