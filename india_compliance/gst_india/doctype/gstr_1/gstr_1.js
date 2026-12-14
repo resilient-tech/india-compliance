@@ -3263,7 +3263,6 @@ function refresh_filing_preference(frm) {
 }
 
 function set_options_for_year(frm) {
-    const { options, current_year } = india_compliance.get_options_for_year(frm.doc.filing_preference);
-    frm.get_field("year").set_data(options);
-    frm.set_value("year", current_year);
+    frm.get_field("year").set_data(india_compliance.get_options_for_year());
+    frm.set_value("year", india_compliance.last_month_period().year);
 }
