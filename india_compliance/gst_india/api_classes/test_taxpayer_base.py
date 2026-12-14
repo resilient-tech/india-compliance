@@ -11,11 +11,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
-<<<<<<< HEAD
-from frappe.tests.utils import FrappeTestCase
-=======
-from frappe.tests import IntegrationTestCase, change_settings
->>>>>>> 7cc6ae1 (fix(gst-returns): skip login renewal when the Returns API cannot run)
+from frappe.tests.utils import FrappeTestCase, change_settings
 from frappe.utils import get_system_timezone
 
 from india_compliance.exceptions import OTPRequestedError
