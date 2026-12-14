@@ -1313,7 +1313,7 @@ function is_e_waybill_generatable(frm, show_message) {
 }
 
 function get_hours(date, hours, date_time_format = frappe.defaultDatetimeFormat) {
-    return moment(date).add(hours, "hours").format(date_time_format);
+    return moment.utc(date).add(hours, "hours").format(date_time_format);
 }
 
 function can_extend_e_waybill_now(valid_upto) {
