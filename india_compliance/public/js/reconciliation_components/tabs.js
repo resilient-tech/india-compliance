@@ -179,10 +179,7 @@ reconciliation.reconciliation_tabs = class ReconciliationTabs {
 
     // the portal search saves the names on the GSTIN record, the next load names the rows from it
     async refresh_gstin(e) {
-        e.preventDefault();
-        e.stopPropagation();
-
-        const gstin = $(e.currentTarget).attr("data-gstin");
+        const gstin = $(e.currentTarget).siblings(".supplier-gstin").text().trim();
         const { message } = await frappe.call({
             method: "india_compliance.gst_india.doctype.gstin.gstin.get_gstin_status",
             args: { gstin, force_update: true },
@@ -248,14 +245,9 @@ reconciliation.reconciliation_tabs = class ReconciliationTabs {
             .attr("title", status || __("Unknown"))
             .prop("outerHTML");
 
-        let refresh_btn = "";
-        if (row.supplier_name === "Unknown" && row.supplier_gstin) {
-            refresh_btn =
-                india_compliance
-                    .get_gstin_refresh_btn()
-                    ?.attr("data-gstin", row.supplier_gstin)
-                    .prop("outerHTML") || "";
-        }
+        this.refresh_btn_html ??= india_compliance.get_gstin_refresh_btn()?.prop("outerHTML") || "";
+        const refresh_btn =
+            row.supplier_name === "Unknown" && row.supplier_gstin ? this.refresh_btn_html : "";
 
         return `${row.supplier_name} ${refresh_btn}<br />${gstin_link}`;
     }
