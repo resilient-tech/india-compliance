@@ -73,39 +73,12 @@ def get_data(filters=None):
 
 def get_invoices(voucher_type, party_type, filters):
     party_field = scrub(party_type)
-<<<<<<< HEAD
     query_filters = [
         ["posting_date", "between", [filters.get("from_date"), filters.get("to_date")]],
         ["einvoice_status", "is", "set"],
         ["docstatus", "!=", 0],
-        ["is_opening", "!=", "Yes"],
+        ["is_out_of_scope_of_gst", "=", 0],
     ]
-=======
-
-    query = (
-        frappe.qb.get_query(
-            voucher_type,
-            fields=[
-                "name",
-                "posting_date",
-                "einvoice_status",
-                party_field,
-                "base_grand_total",
-                "irn",
-                "company",
-            ],
-            ignore_permissions=False,
-        )
-        .select(
-            Case().when(invoice.is_return == 1, "Y").else_("N").as_("is_return"),
-            Case().when(invoice.docstatus == 1, "Submitted").else_("Cancelled").as_("docstatus"),
-        )
-        .where(invoice.posting_date[filters.get("from_date") : filters.get("to_date")])
-        .where(IfNull(invoice.einvoice_status, "") != "")
-        .where(invoice.docstatus != 0)
-        .where(invoice.is_out_of_scope_of_gst == 0)
-    )
->>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))
 
     if filters.get("company"):
         query_filters.append(["company", "=", filters.get("company")])

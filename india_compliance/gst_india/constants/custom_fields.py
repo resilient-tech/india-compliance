@@ -1466,16 +1466,6 @@ SALES_REVERSE_CHARGE_FIELDS = {
     "Sales Invoice": {**reverse_charge_field, "insert_after": "is_debit_note"},
 }
 
-<<<<<<< HEAD
-=======
-PURCHASE_REVERSE_CHARGE_FIELDS = {
-    # purchase_invoice.js sets read only
-    "Purchase Invoice": {**reverse_charge_field, "insert_after": "is_return", "read_only_depends_on": ""},
-    "Purchase Receipt": {**reverse_charge_field, "insert_after": "is_return"},
-    "Purchase Order": {**reverse_charge_field, "insert_after": "supplier_warehouse"},
-    "Supplier Quotation": {**reverse_charge_field, "insert_after": "has_unit_price_items"},
-}
-
 out_of_scope_field = {
     "fieldname": "is_out_of_scope_of_gst",
     "label": "Out of Scope of GST",
@@ -1498,7 +1488,13 @@ out_of_scope_reason_field = {
 
 # reason ends GST Details, or follows Place of Supply where there is none; transaction.js shows it under the tick
 OUT_OF_SCOPE_OF_GST_FIELDS = {
-    (*SALES_REVERSE_CHARGE_FIELDS, *PURCHASE_REVERSE_CHARGE_FIELDS): [out_of_scope_field],
+    (
+        *SALES_REVERSE_CHARGE_FIELDS,
+        "Purchase Order",
+        "Purchase Receipt",
+        "Purchase Invoice",
+        "Supplier Quotation",
+    ): [out_of_scope_field],
     ("Sales Order", "Delivery Note", "Sales Invoice"): [
         {**out_of_scope_reason_field, "insert_after": "ecommerce_supply_type"}
     ],
@@ -1509,7 +1505,6 @@ OUT_OF_SCOPE_OF_GST_FIELDS = {
     ],
 }
 
->>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))
 IRN_FIELD = {
     "fieldname": "irn",
     "label": "IRN",

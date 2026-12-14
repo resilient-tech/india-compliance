@@ -1699,22 +1699,11 @@ class ItemGSTTreatment:
         self.doc = doc
         is_sales_transaction = doc.doctype in SALES_DOCTYPES
 
-<<<<<<< HEAD
-        if is_sales_transaction and is_overseas_doc(doc):
-=======
-    @property
-    def _items(self):
-        return get_items(self.doc)
-
-    def set(self):
-        is_sales_transaction = self.doc.doctype in SALES_DOCTYPES
-
-        if self.doc.get("is_out_of_scope_of_gst"):
+        if doc.get("is_out_of_scope_of_gst"):
             self.set_for_out_of_scope()
             return
 
-        if is_sales_transaction and is_overseas_doc(self.doc):
->>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))
+        if is_sales_transaction and is_overseas_doc(doc):
             self.set_for_overseas()
             return
 
@@ -1736,7 +1725,7 @@ class ItemGSTTreatment:
         self.set_default_treatment()
 
     def set_for_out_of_scope(self):
-        for item in self._items:
+        for item in self.doc.items:
             item.gst_treatment = "Out of Scope"
 
     def set_for_overseas(self):
@@ -1748,18 +1737,12 @@ class ItemGSTTreatment:
             item.gst_treatment = "Taxable"
 
     def set_for_no_taxes(self):
-<<<<<<< HEAD
-        for item in self.doc.items:
-            if item.gst_treatment not in ("Exempted", "Non-GST"):
-                item.gst_treatment = "Nil-Rated"
-=======
         self.update_gst_treatment_map()
 
-        for item in self._items:
+        for item in self.doc.items:
             # item's may still say Out of Scope
             treatment = self.gst_treatment_map.get(item.item_tax_template) or item.gst_treatment
             item.gst_treatment = treatment if treatment in ("Exempted", "Non-GST") else "Nil-Rated"
->>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))
 
     def update_gst_treatment_map(self):
         item_templates = set()
@@ -2156,13 +2139,6 @@ def reset_gst_details_on_cross_mapping(target_doc, source_doc):
     target_doc.update(gst_details)
 
 
-<<<<<<< HEAD
-=======
-def ignore_gst_validations(doc):
-    if not is_indian_registered_company(doc) or doc.get("is_opening") == "Yes":
-        return True
-
-
 def set_out_of_scope_of_gst(doc):
     if not doc.meta.has_field("out_of_scope_reason"):
         return
@@ -2212,7 +2188,6 @@ def untick_gst_payment(target, meta):
     )
 
 
->>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))
 def on_change_item(doc, method=None):
     """
     Objective:

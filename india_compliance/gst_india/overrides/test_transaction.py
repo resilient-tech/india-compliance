@@ -7,13 +7,17 @@ from erpnext.accounts.doctype.purchase_invoice.purchase_invoice import (
 )
 from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
 from erpnext.accounts.party import _get_party_details, get_regional_address_details
-<<<<<<< HEAD
+from erpnext.buying.doctype.purchase_order.purchase_order import make_purchase_receipt
+from erpnext.buying.doctype.supplier_quotation.supplier_quotation import (
+    make_purchase_order as make_purchase_order_from_supplier_quotation,
+)
 from erpnext.controllers.accounts_controller import (
     update_child_qty_rate,
     update_gl_dict_with_regional_fields,
 )
 from erpnext.controllers.sales_and_purchase_return import make_return_doc
 from erpnext.controllers.taxes_and_totals import get_regional_round_off_accounts
+from erpnext.selling.doctype.quotation.quotation import make_sales_order as make_sales_order_from_quotation
 from erpnext.selling.doctype.sales_order.sales_order import (
     make_delivery_note,
     make_purchase_order,
@@ -22,24 +26,8 @@ from erpnext.selling.doctype.sales_order.sales_order import (
     make_sales_invoice as make_sales_invoice_from_so,
 )
 from erpnext.stock.doctype.delivery_note.delivery_note import make_sales_invoice
-=======
-from erpnext.accounts.services.base_gl_composer import update_gl_dict_with_regional_fields
-from erpnext.accounts.services.child_item_update import update_child_qty_rate
-from erpnext.buying.doctype.purchase_order.mapper import make_purchase_receipt
-from erpnext.buying.doctype.supplier_quotation.mapper import (
-    make_purchase_order as make_purchase_order_from_supplier_quotation,
-)
-from erpnext.controllers.sales_and_purchase_return import make_return_doc
-from erpnext.controllers.taxes_and_totals import get_regional_round_off_accounts
-from erpnext.selling.doctype.quotation.mapper import make_sales_order as make_sales_order_from_quotation
-from erpnext.selling.doctype.sales_order.mapper import (
-    make_delivery_note,
-    make_purchase_order,
-)
-from erpnext.stock.doctype.delivery_note.mapper import make_sales_invoice
-from erpnext.stock.doctype.purchase_receipt.mapper import make_purchase_invoice
->>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))
 from erpnext.stock.doctype.purchase_receipt.purchase_receipt import (
+    make_purchase_invoice,
     update_regional_gl_entries,
 )
 from frappe.desk.form.load import run_onload
@@ -80,17 +68,7 @@ from india_compliance.gst_india.utils.tests import (
     create_sales_invoice,
     create_transaction,
 )
-<<<<<<< HEAD
-=======
-from india_compliance.income_tax_india.overrides.company import (
-    TDS_ACCOUNT_NAME,
-    create_tds_account,
-)
-from india_compliance.income_tax_india.overrides.test_tax_withholding_category import (
-    create_tax_withholding_category,
-)
 from india_compliance.patches.v16 import set_out_of_scope_of_gst
->>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))
 
 
 @parameterized_class(
@@ -1496,43 +1474,6 @@ class TestTransaction(FrappeTestCase):
             doc.items[0],
         )
 
-<<<<<<< HEAD
-=======
-    def test_gst_details_reset_when_transaction_becomes_ineligible(self):
-        taxable_gst_details = {
-            "cgst_rate": 9,
-            "sgst_rate": 9,
-            "cgst_amount": 18,
-            "sgst_amount": 18,
-            "gst_treatment": "Taxable",
-        }
-        ineligible_gst_details = {
-            "igst_rate": 0,
-            "cgst_rate": 0,
-            "sgst_rate": 0,
-            "igst_amount": 0,
-            "cgst_amount": 0,
-            "sgst_amount": 0,
-            # opening invoices are Out of Scope
-            "gst_treatment": "Out of Scope"
-            if self.doctype in ("Sales Invoice", "Purchase Invoice")
-            else "Nil-Rated",
-        }
-
-        doc = create_transaction(**self.transaction_details, rate=200, is_in_state=True, do_not_submit=True)
-        self.assertDocumentEqual(taxable_gst_details, doc.items[0])
-
-        # eligible -> ineligible: GST columns must reset
-        doc.is_opening = "Yes"
-        doc.save()
-        self.assertDocumentEqual(ineligible_gst_details, doc.items[0])
-
-        # ineligible -> eligible: GST columns must recompute
-        doc.is_opening = "No"
-        doc.save()
-        self.assertDocumentEqual(taxable_gst_details, doc.items[0])
-
->>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))
     def test_invalid_item_gst_details(self):
         doc = create_transaction(**self.transaction_details, rate=200, is_out_state=True, do_not_save=True)
         # Address is required to avoid auto update of place of supply and taxes

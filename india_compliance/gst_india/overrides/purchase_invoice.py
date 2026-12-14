@@ -177,13 +177,8 @@ def is_b2b_invoice(doc):
     return not (
         doc.supplier_gstin in ["", None]
         or doc.gst_category in ["Registered Composition", "Unregistered", "Overseas"]
-<<<<<<< HEAD
-        or doc.supplier_gstin == doc.company_gstin
-        or doc.is_opening == "Yes"
-        or any(row for row in doc.items if row.gst_treatment == "Non-GST")
-=======
         or doc.is_out_of_scope_of_gst
->>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))
+        or any(row for row in doc.items if row.gst_treatment == "Non-GST")
     )
 
 
