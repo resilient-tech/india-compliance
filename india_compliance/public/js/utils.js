@@ -595,7 +595,7 @@ Object.assign(india_compliance, {
 
     // frappe's today is in the user's time zone; the browser clock can be a day off around midnight
     last_month_start() {
-        const today = moment(frappe.datetime.now_date());
+        const today = moment(frappe.datetime.get_today());
         return today.subtract(1, "months").startOf("month").format(frappe.defaultDateFormat);
     },
 
@@ -618,7 +618,7 @@ Object.assign(india_compliance, {
     },
 
     get_options_for_year() {
-        const current_year = moment(frappe.datetime.now_date()).year();
+        const current_year = moment(frappe.datetime.get_today()).year();
         const start_year = 2017;
         return Array.from({ length: current_year - start_year + 1 }, (_, index) =>
             String(current_year - index),
