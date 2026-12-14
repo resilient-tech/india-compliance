@@ -156,8 +156,6 @@ def download_gstr_2b(gstin, return_periods):
     requests_made = 0
     queued_message = False
     regeneration_period = None
-    unavailable_periods = []
-    download_errors = []
 
     api = GSTR2bAPI(gstin)
     for return_period in return_periods:
@@ -217,15 +215,33 @@ def download_gstr_2b(gstin, return_periods):
             queued_message = True
             continue
 
+        # sent now, so the form sees it before a later month reaches 100%
         if response.error_type == "requested_before_cutoff_date":
-            unavailable_periods.append(return_period)
+            frappe.publish_realtime(
+                "gstr_2a_2b_download_message",
+                {
+                    "title": _("GSTR-2B Not Available Yet"),
+                    "message": _(
+                        "GSTR-2B for return period {0} is not available on the GST Portal yet."
+                        " Please download it again later."
+                    ).format(return_period),
+                    "indicator": "orange",
+                },
+                user=frappe.session.user,
+            )
             continue
 
         if response.error_type:
-            download_errors.append(
-                _(
-                    "Could not download GSTR-2B for GSTIN {0} and return period {1} from the GST Portal: {2}"
-                ).format(gstin, return_period, response.error.message)
+            frappe.publish_realtime(
+                "gstr_2a_2b_download_message",
+                {
+                    "title": _("GSTR-2B Download Failed"),
+                    "message": _(
+                        "Could not download GSTR-2B for GSTIN {0} and return period {1} from the GST Portal: {2}"
+                    ).format(gstin, return_period, response.error.message),
+                    "indicator": "red",
+                },
+                user=frappe.session.user,
             )
             continue
 
@@ -254,31 +270,6 @@ def download_gstr_2b(gstin, return_periods):
 
     if not has_data:
         end_transaction_progress(return_period)
-
-    if unavailable_periods:
-        frappe.publish_realtime(
-            "gstr_2a_2b_download_message",
-            {
-                "title": _("GSTR-2B Not Available Yet"),
-                "message": _(
-                    "GSTR-2B for return periods {0} is not available on the GST Portal yet."
-                    " Please download it again later."
-                ).format(", ".join(unavailable_periods)),
-                "indicator": "orange",
-            },
-            user=frappe.session.user,
-        )
-
-    if download_errors:
-        frappe.publish_realtime(
-            "gstr_2a_2b_download_message",
-            {
-                "title": _("GSTR-2B Download Failed"),
-                "message": "<br>".join(download_errors),
-                "indicator": "red",
-            },
-            user=frappe.session.user,
-        )
 
     if regeneration_period:
         frappe.publish_realtime(
