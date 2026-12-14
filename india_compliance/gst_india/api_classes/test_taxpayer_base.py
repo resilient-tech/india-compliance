@@ -10,7 +10,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
-from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import FrappeTestCase
 from frappe.utils import get_system_timezone
 
 from india_compliance.exceptions import OTPRequestedError
@@ -29,7 +29,7 @@ LOGIN_TIME = datetime.datetime(2026, 12, 10, 10, 0)
 API_ACCESS_MINUTES = 43200
 
 
-class TestReturnsLogin(IntegrationTestCase):
+class TestReturnsLogin(FrappeTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()

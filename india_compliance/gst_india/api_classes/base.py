@@ -39,31 +39,6 @@ class BaseAPI:
     # skip request if server was down in the last 2 mins
     FAIL_FAST_IF_SERVER_DOWN = False
 
-<<<<<<< HEAD
-=======
-    DEFAULT_MASK_MAP: ClassVar[dict] = {
-        "headers": [
-            "x-api-key",
-            "auth-token",
-            "auth_token",
-            "AuthToken",
-            "password",
-            "Password",
-        ],
-        "output": [
-            "auth-token",
-            "auth_token",
-            "AuthToken",
-            "sek",
-            "Sek",
-            "rek",
-            "Rek",
-        ],
-        "data": ["app_key", "AppKey", "password", "Password", "auth_token"],
-        "body": ["app_key", "AppKey", "password", "Password", "auth_token"],
-    }
-
->>>>>>> 787cf0b (fix(gst-returns): hide the auth token in logged API requests)
     def __init__(self, *args, **kwargs):
         self.settings = frappe.get_cached_doc("GST Settings")
         if not is_api_enabled(self.settings):
