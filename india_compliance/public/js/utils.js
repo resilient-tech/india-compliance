@@ -615,7 +615,7 @@ Object.assign(india_compliance, {
     },
 
     get_options_for_year() {
-        const current_year = new Date().getFullYear();
+        const current_year = frappe.datetime.now_date(true).getFullYear();
         const start_year = 2017;
         return Array.from({ length: current_year - start_year + 1 }, (_, index) =>
             String(current_year - index),
