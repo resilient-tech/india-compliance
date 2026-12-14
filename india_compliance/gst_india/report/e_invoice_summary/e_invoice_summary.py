@@ -66,6 +66,7 @@ def get_data(filters=None):
             .else_("Cancelled")
             .as_("docstatus"),
         )
+<<<<<<< HEAD
         .where(
             sales_invoice.posting_date[
                 filters.get("from_date") : filters.get("to_date")
@@ -74,6 +75,12 @@ def get_data(filters=None):
         .where(IfNull(sales_invoice.einvoice_status, "") != "")
         .where(sales_invoice.docstatus != 0)
         .where(sales_invoice.is_opening != "Yes")
+=======
+        .where(invoice.posting_date[filters.get("from_date") : filters.get("to_date")])
+        .where(IfNull(invoice.einvoice_status, "") != "")
+        .where(invoice.docstatus != 0)
+        .where(invoice.is_out_of_scope_of_gst == 0)
+>>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))
     )
 
     if filters.get("company"):

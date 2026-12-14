@@ -337,8 +337,44 @@ function is_e_invoice_applicable(frm, show_message = false) {
     let is_einv_applicable = true;
     let message_list = [];
 
+    if (frm.doc.is_out_of_scope_of_gst) {
+        is_einv_applicable = false;
+        message_list.push(
+            __("e-Invoice is not applicable for transactions Out of Scope of GST ({0}).", [
+                __(frm.doc.out_of_scope_reason),
+            ]),
+        );
+    }
+
     if (!frm.doc.company_gstin) {
         is_einv_applicable = false;
+<<<<<<< HEAD
+=======
+        message_list.push(__("Company GSTIN is not set. Ensure it's set in Company Address."));
+    }
+
+    if (frm.doctype === "Purchase Invoice") {
+        if (!india_compliance.is_rcm_self_invoice(frm.doc)) {
+            is_einv_applicable = false;
+            message_list.push(
+                __(
+                    "e-Invoice is applicable only for reverse charge Purchase Invoices from unregistered suppliers or for import of services.",
+                ),
+            );
+        }
+    } else {
+        if (frm.doc.place_of_supply != "96-Other Countries" && !frm.doc.billing_address_gstin) {
+            is_einv_applicable = false;
+            message_list.push(__("Billing Address GSTIN is required for B2B categorization"));
+        }
+    }
+
+    if (
+        gst_settings.nil_exempt_e_invoice_treatment === "Do Not Generate" &&
+        !frm.doc.items.some((item) => ["Taxable", "Zero-Rated"].includes(item.gst_treatment))
+    ) {
+        is_einv_applicable = false;
+>>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))
         message_list.push(
             "Company GSTIN is not set. Ensure its set in Company Address."
         );

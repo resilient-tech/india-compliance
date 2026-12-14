@@ -1304,6 +1304,14 @@ class EWaybillData(GSTTransactionData):
         - Sales Invoice with same company and billing gstin
         """
 
+        if self.doc.get("is_out_of_scope_of_gst"):
+            frappe.throw(
+                _("e-Waybill is not applicable for transactions Out of Scope of GST ({0})").format(
+                    _(self.doc.out_of_scope_reason)
+                ),
+                exc=NotApplicableError,
+            )
+
         address = ADDRESS_FIELDS.get(self.doc.doctype)
         for key in ("bill_from", "bill_to"):
             if not self.doc.get(address[key]):

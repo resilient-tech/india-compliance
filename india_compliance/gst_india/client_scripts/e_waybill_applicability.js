@@ -16,10 +16,16 @@ class EwaybillApplicability {
             );
         }
 
-        if (this.frm.doc.is_opening === "Yes") {
+        if (this.frm.doc.is_out_of_scope_of_gst) {
             is_ewb_applicable = false;
             message_list.push(
+<<<<<<< HEAD
                 "e-Waybill cannot be generated for transaction with 'Is Opening Entry' set to Yes."
+=======
+                __("e-Waybill is not applicable for transactions Out of Scope of GST ({0}).", [
+                    __(this.frm.doc.out_of_scope_reason),
+                ]),
+>>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))
             );
         }
 
@@ -92,11 +98,14 @@ class SalesInvoiceEwaybill extends EwaybillApplicability {
             message_list.push("Customer Address is mandatory to generate e-Waybill.");
         }
 
+<<<<<<< HEAD
         if (this.frm.doc.company_gstin === this.frm.doc.billing_address_gstin) {
             is_ewb_generatable = false;
             message_list.push("Company GSTIN and Billing Address GSTIN are same.");
         }
 
+=======
+>>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))
         if (show_message) {
             this.frm._ewb_message += message_list
                 .map(message => `<li>${message}</li>`)
@@ -140,11 +149,14 @@ class PurchaseInvoiceEwaybill extends EwaybillApplicability {
             message_list.push("Supplier Address is mandatory to generate e-Waybill.");
         }
 
+<<<<<<< HEAD
         if (this.frm.doc.company_gstin === this.frm.doc.supplier_gstin) {
             is_ewb_generatable = false;
             message_list.push("Company GSTIN and Supplier GSTIN are same.");
         }
 
+=======
+>>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))
         if (show_message) {
             this.frm._ewb_message += message_list
                 .map(message => `<li>${message}</li>`)

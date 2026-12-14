@@ -78,13 +78,59 @@ def set_reconciliation_status(doc):
     doc.reconciliation_status = reconciliation_status
 
 
+<<<<<<< HEAD
+=======
+def set_pending_boe_qty(doc):
+    for item in doc.items:
+        item.pending_boe_qty = item.qty if doc.is_boe_applicable else 0
+
+
+def set_boe_applicability(doc):
+    boe_applicability = 0
+
+    if doc.itc_classification == "Import Of Goods" and not has_gst_taxes(doc):
+        boe_applicability = 1
+
+    if doc.is_boe_applicable == boe_applicability:
+        return
+
+    doc.is_boe_applicable = boe_applicability
+    frappe.msgprint(
+        _("Bill of Entry can {0} for this invoice.").format(
+            _("be generated") if boe_applicability else _("not be generated")
+        ),
+        alert=True,
+        indicator="blue",
+    )
+
+
+def set_is_isd_applicable(doc):
+    doc.is_isd_applicable = 0
+
+    if (
+        doc.is_reverse_charge
+        or doc.is_out_of_scope_of_gst
+        or doc.ineligibility_reason == "ITC restricted due to PoS rules"
+    ):
+        return
+
+    gst_category = frappe.db.get_value("Address", doc.billing_address, "gst_category")
+    if gst_category == ISD_GST_CATEGORY:
+        doc.is_isd_applicable = 1
+
+
+>>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))
 def is_b2b_invoice(doc):
     return not (
         doc.supplier_gstin in ["", None]
         or doc.gst_category in ["Registered Composition", "Unregistered", "Overseas"]
+<<<<<<< HEAD
         or doc.supplier_gstin == doc.company_gstin
         or doc.is_opening == "Yes"
         or any(row for row in doc.items if row.gst_treatment == "Non-GST")
+=======
+        or doc.is_out_of_scope_of_gst
+>>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))
     )
 
 
@@ -116,8 +162,25 @@ def update_itc_totals(doc, method=None):
 
 
 def set_itc_classification(doc):
+<<<<<<< HEAD
     default_classification = "All Other ITC"
     reverse_charge_classification = "ITC on Reverse Charge"
+=======
+    # no ITC, so no Bill of Entry
+    if doc.is_out_of_scope_of_gst:
+        doc.itc_classification = ""
+    # If the document contains single goods item then it will be categorized as Import of Goods,
+    elif is_import_of_goods(doc):
+        doc.itc_classification = "Import Of Goods"
+    elif is_import_of_services(doc):
+        doc.itc_classification = "Import Of Service"
+    elif doc.is_reverse_charge:
+        doc.itc_classification = "ITC on Reverse Charge"
+    elif doc.gst_category == ISD_GST_CATEGORY:
+        doc.itc_classification = "Input Service Distributor"
+    else:
+        doc.itc_classification = "All Other ITC"
+>>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))
 
     if doc.is_reverse_charge:
         doc.itc_classification = reverse_charge_classification
@@ -243,8 +306,38 @@ def get_tax_amount(taxes, gst_tax_type):
     )
 
 
+<<<<<<< HEAD
 def set_ineligibility_reason(doc, show_alert=True):
     doc.ineligibility_reason = ""
+=======
+def set_ineligibility_reason(doc):
+    doc.ineligibility_reason = get_ineligibility_reason(doc)
+    show_ineligibility_alert(doc.ineligibility_reason)
+
+
+def show_ineligibility_alert(ineligibility_reason):
+    if not ineligibility_reason:
+        return
+
+    frappe.msgprint(
+        _("ITC Ineligible: {0}").format(frappe.bold(ineligibility_reason)),
+        alert=True,
+        indicator="orange",
+    )
+
+
+def get_ineligibility_reason(doc):
+    if ignore_gst_validations(doc) or doc.is_out_of_scope_of_gst:
+        return ""
+
+    if (
+        validate_mandatory_fields(doc, ("company_gstin", "place_of_supply", "gst_category"), throw=False)
+        is False
+    ):
+        return ""
+
+    ineligibility_reason = ""
+>>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))
 
     for item in doc.items:
         if item.is_ineligible_for_itc:
@@ -257,9 +350,33 @@ def set_ineligibility_reason(doc, show_alert=True):
     ):
         doc.ineligibility_reason = "ITC restricted due to PoS rules"
 
+<<<<<<< HEAD
     if show_alert and doc.ineligibility_reason:
         frappe.msgprint(
             _("ITC Ineligible: {0}").format(frappe.bold(doc.ineligibility_reason)),
             alert=True,
             indicator="orange",
         )
+=======
+    return ineligibility_reason
+
+
+def validate_reverse_charge(doc):
+    if doc.itc_classification != "Import Of Goods" or not doc.is_reverse_charge:
+        return
+
+    frappe.throw(_("Reverse Charge is not applicable on Import of Goods"))
+
+
+def validate_hsn_codes(doc):
+    # To determine whether BOE is applicable or not.
+    if doc.gst_category not in IMPORT_GST_CATEGORIES or doc.is_out_of_scope_of_gst:
+        return
+
+    _validate_hsn_codes(
+        doc,
+        valid_hsn_length=VALID_HSN_LENGTHS,
+        throw=True,
+        message=_("GST HSN Code is mandatory for {0} Purchase Invoice.<br>").format(doc.gst_category),
+    )
+>>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))

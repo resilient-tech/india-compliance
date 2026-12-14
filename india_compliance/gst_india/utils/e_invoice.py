@@ -484,6 +484,37 @@ def _log_e_invoice(log_data):
     log.update(log_data)
     log.save(ignore_permissions=True)
 
+<<<<<<< HEAD
+=======
+    update_onload(doc, "e_invoice_info", log_data)
+
+
+def validate_e_invoice_doctype(doctype):
+    # before load_doc: other doctypes have no irn field to read
+    if doctype not in E_INVOICE_DOCTYPES:
+        frappe.throw(
+            _("{0} is not supported for e-Invoice actions").format(doctype),
+            title=_("Unsupported DocType"),
+            exc=NotApplicableError,
+        )
+
+
+# Law: Rule 48(4) CGST Rules; Notfn 04/2026-CT dt 26.10.2026, w.e.f. 01.01.2027
+def is_rcm_self_invoice(doc):
+    return bool(
+        doc.doctype == "Purchase Invoice"
+        and doc.is_reverse_charge
+        and not doc.supplier_gstin
+        and not doc.is_out_of_scope_of_gst
+    )
+
+
+def get_party_address_field(doc):
+    # customer address on a Sales Invoice; the supplier (the seller) on a self-invoice.
+    # The company address needs no e-Invoice check: every GST invoice already requires it.
+    return ADDRESS_FIELDS[doc.doctype]["bill_from" if is_rcm_self_invoice(doc) else "bill_to"]
+
+>>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))
 
 def validate_e_invoice_applicability(doc, gst_settings=None, throw=True):
     def _throw(error):
@@ -505,16 +536,40 @@ def validate_e_invoice_applicability(doc, gst_settings=None, throw=True):
             )
         )
 
+<<<<<<< HEAD
     if not validate_taxable_item(doc, throw=throw):
         # e-Invoice not required for invoice wih all nill-rated/exempted items.
         return
 
     if not (doc.place_of_supply == "96-Other Countries" or doc.billing_address_gstin):
         return _throw(_("e-Invoice is not applicable for B2C invoices"))
+=======
+    if doc.is_out_of_scope_of_gst:
+        return _throw(
+            _("e-Invoice is not applicable for transactions Out of Scope of GST ({0})").format(
+                _(doc.out_of_scope_reason)
+            )
+        )
+>>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))
 
     if not gst_settings:
         gst_settings = frappe.get_cached_doc("GST Settings")
 
+<<<<<<< HEAD
+=======
+    if doc.doctype == "Purchase Invoice":
+        if not is_rcm_self_invoice(doc):
+            return _throw(
+                _(
+                    "e-Invoice is applicable only for reverse charge Purchase Invoices"
+                    " from unregistered suppliers or for import of services"
+                )
+            )
+
+    elif not (doc.place_of_supply == "96-Other Countries" or doc.billing_address_gstin):
+        return _throw(_("e-Invoice is not applicable for B2C invoices"))
+
+>>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))
     if not gst_settings.enable_e_invoice:
         return _throw(_("e-Invoice is not enabled in GST Settings"))
 

@@ -185,7 +185,39 @@ Object.assign(india_compliance, {
         return india_compliance.is_api_enabled() && gst_settings.enable_e_invoice;
     },
 
+<<<<<<< HEAD
     validate_gstin(gstin) {
+=======
+    // is_rcm_self_invoice in gst_india/utils/e_invoice.py, and e-Invoice on
+    is_rcm_self_invoice(doc) {
+        return Boolean(
+            india_compliance.is_e_invoice_enabled() &&
+                doc.is_reverse_charge &&
+                !doc.supplier_gstin &&
+                !doc.is_out_of_scope_of_gst,
+        );
+    },
+
+    validate_pan(pan) {
+        if (!pan) return;
+
+        pan = pan.trim().toUpperCase();
+
+        if (pan.length != 10) {
+            frappe.throw(__("PAN should be 10 characters long"));
+        }
+
+        if (!PAN_REGEX.test(pan)) {
+            frappe.throw(__("Invalid PAN format"));
+        }
+
+        return pan;
+    },
+
+    validate_gstin(gstin, show_msg = true) {
+        const opts = { title: __("Error"), indicator: "red" };
+
+>>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))
         if (!gstin || gstin.length !== 15) {
             frappe.msgprint(__("GSTIN must be 15 characters long"));
             return;

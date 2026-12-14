@@ -502,6 +502,7 @@ def update_pending_status(e_invoice_applicability_date, company=None):
     sales_invoice_item = frappe.qb.DocType("Sales Invoice Item")
 
     query = (
+<<<<<<< HEAD
         frappe.qb.update(sales_invoice)
         .join(sales_invoice_item)
         .on(sales_invoice_item.parent == sales_invoice.name)
@@ -522,6 +523,41 @@ def update_pending_status(e_invoice_applicability_date, company=None):
         .where(sales_invoice.is_opening != "Yes")
     )
 
+=======
+        frappe.qb.update(invoice)
+        .set(invoice.einvoice_status, "Pending")
+        # Failed, Auto-Retry and Cancelled invoices keep their status: they were already handled
+        .where(IfNull(invoice.einvoice_status, "").isin(("", "Not Applicable")))
+        .where(IfNull(invoice.irn, "") == "")
+        .where(invoice.docstatus == 1)
+        .where(IfNull(invoice.company_gstin, "") != "")
+        .where(invoice.is_out_of_scope_of_gst == 0)
+    )
+
+    if doctype == "Purchase Invoice":
+        query = query.where(invoice.is_reverse_charge == 1).where(IfNull(invoice.supplier_gstin, "") == "")
+    else:
+        query = query.where(
+            (IfNull(invoice.place_of_supply, "") == "96-Other Countries")
+            | (IfNull(invoice.billing_address_gstin, "") != "")
+        )
+
+    if e_invoice_applicability_date:
+        query = query.where(invoice.posting_date >= e_invoice_applicability_date)
+
+    gst_settings = frappe.get_cached_doc("GST Settings")
+    if gst_settings.nil_exempt_e_invoice_treatment == "Do Not Generate":
+        invoice_item = frappe.qb.DocType(f"{doctype} Item")
+        # use subquery, not UPDATE..JOIN (invalid on postgres)
+        query = query.where(
+            invoice.name.isin(
+                frappe.qb.from_(invoice_item)
+                .select(invoice_item.parent)
+                .where(invoice_item.gst_treatment.isin(TAXABLE_GST_TREATMENTS))
+            )
+        )
+
+>>>>>>> b7a1403 (feat(gst): allow marking transactions Out of Scope of GST (#4482))
     if company:
         query = query.where(sales_invoice.company == company)
 
