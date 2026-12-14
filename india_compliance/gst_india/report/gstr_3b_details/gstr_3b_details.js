@@ -32,7 +32,7 @@ frappe.query_reports["GSTR-3B Details"] = {
             fieldtype: "Select",
             reqd: 1,
             default: LAST_MONTH.year,
-            options: get_options(),
+            options: india_compliance.get_options_for_year(),
         },
         {
             fieldname: "month_or_quarter",
@@ -116,8 +116,4 @@ function custom_report_column_total(...args) {
     if (!AMOUNT_FIELDS.includes(column_field)) return;
 
     return india_compliance.get_inward_column_total(this.datamanager, column_field);
-}
-
-function get_options() {
-    return india_compliance.get_options_for_year().slice(0, 3);
 }
