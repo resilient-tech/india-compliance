@@ -3176,7 +3176,7 @@ function set_options_for_month_or_quarter(frm) {
      * @param {Object} frm
      */
 
-    const today = new Date();
+    const today = frappe.datetime.now_date(true);
     const current_year = String(today.getFullYear());
     const current_month_idx = today.getMonth();
     let options;
