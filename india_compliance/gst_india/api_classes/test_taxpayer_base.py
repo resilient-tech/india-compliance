@@ -154,6 +154,23 @@ class TestReturnsLogin(FrappeTestCase):
         self.assertEqual(self.sent_actions(), [])
         self.assertEqual(frappe.db.count("Error Log"), errors)
 
+    def test_failed_renew_keeps_a_new_login(self):
+        self.travel()
+        authenticate_otp(company_gstin=GSTIN, otp="123456")
+        self.sent_actions()
+
+        def otp_login_while_renewing():
+            # the user enters a new OTP while GSTN answers the old renew
+            frappe.db.set_value("GST Credential", {"gstin": GSTIN}, "auth_token", "token-new")
+            return {"status_cd": 0, "error": {"error_cd": "AUTH4038", "message": "Session Expired"}}
+
+        self.replies["REFRESHTOKEN"] = otp_login_while_renewing
+        self.travel(hours=5, minutes=5)
+        auto_refresh_authtoken()
+
+        self.assertEqual(self.sent_actions(), ["REFRESHTOKEN"])
+        self.assertEqual(frappe.db.get_value("GST Credential", {"gstin": GSTIN}, "auth_token"), "token-new")
+
     def at(self, **offset):
         """Local time this far after the login."""
         return LOGIN_TIME + datetime.timedelta(**offset)
@@ -166,7 +183,8 @@ class TestReturnsLogin(FrappeTestCase):
         self.addCleanup(traveller.stop)
 
     def reply_to_authenticate(self, request):
-        return 200, {}, json.dumps(self.replies[json.loads(request.body)["action"]])
+        reply = self.replies[json.loads(request.body)["action"]]
+        return 200, {}, json.dumps(reply() if callable(reply) else reply)
 
     def mock_token_reply(self, action, auth_token):
         self.replies[action] = {
