@@ -59,8 +59,8 @@ class BaseAPI:
             "rek",
             "Rek",
         ],
-        "data": ["app_key", "AppKey", "password", "Password"],
-        "body": ["app_key", "AppKey", "password", "Password"],
+        "data": ["app_key", "AppKey", "password", "Password", "auth_token"],
+        "body": ["app_key", "AppKey", "password", "Password", "auth_token"],
     }
 
     def __init__(self, *args, **kwargs):
