@@ -1,5 +1,3 @@
-from collections import defaultdict
-
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -187,7 +185,7 @@ def create_journal_entry(
     reversal_account: str,
     posting_date: str,
     period_basis: str = CLAIM_PERIOD_BASIS,
-) -> str:
+) -> list[str]:
     if category not in ACTIONS:
         frappe.throw(_("Invalid action {0}").format(category))
 
@@ -228,13 +226,15 @@ def create_journal_entry(
     if not rows:
         frappe.throw(_("Nothing to post for the selected invoices"), title=_("No Amount Due"))
 
-    journal_entry = make_journal_entry(report, category, rows, reversal_account, posting_date)
+    journal_entries = [
+        make_journal_entry(report, category, row, reversal_account, posting_date) for row in rows
+    ]
     enqueue_generation(report)
 
-    return journal_entry
+    return journal_entries
 
 
-def make_journal_entry(report, category, rows, reversal_account, posting_date):
+def make_journal_entry(report, category, row, reversal_account, posting_date):
     voucher_type, amount_field = ACTIONS[category]
     reversal_amount_field = (
         "debit_in_account_currency"
@@ -244,11 +244,11 @@ def make_journal_entry(report, category, rows, reversal_account, posting_date):
     gst_accounts = get_gst_accounts_by_type(report.company, "Input")
     remark = (
         _(
-            "ITC reversed under Rule 37(1) of the CGST Rules, 2017 for {0} invoice(s) not paid within 180 days of the invoice date, as per ITC Reversal and Reclaim for {1} {2}"
+            "ITC reversed under Rule 37(1) of the CGST Rules, 2017 for Purchase Invoice {0}, not paid within 180 days of the invoice date, as per ITC Reversal and Reclaim for {1} {2}"
         )
         if voucher_type == REVERSAL_VOUCHER_TYPE
         else _(
-            "ITC reclaimed under Rule 37(2) of the CGST Rules, 2017 for {0} invoice(s) paid to the supplier after the reversal, as per ITC Reversal and Reclaim for {1} {2}"
+            "ITC reclaimed under Rule 37(2) of the CGST Rules, 2017 for Purchase Invoice {0}, paid to the supplier after the reversal, as per ITC Reversal and Reclaim for {1} {2}"
         )
     )
 
@@ -259,35 +259,35 @@ def make_journal_entry(report, category, rows, reversal_account, posting_date):
             "company": report.company,
             "company_gstin": report.company_gstin,
             "posting_date": posting_date,
-            "user_remark": remark.format(len(rows), _(report.month), report.year),
+            "user_remark": remark.format(row["purchase_invoice"], _(report.month), report.year),
         }
     )
     if voucher_type == REVERSAL_VOUCHER_TYPE:
         journal_entry.ineligibility_reason = RECLAIMABLE_REVERSAL_TYPE
 
-    default_cost_center = frappe.get_cached_value("Company", report.company, "cost_center")
-    cost_center_totals = defaultdict(float)
-    for row in rows:
-        for tax_type, amount in row["amounts"][category].items():
-            if not amount:
-                continue
+    for tax_type, amount in row["amounts"][category].items():
+        if not amount:
+            continue
 
-            journal_entry.append(
-                "accounts",
-                {
-                    "account": gst_accounts[f"{tax_type}_account"],
-                    amount_field: amount,
-                    "reference_type": "Purchase Invoice",
-                    "reference_name": row["purchase_invoice"],
-                },
-            )
-            cost_center_totals[row["cost_center"] or default_cost_center] += amount
-
-    for cost_center, total in cost_center_totals.items():
         journal_entry.append(
             "accounts",
-            {"account": reversal_account, reversal_amount_field: flt(total, 2), "cost_center": cost_center},
+            {
+                "account": gst_accounts[f"{tax_type}_account"],
+                amount_field: amount,
+                "reference_type": "Purchase Invoice",
+                "reference_name": row["purchase_invoice"],
+            },
         )
+
+    journal_entry.append(
+        "accounts",
+        {
+            "account": reversal_account,
+            reversal_amount_field: flt(row["totals"][category], 2),
+            "cost_center": row["cost_center"]
+            or frappe.get_cached_value("Company", report.company, "cost_center"),
+        },
+    )
 
     journal_entry.insert()
     journal_entry._submit()
