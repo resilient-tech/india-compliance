@@ -30,7 +30,7 @@ frappe.query_reports["GSTR-3B Details"] = {
             label: __("Year"),
             fieldtype: "Select",
             reqd: 1,
-            default: get_default_option(),
+            default: india_compliance.last_month_period().year,
             options: get_options(),
         },
         {
@@ -38,7 +38,7 @@ frappe.query_reports["GSTR-3B Details"] = {
             label: __("Month or Quarter"),
             fieldtype: "Select",
             reqd: 1,
-            default: india_compliance.last_month_name(),
+            default: india_compliance.last_month_period().month,
             options: [
                 "Apr - Jun",
                 "Jul - Sep",
@@ -115,10 +115,6 @@ function custom_report_column_total(...args) {
     if (!AMOUNT_FIELDS.includes(column_field)) return;
 
     return india_compliance.get_inward_column_total(this.datamanager, column_field);
-}
-
-function get_default_option() {
-    return india_compliance.get_options_for_year("Monthly").current_year;
 }
 
 function get_options() {
