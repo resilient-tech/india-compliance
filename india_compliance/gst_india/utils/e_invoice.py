@@ -814,7 +814,7 @@ class EInvoiceData(GSTTransactionData):
 
     @cached_property
     def batch_expiry_dates(self):
-        batch_nos = {item.batch_no for item in self._items if item.get("batch_no")}
+        batch_nos = {item.batch_no for item in self.doc.items if item.get("batch_no")}
         if not batch_nos:
             return {}
 
