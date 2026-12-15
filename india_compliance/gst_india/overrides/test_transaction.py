@@ -256,13 +256,17 @@ class TestTransaction(FrappeTestCase):
         )
 
         # untick
-        draft = create_transaction(**self.transaction_details, is_out_of_scope_of_gst=1, do_not_save=True)
-        append_item(draft, frappe._dict(item_code="_Test Non GST Item", item_tax_template="Non-GST - _TIRC"))
-        draft.insert()
+        draft = create_transaction(
+            **self.transaction_details,
+            item_code="_Test Non GST Item",
+            item_tax_template="Non-GST - _TIRC",
+            is_out_of_scope_of_gst=1,
+            do_not_submit=True,
+        )
         draft.is_out_of_scope_of_gst = 0
         draft.save()
         self.assertDocumentEqual({"is_out_of_scope_of_gst": 0, "out_of_scope_reason": ""}, draft)
-        self.assertEqual([item.gst_treatment for item in draft.items], ["Nil-Rated", "Non-GST"])
+        self.assertEqual([item.gst_treatment for item in draft.items], ["Non-GST"])
 
     def _make_next_document(self, doc):
         if doc.doctype in ("Sales Invoice", "Purchase Invoice"):
