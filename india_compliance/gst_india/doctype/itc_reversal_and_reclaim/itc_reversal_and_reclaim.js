@@ -471,9 +471,18 @@ function open_gstr3b_report(frm) {
         year: frm.doc.year,
     };
 
-    frappe.db.get_value("GSTR 3B Report", filters, "name").then(({ message }) => {
+    frappe.db.get_value("GSTR 3B Report", filters, ["name", "filter_by"]).then(({ message }) => {
         if (message?.name) {
             frappe.set_route("Form", "GSTR 3B Report", message.name);
+            if (message.filter_by !== frm.doc.period_basis) {
+                frappe.show_alert({
+                    message: __("This GSTR 3B Report uses {0} instead of {1}", [
+                        __(message.filter_by),
+                        __(frm.doc.period_basis),
+                    ]),
+                    indicator: "orange",
+                });
+            }
             return;
         }
 
