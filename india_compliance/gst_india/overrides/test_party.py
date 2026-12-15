@@ -1,11 +1,7 @@
 from unittest.mock import patch
 
 import frappe
-<<<<<<< HEAD
-from frappe.tests.utils import FrappeTestCase
-=======
-from frappe.tests import IntegrationTestCase, change_settings
->>>>>>> d1d40d0 (perf: fetch GSTIN info only when party GSTIN or GST category changes)
+from frappe.tests.utils import FrappeTestCase, change_settings
 
 
 class TestUtils(FrappeTestCase):
