@@ -540,6 +540,7 @@ def get_import_history(
 
 
 @frappe.whitelist()
+@validate_gstin_permission
 def get_date_range_and_check_missing_documents(
     period: str,
     company: str | None = None,

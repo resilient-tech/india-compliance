@@ -611,6 +611,37 @@ class TestPurchaseReconciliationTool(IntegrationTestCase):
             self.assertEqual(list(result["date_range"]), date_range, period)
             self.assertEqual(result["has_missing_2b_documents"], expected, date_range)
 
+        # gstin access
+        test_user = frappe.get_doc("User", {"email": "test@example.com"}).name
+        user_permission = frappe.get_doc(
+            {
+                "doctype": "User Permission",
+                "user": test_user,
+                "allow": "Company",
+                "for_value": "_Test Indian Unregistered Company",
+            }
+        ).insert(ignore_permissions=True)
+        self.addCleanup(frappe.clear_cache, user=test_user)
+        self.addCleanup(user_permission.delete, ignore_permissions=True)
+        frappe.clear_cache(user=test_user)
+
+        with self.set_user(test_user), self.freeze_time("2031-12-20"):
+            for company_gstin in (gstin, "All"):
+                self.assertRaises(
+                    frappe.PermissionError,
+                    get_date_range_and_check_missing_documents,
+                    "Last Month",
+                    company,
+                    company_gstin,
+                )
+
+        user_permission.db_set("for_value", company)
+        frappe.clear_cache(user=test_user)
+
+        with self.set_user(test_user), self.freeze_time("2031-12-20"):
+            result = get_date_range_and_check_missing_documents("Last Month", company, gstin)
+        self.assertTrue(result["has_missing_2b_documents"])
+
     def test_itc_claim_period_deferred_on_rejected_ims(self):
         """
         Test ITC Claim Period is set to 'Deferred' when matched inward supply
