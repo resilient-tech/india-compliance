@@ -15,7 +15,8 @@ frappe.ui.form.on("GSTR 3B Report", {
 
         if (frm.doc.company && frm.is_new()) {
             india_compliance.set_gstin_options(frm, false, true).then((options) => {
-                if (options && options.length) frm.set_value("company_gstin", options[0]);
+                if (options && options.length && !frm.doc.company_gstin)
+                    frm.set_value("company_gstin", options[0]);
             });
         }
     },
@@ -78,6 +79,8 @@ frappe.ui.form.on("GSTR 3B Report", {
                 },
             });
         });
+
+        frm.add_custom_button(__("ITC Reversal and Reclaim"), () => open_itc_reversal_and_reclaim(frm));
     },
 
     company: async function (frm) {
@@ -90,6 +93,17 @@ frappe.ui.form.on("GSTR 3B Report", {
         frm.set_value("company_gstin", options[0]);
     },
 });
+
+function open_itc_reversal_and_reclaim(frm) {
+    frappe.route_options = {
+        company: frm.doc.company,
+        company_gstin: frm.doc.company_gstin,
+        month: frm.doc.month_or_quarter,
+        year: frm.doc.year,
+        period_basis: frm.doc.filter_by,
+    };
+    frappe.set_route("Form", "ITC Reversal and Reclaim");
+}
 
 function open_download(method) {
     if (!window.open(frappe.urllib.get_full_url(`/api/method/${method}`))) {
@@ -131,7 +145,7 @@ function append_form(frm) {
 function set_options_for_year_month(frm) {
     frm.set_df_property("year", "options", india_compliance.get_options_for_year());
 
-    if (!frm.is_new()) return;
+    if (!frm.is_new() || frm.doc.company_gstin) return;
 
     const { month, year } = india_compliance.last_month_period();
 
