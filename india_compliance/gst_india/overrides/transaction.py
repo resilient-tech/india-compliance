@@ -2068,6 +2068,22 @@ def update_valuation_rate(doc, method=None):
         doc.update_valuation_rate()
 
 
+def before_mapping(target_doc, method=None, source_doc=None, table_maps=None):
+    # Get Items From maps sources one by one, and the last one's tick would win for every item
+    if (
+        any(item.item_code for item in target_doc.get("items") or [])
+        and target_doc.meta.has_field("is_out_of_scope_of_gst")
+        and source_doc.meta.has_field("is_out_of_scope_of_gst")
+        and cint(target_doc.is_out_of_scope_of_gst) != cint(source_doc.is_out_of_scope_of_gst)
+    ):
+        frappe.throw(
+            _("Documents in and out of scope of GST can't be combined. Make a separate {0} for each.").format(
+                _(target_doc.doctype)
+            ),
+            title=_("Different Scope of GST"),
+        )
+
+
 def after_mapping(target_doc, method=None, source_doc=None):
     if not source_doc:
         return

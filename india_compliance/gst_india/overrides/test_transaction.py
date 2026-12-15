@@ -224,6 +224,19 @@ class TestTransaction(FrappeTestCase):
         )
         self.assertDocumentEqual({"gst_treatment": "Out of Scope"}, next_doc.items[0])
 
+        # no mixed sources
+        if self.doctype not in ("Sales Invoice", "Purchase Invoice"):
+            combined = self._make_next_document(
+                create_transaction(**self.transaction_details, is_in_state=True)
+            )
+            self.assertRaisesRegex(
+                frappe.exceptions.ValidationError,
+                re.compile(r"in and out of scope of GST can't be combined"),
+                self._make_next_document,
+                doc,
+                combined,
+            )
+
         # returns follow original
         if doc.meta.has_field("return_against"):
             for original, tick in (
@@ -268,7 +281,7 @@ class TestTransaction(FrappeTestCase):
         self.assertDocumentEqual({"is_out_of_scope_of_gst": 0, "out_of_scope_reason": ""}, draft)
         self.assertEqual([item.gst_treatment for item in draft.items], ["Non-GST"])
 
-    def _make_next_document(self, doc):
+    def _make_next_document(self, doc, target_doc=None):
         if doc.doctype in ("Sales Invoice", "Purchase Invoice"):
             return make_return_doc(doc.doctype, doc.name)
 
@@ -279,7 +292,7 @@ class TestTransaction(FrappeTestCase):
             "Supplier Quotation": make_purchase_order_from_supplier_quotation,
             "Purchase Order": make_purchase_receipt,
             "Purchase Receipt": make_purchase_invoice,
-        }[doc.doctype](doc.name)
+        }[doc.doctype](doc.name, target_doc)
 
         next_doc.update(
             {
