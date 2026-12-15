@@ -425,7 +425,13 @@ class ITCReversalAndReclaim {
                     options: "Account",
                     reqd: 1,
                     get_query: () => ({
-                        filters: { company: frm.doc.company, is_group: 0, name: ["not in", gst_accounts] },
+                        filters: {
+                            company: frm.doc.company,
+                            is_group: 0,
+                            name: ["not in", gst_accounts],
+                            account_currency: ["in", [erpnext.get_currency(frm.doc.company), ""]],
+                            account_type: ["not in", ["Receivable", "Payable"]],
+                        },
                     }),
                 },
                 {
