@@ -239,6 +239,24 @@ class TestGSTR2b(TestGSTRMixin, FrappeTestCase):
             doc,
         )
 
+        # the supplier amends the same note again in a later month
+        original = self.get_doc(GSTRCategory.CDNR)
+        supplier = self.test_data["data"]["docdata"]["cdnra"][0]
+        docdata = {"cdnra": [{**supplier, "nt": [{**supplier["nt"][0], "ntnum": "533515-A2"}]}]}
+        save_gstr_2b(
+            self.gstin,
+            "042020",
+            frappe._dict(
+                data=frappe._dict(gstin=self.gstin, gendt=self.test_data["data"]["gendt"], docdata=docdata)
+            ),
+        )
+
+        latest = self.get_doc(GSTRCategory.CDNRA, bill_no="533515-A2")
+        original.reload()
+        doc.reload()
+        self.assertEqual(original.link_name, latest.name)
+        self.assertEqual((doc.match_status, doc.link_name), ("Amended", latest.name))
+
     def test_gstr2b_isd(self):
         doc = self.get_doc(GSTRCategory.ISD, supplier_gstin="16DEFPS8555D1Z7")
         self.assertDocumentEqual(
