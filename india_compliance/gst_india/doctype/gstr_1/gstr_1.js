@@ -1219,8 +1219,10 @@ class TabManager {
 
     setup_footer_actions(wrapper) {
         const me = this;
+        // runs on every render; without unbinding, one click would toggle once per earlier render
+        $(wrapper).off("click.footer_actions");
         ["expand", "collapse"].forEach((action) => {
-            $(wrapper).on("click", `.${action}`, function (e) {
+            $(wrapper).on("click.footer_actions", `.${action}`, function (e) {
                 e.preventDefault();
                 me.datatable.datatable.rowmanager[`${action}AllNodes`]();
                 $(wrapper).find("[data-action=collapse_all_rows]").toggle();
@@ -3174,9 +3176,9 @@ function set_options_for_month_or_quarter(frm) {
      * @param {Object} frm
      */
 
-    const today = new Date();
-    const current_year = String(today.getFullYear());
-    const current_month_idx = today.getMonth();
+    const today = moment(frappe.datetime.get_today());
+    const current_year = String(today.year());
+    const current_month_idx = today.month();
     let options;
 
     if (!frm.doc.year) frm.doc.year = current_year;
@@ -3265,7 +3267,6 @@ function refresh_filing_preference(frm) {
 }
 
 function set_options_for_year(frm) {
-    const { options, current_year } = india_compliance.get_options_for_year(frm.doc.filing_preference);
-    frm.get_field("year").set_data(options);
-    frm.set_value("year", current_year);
+    frm.get_field("year").set_data(india_compliance.get_options_for_year());
+    frm.set_value("year", india_compliance.last_month_period().year);
 }

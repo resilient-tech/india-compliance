@@ -367,25 +367,6 @@ function set_out_of_scope_description(frm) {
     frm.set_df_property("is_out_of_scope_of_gst", "description", reason ? __(reason) : "");
 }
 
-function show_gst_invoice_no_banner(frm) {
-    frm.dashboard.clear_headline();
-    if (!is_invoice_no_validation_required(frm.doc.transaction_type || frm.doc.document_type)) return;
-
-    frm.dashboard.set_headline_alert(
-        `Naming Series should <strong>not</strong> exceed 16 characters for GST. <a href="https://docs.indiacompliance.app/docs/miscellaneous/transaction_validations#document-name" target="_blank">Know more</a>`,
-        "blue",
-    );
-}
-
-function is_invoice_no_validation_required(transaction_type) {
-    return (
-        transaction_type === "Sales Invoice" ||
-        (transaction_type === "Purchase Invoice" && gst_settings.enable_e_waybill_from_pi) ||
-        (transaction_type === "Delivery Note" && gst_settings.enable_e_waybill_from_dn) ||
-        (transaction_type === "Purchase Receipt" && gst_settings.enable_e_waybill_from_pr)
-    );
-}
-
 function set_virtual_fields(doctype) {
     frappe.ui.form.on(doctype, {
         refresh(frm) {

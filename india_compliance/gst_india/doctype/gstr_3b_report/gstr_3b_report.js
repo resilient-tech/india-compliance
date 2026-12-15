@@ -129,13 +129,12 @@ function append_form(frm) {
 }
 
 function set_options_for_year_month(frm) {
-    const { options, current_year } = india_compliance.get_options_for_year("Monthly");
-    frm.set_df_property("year", "options", options.slice(0, 3));
+    frm.set_df_property("year", "options", india_compliance.get_options_for_year());
 
     if (!frm.is_new()) return;
 
-    const last_month_name = india_compliance.last_month_name();
+    const { month, year } = india_compliance.last_month_period();
 
-    frm.set_value("year", current_year);
-    frm.set_value("month_or_quarter", last_month_name);
+    frm.set_value("year", year);
+    frm.set_value("month_or_quarter", month);
 }

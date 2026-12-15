@@ -31,8 +31,11 @@ class IMSReconciler(Reconciler):
         for row in self.CATEGORIES:
             filters["doc_type"], self.category = row.values()
 
-            purchases = PurchaseInvoice().get_unmatched(filters)
             inward_supplies = InwardSupply().get_unmatched(filters)
+            if not inward_supplies:
+                continue
+
+            purchases = PurchaseInvoice().get_unmatched(filters)
 
             # GSTIN Level matching
             self.reconcile_for_rules(GSTIN_RULES, purchases, inward_supplies)

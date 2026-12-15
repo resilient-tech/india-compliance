@@ -298,13 +298,17 @@ class GSTBalanceReport:
         return rows
 
     def get_gl_query(self):
+        # sum only rows the user may read, so User Permissions on Cost Center, Project etc. apply
         query = (
-            frappe.qb.from_(self.gl_entry)
-            .select(
-                self.gl_entry.account,
-                self.gl_entry.company_gstin,
-                Sum(self.gl_entry.debit).as_("debit"),
-                Sum(self.gl_entry.credit).as_("credit"),
+            frappe.qb.get_query(
+                "GL Entry",
+                fields=[
+                    self.gl_entry.account,
+                    self.gl_entry.company_gstin,
+                    Sum(self.gl_entry.debit).as_("debit"),
+                    Sum(self.gl_entry.credit).as_("credit"),
+                ],
+                ignore_permissions=False,
             )
             .where(self.gl_entry.is_cancelled == 0)
             .where(self.gl_entry.company == self.filters.company)
