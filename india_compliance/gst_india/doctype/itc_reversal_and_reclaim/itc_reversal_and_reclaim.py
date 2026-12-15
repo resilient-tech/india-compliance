@@ -284,14 +284,14 @@ def make_journal_entry(report, category, row, reversal_account, posting_date):
         journal_entry.ineligibility_reason = RECLAIMABLE_REVERSAL_TYPE
 
     dimension_fields = ("cost_center", "project", *get_accounting_dimensions())
-    tax_dimensions = {
-        tax.account_head: tuple(tax[field] for field in dimension_fields)
-        for tax in frappe.get_all(
-            "Purchase Taxes and Charges",
-            filters={"parenttype": "Purchase Invoice", "parent": row["purchase_invoice"]},
-            fields=["account_head", *dimension_fields],
-        )
-    }
+    tax_rows = defaultdict(list)
+    for tax in frappe.get_all(
+        "Purchase Taxes and Charges",
+        filters={"parenttype": "Purchase Invoice", "parent": row["purchase_invoice"]},
+        fields=["account_head", "base_tax_amount_after_discount_amount", *dimension_fields],
+        order_by="idx",
+    ):
+        tax_rows[tax.account_head].append(tax)
 
     reversal_amounts = defaultdict(float)
     for tax_type, amount in row["amounts"][category].items():
@@ -299,18 +299,18 @@ def make_journal_entry(report, category, row, reversal_account, posting_date):
             continue
 
         account = gst_accounts[f"{tax_type}_account"]
-        dimensions = tax_dimensions.get(account, (None,) * len(dimension_fields))
-        reversal_amounts[dimensions] += amount
-        journal_entry.append(
-            "accounts",
-            {
-                "account": account,
-                amount_field: amount,
-                "reference_type": "Purchase Invoice",
-                "reference_name": row["purchase_invoice"],
-                **dict(zip(dimension_fields, dimensions, strict=True)),
-            },
-        )
+        for dimensions, part in divide_among_tax_rows(amount, tax_rows[account], dimension_fields).items():
+            reversal_amounts[dimensions] += part
+            journal_entry.append(
+                "accounts",
+                {
+                    "account": account,
+                    amount_field: part,
+                    "reference_type": "Purchase Invoice",
+                    "reference_name": row["purchase_invoice"],
+                    **dict(zip(dimension_fields, dimensions, strict=True)),
+                },
+            )
 
     default_cost_center = frappe.get_cached_value("Company", report.company, "cost_center")
     for dimensions, amount in reversal_amounts.items():
@@ -325,3 +325,19 @@ def make_journal_entry(report, category, row, reversal_account, posting_date):
     journal_entry._submit()
 
     return journal_entry.name
+
+
+def divide_among_tax_rows(amount, tax_rows, dimension_fields):
+    total = sum(tax.base_tax_amount_after_discount_amount for tax in tax_rows)
+    if not total:
+        return {(None,) * len(dimension_fields): amount}
+
+    parts = defaultdict(float)
+    running_tax = divided = 0
+    for tax in tax_rows:
+        running_tax += tax.base_tax_amount_after_discount_amount
+        divided_so_far = flt(amount * running_tax / total, 2)
+        parts[tuple(tax[field] for field in dimension_fields)] += flt(divided_so_far - divided, 2)
+        divided = divided_so_far
+
+    return parts
