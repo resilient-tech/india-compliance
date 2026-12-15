@@ -5,7 +5,12 @@ frappe.ui.form.on("Journal Entry", {
         erpnext.journal_entry.is_link_used_as_reference_only = is_itc_invoice_link;
     },
     onload: (frm) => set_gstin_options(frm, frm.is_new()),
-    refresh: set_reference_name_query,
+    refresh(frm) {
+        set_reference_name_query(frm);
+        if (ITC_VOUCHER_TYPES.includes(frm.doc.voucher_type)) {
+            frm.remove_custom_button(__("Reverse Journal Entry"), __("Actions"));
+        }
+    },
     company: (frm) => set_gstin_options(frm, true),
 });
 
