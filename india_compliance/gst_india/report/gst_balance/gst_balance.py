@@ -7,8 +7,10 @@ from erpnext.accounts.doctype.accounting_dimension.accounting_dimension import (
     get_dimension_with_children,
 )
 from frappe import _
+from frappe.desk.reportview import build_match_conditions
 from frappe.query_builder.functions import Sum
 from frappe.utils import cstr
+from pypika.terms import Bracket, LiteralValue
 
 from india_compliance.gst_india.utils import (
     get_all_gst_accounts,
@@ -311,6 +313,10 @@ class GSTBalanceReport:
             .where(self.gl_entry.account.isin(self.gst_accounts))
             .groupby(self.gl_entry.account, self.gl_entry.company_gstin)
         )
+
+        # sum only rows the user may read, so User Permissions on Cost Center, Project etc. apply
+        if match_conditions := build_match_conditions("GL Entry"):
+            query = query.where(Bracket(LiteralValue(match_conditions)))
 
         query = self.prepare_conditions(query)
 

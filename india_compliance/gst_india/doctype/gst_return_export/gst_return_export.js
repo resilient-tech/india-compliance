@@ -101,7 +101,8 @@ function set_realtime_listeners(frm) {
 
     frappe.realtime.on(DOWNLOAD_MESSAGE, (message) => {
         frm.dashboard.hide();
-        if (message.indicator) frm.sync_incomplete = true;
+        // msgprint colours an uncoloured message blue, on the object both forms' listeners share
+        if (["orange", "red"].includes(message.indicator)) frm.sync_incomplete = true;
         frappe.msgprint(message);
     });
 

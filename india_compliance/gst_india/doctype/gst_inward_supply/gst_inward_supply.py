@@ -175,7 +175,7 @@ def update_docs_for_amendment(doc):
             frappe.db.set_value("GST Inward Supply", original.name, "link_name", doc.name)
 
             # new original
-            original = frappe.db.get_value("GST Inward Supply", original.link_name, fields)
+            original = frappe.db.get_value("GST Inward Supply", original.link_name, fields, as_dict=True)
 
         if original.match_status == "Amended":
             return

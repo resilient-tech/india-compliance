@@ -22,6 +22,7 @@ from india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_re
     AutoReconcile,
     BuildExcel,
     generate_excel_attachment,
+    get_date_range_and_check_missing_documents,
 )
 from india_compliance.gst_india.utils.gstr_2 import save_gstr_2b
 from india_compliance.gst_india.utils.itc_claim import (
@@ -583,6 +584,61 @@ class TestPurchaseReconciliationTool(FrappeTestCase):
                 history = tool.get_import_history("24AAQCA8719H1ZC", "GSTR2b", date_range)
 
             self.assertEqual(history["pending_download"], expected, f"today {today}, range {date_range}")
+
+    def test_missing_2b_alert_follows_custom_dates(self):
+        gstin = "24AAQCA8719H1ZC"
+        company = "_Test Indian Registered Company"
+        save_gstr_2b(gstin, "102031", frappe._dict(data=frappe._dict(gstin=gstin, docdata={})))
+
+        for period, date_range, expected in (
+            ("Custom", ["2031-10-01", "2031-11-30"], True),
+            ("Custom", ["2031-10-01", "2031-10-31"], False),
+            ("Custom", ["2031-10-01", None], None),
+            ("Last Month", [None, None], True),
+        ):
+            with self.freeze_time("2031-12-20"):
+                result = get_date_range_and_check_missing_documents(period, company, gstin, *date_range)
+
+            if expected is None:
+                self.assertIsNone(result, date_range)
+                continue
+
+            if period != "Custom":
+                date_range = [datetime.date(2031, 11, 1), datetime.date(2031, 11, 30)]
+
+            self.assertEqual(list(result["date_range"]), date_range, period)
+            self.assertEqual(result["has_missing_2b_documents"], expected, date_range)
+
+        # gstin access
+        test_user = frappe.get_doc("User", {"email": "test@example.com"}).name
+        user_permission = frappe.get_doc(
+            {
+                "doctype": "User Permission",
+                "user": test_user,
+                "allow": "Company",
+                "for_value": "_Test Indian Unregistered Company",
+            }
+        ).insert(ignore_permissions=True)
+        self.addCleanup(frappe.clear_cache, user=test_user)
+        self.addCleanup(user_permission.delete, ignore_permissions=True)
+        frappe.clear_cache(user=test_user)
+
+        with self.set_user(test_user), self.freeze_time("2031-12-20"):
+            for company_gstin in (gstin, "All"):
+                self.assertRaises(
+                    frappe.PermissionError,
+                    get_date_range_and_check_missing_documents,
+                    "Last Month",
+                    company,
+                    company_gstin,
+                )
+
+        user_permission.db_set("for_value", company)
+        frappe.clear_cache(user=test_user)
+
+        with self.set_user(test_user), self.freeze_time("2031-12-20"):
+            result = get_date_range_and_check_missing_documents("Last Month", company, gstin)
+        self.assertTrue(result["has_missing_2b_documents"])
 
     def test_itc_claim_period_deferred_on_rejected_ims(self):
         """

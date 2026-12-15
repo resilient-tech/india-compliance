@@ -35,6 +35,10 @@ class IneligibleITC:
         # eagerly scans every warehouse of the company on each transaction.
         return get_warehouse_account_map(self.doc.company)
 
+    @cached_property
+    def stock_items(self):
+        return self.doc.get_stock_items()
+
     def update_valuation_rate(self):
         """
         Updates Valuation Rate for each item row
@@ -82,7 +86,6 @@ class IneligibleITC:
 
     def update_item_ineligibility(self):
         self.doc._has_ineligible_itc_items = False
-        stock_items = self.doc.get_stock_items()
 
         self.tax_account_dict = {
             row.gst_tax_type: row.account_head for row in self.doc.taxes if row.gst_tax_type
@@ -99,10 +102,12 @@ class IneligibleITC:
 
             self.update_ineligible_taxes(item)
 
-            if item._ineligible_tax_amount:
-                self.doc._has_ineligible_itc_items = True
+            if not item._ineligible_tax_amount:
+                continue
 
-            if item.item_code in stock_items and self.is_perpetual:
+            self.doc._has_ineligible_itc_items = True
+
+            if self.is_perpetual and item.item_code in self.stock_items:
                 item._is_stock_item = True
 
     def update_item_gl_entries(self, item):

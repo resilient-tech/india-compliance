@@ -5,6 +5,7 @@ from unittest.mock import patch
 import frappe
 import responses
 import time_machine
+from erpnext.accounts.doctype.account.test_account import create_account
 from erpnext.controllers.sales_and_purchase_return import make_return_doc
 from frappe.desk.notifications import get_open_count
 from frappe.tests.utils import FrappeTestCase, change_settings
@@ -201,6 +202,24 @@ class TestEInvoice(EInvoiceTestMixin, FrappeTestCase):
             EInvoiceData(si).get_data(),
         )
 
+        # USD invoice on a USD receivable: amount due still goes in INR
+        si = create_sales_invoice(
+            **test_data.get("kwargs"),
+            currency="USD",
+            conversion_rate=100,
+            debit_to=create_account(
+                account_name="Debtors USD",
+                account_type="Receivable",
+                parent_account="Accounts Receivable - _TIRC",
+                company="_Test Indian Registered Company",
+                account_currency="USD",
+            ),
+            qty=10,
+            do_not_submit=True,
+        )
+        self.assertEqual(si.outstanding_amount, 1000)
+        self.assertEqual(EInvoiceData(si).get_data()["PayDtls"]["PaymtDue"], 100000)
+
     @change_settings("GST Settings", {"sandbox_mode": 1})
     def test_e_invoice_ship_to_gstin_in_sandbox(self):
         """In sandbox (Bill To-Ship To), ShipDtls.Gstin is mandatory:
@@ -233,6 +252,37 @@ class TestEInvoice(EInvoiceTestMixin, FrappeTestCase):
         data = EInvoiceData(si).get_data()
         self.assertEqual(data["ShipDtls"]["Gstin"], "02AMBPG7773M002")
         self.assertNotEqual(data["ShipDtls"]["Gstin"], data["BuyerDtls"]["Gstin"])
+
+    def test_batch_details_in_item_list(self):
+        # setup
+        frappe.get_doc(
+            doctype="Item",
+            item_code="_Test Batch Item",
+            item_group="All Item Groups",
+            stock_uom="Nos",
+            gst_hsn_code="61149090",
+            is_stock_item=1,
+            has_batch_no=1,
+        ).insert()
+
+        with_expiry, without_expiry = (
+            frappe.get_doc(
+                doctype="Batch", batch_id=batch_id, item="_Test Batch Item", expiry_date=expiry_date
+            )
+            .insert()
+            .name
+            for batch_id, expiry_date in (("_TEST-BATCH-1", "2030-03-31"), ("_TEST-BATCH-2", None))
+        )
+
+        si = create_sales_invoice(item_code="_Test Batch Item", is_in_state=True, do_not_save=True)
+        si.items[0].batch_no = with_expiry
+        si.append("items", dict(si.items[0].as_dict(), name=None, idx=None, qty=2, batch_no=without_expiry))
+        si.insert()
+
+        # check
+        item_list = EInvoiceData(si).get_data()["ItemList"]
+        self.assertEqual(item_list[0]["BchDtls"], {"Nm": with_expiry, "ExpDt": "31/03/2030"})
+        self.assertEqual(item_list[1]["BchDtls"], {"Nm": without_expiry})
 
     def test_progressive_item_tax_amount(self):
         test_data = self.e_invoice_test_data.goods_item_with_ewaybill
