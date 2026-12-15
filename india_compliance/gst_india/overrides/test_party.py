@@ -17,7 +17,7 @@ class TestUtils(IntegrationTestCase):
     )
     @patch("india_compliance.gst_india.utils.gstin_info.PublicAPI")
     def test_gstin_info_fetched_only_when_gstin_or_category_changes(self, public_api):
-        """A party re-save without a GSTIN or GST Category change must not call the GSTIN API again."""
+        # create
         get_gstin_info = public_api.return_value.get_gstin_info
         get_gstin_info.return_value = frappe._dict(gstin="24AUTPV8831F1ZZ", dty="Composition", sts="Active")
 
@@ -28,17 +28,20 @@ class TestUtils(IntegrationTestCase):
         self.assertEqual(party.gst_category, "Registered Composition")
         self.assertEqual(get_gstin_info.call_count, 1)
 
+        # re-save
         party.customer_details = "Re-saved without a GSTIN change"
         party.save()
         self.assertEqual(party.gst_category, "Registered Composition")
         self.assertEqual(get_gstin_info.call_count, 1)
 
+        # change GSTIN
         get_gstin_info.return_value = frappe._dict(gstin="24AAUPV7468F1ZW", dty="Regular", sts="Active")
         party.gstin = "24AAUPV7468F1ZW"
         party.save()
         self.assertEqual(party.gst_category, "Registered Regular")
         self.assertEqual(get_gstin_info.call_count, 2)
 
+        # change category
         party.gst_category = "SEZ"
         party.save()
         self.assertEqual(party.gst_category, "Registered Regular")
