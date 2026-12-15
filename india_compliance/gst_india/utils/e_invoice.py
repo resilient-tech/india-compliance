@@ -1,4 +1,5 @@
 import json
+from functools import cached_property
 
 import frappe
 import jwt
@@ -811,6 +812,21 @@ class EInvoiceData(GSTTransactionData):
         validate_e_invoice_doctype(doc.doctype)
         self.is_self_invoice = is_rcm_self_invoice(doc)
 
+    @cached_property
+    def batch_expiry_dates(self):
+        batch_nos = {item.batch_no for item in self._items if item.get("batch_no")}
+        if not batch_nos:
+            return {}
+
+        return dict(
+            frappe.get_all(
+                "Batch",
+                filters={"name": ("in", batch_nos)},
+                fields=["name", "expiry_date"],
+                as_list=True,
+            )
+        )
+
     def get_data(self):
         self.validate_transaction()
         self.set_transaction_details()
@@ -855,11 +871,12 @@ class EInvoiceData(GSTTransactionData):
         )
 
         if batch_no := self.sanitize_value(item.batch_no, max_length=20, truncate=False):
-            batch_expiry_date = frappe.db.get_value("Batch", item.batch_no, "expiry_date")
             item_details.update(
                 {
                     "batch_no": batch_no,
-                    "batch_expiry_date": format_date(batch_expiry_date, self.DATE_FORMAT),
+                    "batch_expiry_date": format_date(
+                        self.batch_expiry_dates.get(item.batch_no), self.DATE_FORMAT
+                    ),
                 }
             )
 
