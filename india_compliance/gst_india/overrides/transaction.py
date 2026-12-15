@@ -450,6 +450,7 @@ class GSTAccounts:
         - Intra-State supplies should not have IGST account
         - If Intra-State, ensure both CGST and SGST accounts are used
         """
+<<<<<<< HEAD
         if self.is_sales_transaction:
             company_address_field = "company_address"
         elif self.doc.doctype == "Stock Entry":
@@ -459,6 +460,10 @@ class GSTAccounts:
 
         company_gst_category = frappe.db.get_value(
             "Address", self.doc.get(company_address_field), "gst_category"
+=======
+        company_gst_category = frappe.get_cached_value(
+            "Address", self.doc.get(self._company_address_field), "gst_category"
+>>>>>>> 6735125 (perf: read company address GST category from cache)
         )
 
         if company_gst_category == "SEZ":
