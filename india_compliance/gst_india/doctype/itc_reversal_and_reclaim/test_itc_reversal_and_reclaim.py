@@ -182,7 +182,7 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
             self.assertEqual(self.summary("August")[ALREADY_RECLAIMED]["total"], 9)
 
     def test_create_journal_entry_rejects_invalid_input(self):
-        """Entries post outside the report month, with no invoice, or against a GST account."""
+        """Entries post outside the report month, with no invoice, or against a GST, foreign-currency or Payable account."""
         invoice = self.make_invoice()
 
         with time_machine.travel("2025-07-15", tick=False):
@@ -206,6 +206,30 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
                     get_all_gst_accounts(COMPANY)[0],
                     "2025-07-15",
                 )
+
+            foreign_account = frappe.get_doc(
+                {
+                    "doctype": "Account",
+                    "account_name": "ITC Reversal USD",
+                    "parent_account": frappe.db.get_value(
+                        "Account", {"company": COMPANY, "is_group": 1, "root_type": "Expense"}
+                    ),
+                    "company": COMPANY,
+                    "account_currency": "USD",
+                }
+            ).insert()
+            for account in (foreign_account.name, "Creditors - _TIRC"):
+                with self.assertRaisesRegex(frappe.ValidationError, "must not be a Receivable or Payable"):
+                    create_journal_entry(
+                        COMPANY,
+                        self.gstin,
+                        "July",
+                        "2025",
+                        REVERSAL_REQUIRED,
+                        [invoice.name],
+                        account,
+                        "2025-07-15",
+                    )
 
     def test_each_invoice_gets_its_own_journal_entry(self):
         """Invoices share one Journal Entry, or an entry's reversal account row ignores the invoice's cost center."""
