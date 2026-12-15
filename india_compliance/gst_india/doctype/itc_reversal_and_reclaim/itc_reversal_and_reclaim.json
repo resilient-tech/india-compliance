@@ -12,6 +12,7 @@
   "month",
   "column_break_period_basis",
   "period_basis",
+  "include_ignored_invoices",
   "data_section",
   "tabs_html",
   "tabs_empty_state"
@@ -62,6 +63,12 @@
    "label": "ITC Month Based On",
    "options": "ITC Claim Period\nPosting Date",
    "reqd": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "include_ignored_invoices",
+   "fieldtype": "Check",
+   "label": "Include Ignored Invoices"
   },
   {
    "fieldname": "data_section",
