@@ -1550,10 +1550,10 @@ class ItemGSTTreatment:
                 item.gst_treatment = "Nil-Rated"
 
     def update_gst_treatment_map(self):
-        item_templates = set()
-
-        for item in self._items:
-            item_templates.add(item.item_tax_template)
+        self.gst_treatment_map = frappe._dict()
+        item_templates = {item.item_tax_template for item in self._items if item.item_tax_template}
+        if not item_templates:
+            return
 
         self.gst_treatment_map = frappe._dict(
             frappe.get_all(
