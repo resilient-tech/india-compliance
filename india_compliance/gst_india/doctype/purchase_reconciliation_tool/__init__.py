@@ -833,8 +833,11 @@ class Reconciler(BaseReconciliation):
 
         for doc_type, is_return in DOC_TYPES_BY_CATEGORY.get(category, ((None, 0),)):
             # GSTIN Level matching
-            purchases = self.get_unmatched_purchase_or_bill_of_entry(category, is_return)
             inward_supplies = self.get_unmatched_inward_supply(category, amended_category, doc_type)
+            if not inward_supplies:
+                continue
+
+            purchases = self.get_unmatched_purchase_or_bill_of_entry(category, is_return)
             self.reconcile_for_rules(GSTIN_RULES, purchases, inward_supplies)
 
             # GST is not reported in 2A for IMPG, and for ISD both sides are same-PAN by
