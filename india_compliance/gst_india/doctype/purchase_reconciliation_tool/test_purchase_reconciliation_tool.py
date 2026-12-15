@@ -22,6 +22,7 @@ from india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_re
     AutoReconcile,
     BuildExcel,
     generate_excel_attachment,
+    get_date_range_and_check_missing_documents,
 )
 from india_compliance.gst_india.utils.gstr_2 import save_gstr_2b
 from india_compliance.gst_india.utils.itc_claim import (
@@ -588,28 +589,27 @@ class TestPurchaseReconciliationTool(IntegrationTestCase):
 
     def test_missing_2b_alert_follows_custom_dates(self):
         gstin = "24AAQCA8719H1ZC"
+        company = "_Test Indian Registered Company"
         save_gstr_2b(gstin, "102031", frappe._dict(data=frappe._dict(gstin=gstin, docdata={})))
-        tool = frappe.get_doc("Purchase Reconciliation Tool").update(
-            {"company": "_Test Indian Registered Company", "company_gstin": gstin}
-        )
 
-        for date_range, missing in (
-            (["2031-10-01", "2031-11-30"], True),
-            (["2031-10-01", "2031-10-31"], False),
+        for period, date_range, expected in (
+            ("Custom", ["2031-10-01", "2031-11-30"], True),
+            ("Custom", ["2031-10-01", "2031-10-31"], False),
+            ("Custom", ["2031-10-01", None], None),
+            ("Last Month", [None, None], True),
         ):
-            tool.update({"from_date": date_range[0], "to_date": date_range[1]})
             with self.freeze_time("2031-12-20"):
-                self.assertEqual(tool.get_date_range_and_check_missing_documents("Custom"), date_range)
+                result = get_date_range_and_check_missing_documents(period, company, gstin, *date_range)
 
-            self.assertEqual(bool(tool.get_onload().has_missing_2b_documents), missing, date_range)
+            if expected is None:
+                self.assertIsNone(result, date_range)
+                continue
 
-        # incomplete Custom dates, or dates left from Custom under another period, are not checked
-        for period, to_date in (("Custom", None), ("", "2031-11-30")):
-            tool.update({"from_date": "2031-10-01", "to_date": to_date})
-            with self.freeze_time("2031-12-20"):
-                self.assertIsNone(tool.get_date_range_and_check_missing_documents(period), period)
+            if period != "Custom":
+                date_range = [datetime.date(2031, 11, 1), datetime.date(2031, 11, 30)]
 
-            self.assertFalse(tool.get_onload().has_missing_2b_documents, period)
+            self.assertEqual(list(result["date_range"]), date_range, period)
+            self.assertEqual(result["has_missing_2b_documents"], expected, date_range)
 
     def test_itc_claim_period_deferred_on_rejected_ims(self):
         """
