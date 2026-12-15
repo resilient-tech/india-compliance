@@ -198,7 +198,7 @@ def create_journal_entry(
     reversal_account: str,
     posting_date: str,
     period_basis: str = CLAIM_PERIOD_BASIS,
-) -> list[str]:
+) -> dict:
     if category not in ACTIONS:
         frappe.throw(_("Invalid action {0}").format(category))
 
@@ -244,16 +244,24 @@ def create_journal_entry(
     if reversal_account in get_all_gst_accounts(report.company):
         frappe.throw(_("Reversal Account cannot be a GST account"), title=_("Invalid Reversal Account"))
 
-    rows = [
+    due_rows = [
         row
-        for row in leave_out_ignored(
-            get_rows_for_period_basis(
-                get_invoice_rows(report, invoice_names=invoices, for_update=True), report.period_basis
-            )
+        for row in get_rows_for_period_basis(
+            get_invoice_rows(report, invoice_names=invoices, for_update=True), report.period_basis
         )
         if row["totals"][category]
     ]
+    rows = [row for row in leave_out_ignored(due_rows) if row["totals"][category]]
+    ignored_invoices = len(due_rows) - len(rows)
     if not rows:
+        if ignored_invoices:
+            frappe.throw(
+                _(
+                    "Nothing to post: {0} of the selected invoice(s) are ignored for ITC reversal. Regenerate the report to see the latest figures."
+                ).format(ignored_invoices),
+                title=_("No Amount Due"),
+            )
+
         frappe.throw(_("Nothing to post for the selected invoices"), title=_("No Amount Due"))
 
     journal_entries = [
@@ -261,7 +269,7 @@ def create_journal_entry(
     ]
     enqueue_generation(report)
 
-    return journal_entries
+    return {"journal_entries": journal_entries, "ignored_invoices": ignored_invoices}
 
 
 def make_journal_entry(report, category, row, reversal_account, posting_date):

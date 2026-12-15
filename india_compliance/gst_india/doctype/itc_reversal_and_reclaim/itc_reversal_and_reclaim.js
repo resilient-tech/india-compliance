@@ -421,7 +421,7 @@ class ITCReversalAndReclaim {
 
         frappe.confirm(
             __(
-                "Ignore {0} invoice(s) for ITC reversal? They will no longer show under Reversal Required. To bring one back, untick Ignore for ITC Reversal on the Purchase Invoice.",
+                "Ignore {0} invoice(s) for ITC reversal? They will no longer show under Reversal Required. To bring one back, untick Ignore for ITC Reversal on the Purchase Invoice and regenerate the report.",
                 [rows.length],
             ),
             async () => {
@@ -514,12 +514,24 @@ class ITCReversalAndReclaim {
                 });
 
                 dialog.hide();
+                let message_text = __("{0} Journal Entry(s) created.", [message.journal_entries.length]);
+                if (message.ignored_invoices) {
+                    message_text +=
+                        " " +
+                        __("{0} selected invoice(s) were skipped as they are ignored for ITC reversal.", [
+                            message.ignored_invoices,
+                        ]);
+                }
+                message_text +=
+                    " " +
+                    __(
+                        "This report is being regenerated in the background. Regenerate the GSTR 3B Report for {0} {1} to see the latest figures.",
+                        [frm.doc.month, frm.doc.year],
+                    );
+
                 frappe.msgprint({
                     title: __("Journal Entries Created"),
-                    message: __(
-                        "{0} Journal Entry(s) created. This report is being regenerated in the background. Regenerate the GSTR 3B Report for {1} {2} to see the latest figures.",
-                        [message.length, frm.doc.month, frm.doc.year],
-                    ),
+                    message: message_text,
                     indicator: "green",
                 });
                 show_generation_in_process(frm);

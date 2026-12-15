@@ -156,7 +156,7 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
         self.pay(invoice, 59, "2025-03-01")
 
         with time_machine.travel("2025-08-05", tick=False):
-            [reversal] = self.post("July", REVERSAL_REQUIRED, invoice, "2025-07-31")
+            [reversal] = self.post("July", REVERSAL_REQUIRED, invoice, "2025-07-31")["journal_entries"]
             self.assertEqual(
                 frappe.db.get_value("Journal Entry", reversal, "user_remark"),
                 f"ITC reversed under Rule 37(1) of the CGST Rules, 2017 for Purchase Invoice {invoice.name}, not paid within 180 days of the invoice date, as per ITC Reversal and Reclaim for July 2025",
@@ -317,7 +317,7 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
                 invoices,
                 REVERSAL_ACCOUNT,
                 "2025-07-31",
-            )
+            )["journal_entries"]
 
         self.assertEqual(len(journal_entries), 4)
         expected_reversal_rows = (
@@ -350,7 +350,7 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
             )
 
     def test_ignored_invoice_is_left_out_of_reversal(self):
-        """An ignored invoice still shows as Reversal Required, can be reversed, leaves no trail, or can't be ignored in a filed month."""
+        """An ignored invoice still shows as Reversal Required, can be reversed, leaves no trail, or isn't counted when skipped."""
         invoice = self.make_invoice()
 
         with time_machine.travel("2025-08-05", tick=False):
@@ -373,9 +373,24 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
                     },
                 )
             )
-            self.assertRaises(
-                frappe.ValidationError, self.post, "July", REVERSAL_REQUIRED, invoice, "2025-07-31"
+            with self.assertRaisesRegex(
+                frappe.ValidationError, "1 of the selected invoice\\(s\\) are ignored"
+            ):
+                self.post("July", REVERSAL_REQUIRED, invoice, "2025-07-31")
+
+            other_invoice = self.make_invoice()
+            result = create_journal_entry(
+                COMPANY,
+                self.gstin,
+                "July",
+                "2025",
+                REVERSAL_REQUIRED,
+                [invoice.name, other_invoice.name],
+                REVERSAL_ACCOUNT,
+                "2025-07-31",
             )
+            self.assertEqual(len(result["journal_entries"]), 1)
+            self.assertEqual(result["ignored_invoices"], 1)
 
     def make_invoice(self):
         with time_machine.travel("2025-01-10", tick=False):
