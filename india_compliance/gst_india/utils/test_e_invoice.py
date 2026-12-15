@@ -44,6 +44,7 @@ from india_compliance.gst_india.utils.tests import (
     create_purchase_invoice,
     create_sales_invoice,
 )
+from india_compliance.tests.erpnext_test_utils import create_account
 
 
 class EInvoiceTestMixin:
@@ -200,6 +201,24 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
             test_data.get("request_data"),
             EInvoiceData(si).get_data(),
         )
+
+        # USD invoice on a USD receivable: amount due still goes in INR
+        si = create_sales_invoice(
+            **test_data.get("kwargs"),
+            currency="USD",
+            conversion_rate=100,
+            debit_to=create_account(
+                account_name="Debtors USD",
+                account_type="Receivable",
+                parent_account="Accounts Receivable - _TIRC",
+                company="_Test Indian Registered Company",
+                account_currency="USD",
+            ),
+            qty=10,
+            do_not_submit=True,
+        )
+        self.assertEqual(si.outstanding_amount, 1000)
+        self.assertEqual(EInvoiceData(si).get_data()["PayDtls"]["PaymtDue"], 100000)
 
     @change_settings("GST Settings", {"sandbox_mode": 1})
     def test_e_invoice_ship_to_gstin_in_sandbox(self):
