@@ -104,13 +104,13 @@ frappe.ui.form.on(DOCTYPE, {
 
     async company_gstin(frm) {
         render_empty_state(frm);
-        await fetch_date_range(frm, "get_date_range_and_check_missing_documents");
+        await fetch_date_range(frm);
         add_gstr2b_alert(frm);
     },
 
     async period(frm) {
         render_empty_state(frm);
-        await fetch_date_range(frm, "get_date_range_and_check_missing_documents");
+        await fetch_date_range(frm);
         set_date_range_description(frm);
         add_gstr2b_alert(frm);
     },
@@ -1223,15 +1223,25 @@ class EmailDialog {
     }
 }
 
-async function fetch_date_range(frm, method) {
-    const { period } = frm.doc;
+async function fetch_date_range(frm) {
+    const { company, company_gstin, period, from_date, to_date } = frm.doc;
     if (!period) return;
 
-    const { message } = await frm._call(method || "get_date_range", { period });
-    if (period == "Custom") return;
+    const { message } = await frappe.call({
+        method: `${RECO_MODULE}.get_date_range_and_check_missing_documents`,
+        args: { period, company, company_gstin, from_date, to_date },
+    });
 
-    frm.set_value("from_date", message[0]);
-    frm.set_value("to_date", message[1]);
+    // a later change has sent its own check
+    const { doc } = frm;
+    if (doc.company_gstin != company_gstin || doc.period != period) return;
+    if (period == "Custom" && (doc.from_date != from_date || doc.to_date != to_date)) return;
+
+    doc.__onload = { ...doc.__onload, has_missing_2b_documents: message?.has_missing_2b_documents };
+    if (!message || period == "Custom") return;
+
+    frm.set_value("from_date", message.date_range[0]);
+    frm.set_value("to_date", message.date_range[1]);
 }
 
 function set_date_range_description(frm) {
