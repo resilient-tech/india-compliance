@@ -26,7 +26,8 @@ class TestITCReversalAndReclaimAnalysis(IntegrationTestCase):
 
         self.pay(59, "2025-03-01")
         self.assertIsNone(self.row("2025-04-01", "2025-06-30"))
-        self.assertEqual(self.row("2025-07-01", "2025-07-31").reversal_required, 9)
+        july = self.row("2025-07-01", "2025-07-31")
+        self.assertEqual((july.reversal_required, july.currency), (9, "INR"))
 
         self.link(create_itc_reversal_journal_entry, "2025-07-31")
         july = self.row("2025-07-01", "2025-07-31")

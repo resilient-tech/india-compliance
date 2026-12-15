@@ -44,10 +44,13 @@ def execute(filters=None):
         rows = leave_out_ignored(rows)
 
     columns = get_columns(to_date, filters.include_ignored_invoices)
+    currency = frappe.get_cached_value("Company", filters.company, "default_currency")
     data = []
     for row in rows:
         row.update({frappe.scrub(category): total for category, total in row["totals"].items()})
-        data.append({column["fieldname"]: row[column["fieldname"]] for column in columns})
+        data.append(
+            {column["fieldname"]: row[column["fieldname"]] for column in columns} | {"currency": currency}
+        )
 
     return columns, data
 
@@ -72,12 +75,25 @@ def get_columns(to_date, with_is_ignored):
         {"fieldname": "bill_no", "label": _("Bill No"), "fieldtype": "Data", "width": 120},
         {"fieldname": "invoice_date", "label": _("Invoice Date"), "fieldtype": "Date", "width": 120},
         {"fieldname": "day_180", "label": _("ITC Due Date"), "fieldtype": "Date", "width": 120},
-        {"fieldname": "invoice_value", "label": _("Invoice Value"), "fieldtype": "Currency", "width": 130},
-        {"fieldname": "eligible_itc", "label": _("Eligible ITC"), "fieldtype": "Currency", "width": 130},
+        {
+            "fieldname": "invoice_value",
+            "label": _("Invoice Value"),
+            "fieldtype": "Currency",
+            "options": "currency",
+            "width": 130,
+        },
+        {
+            "fieldname": "eligible_itc",
+            "label": _("Eligible ITC"),
+            "fieldtype": "Currency",
+            "options": "currency",
+            "width": 130,
+        },
         {
             "fieldname": "unpaid_now",
             "label": _("Unpaid as on {0}").format(format_date(to_date)),
             "fieldtype": "Currency",
+            "options": "currency",
             "width": 180,
         },
     ]
@@ -91,6 +107,7 @@ def get_columns(to_date, with_is_ignored):
             "fieldname": frappe.scrub(category),
             "label": label,
             "fieldtype": "Currency",
+            "options": "currency",
             "width": 160,
         }
         for category, label in (
