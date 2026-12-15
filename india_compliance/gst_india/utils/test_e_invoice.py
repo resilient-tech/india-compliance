@@ -5,6 +5,7 @@ from unittest.mock import patch
 import frappe
 import responses
 import time_machine
+from erpnext.accounts.doctype.account.test_account import create_account
 from erpnext.controllers.sales_and_purchase_return import make_return_doc
 from frappe.desk.notifications import get_open_count
 from frappe.tests.utils import FrappeTestCase, change_settings
@@ -44,7 +45,6 @@ from india_compliance.gst_india.utils.tests import (
     create_purchase_invoice,
     create_sales_invoice,
 )
-from india_compliance.tests.erpnext_test_utils import create_account
 
 
 class EInvoiceTestMixin:
