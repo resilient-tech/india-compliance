@@ -2174,6 +2174,7 @@ class TestSpecificTransactions(IntegrationTestCase):
 
     @change_settings("GST Settings", {"validate_gstin_status": 1, "sandbox_mode": 1})
     def test_saved_gstin_status_is_validated(self):
+        # setup
         doc = create_transaction(doctype="Sales Invoice", do_not_save=True)
         party_gstin = frappe.db.get_value("Customer", doc.customer, "gstin")
         frappe.db.delete("GSTIN", party_gstin)
@@ -2185,8 +2186,10 @@ class TestSpecificTransactions(IntegrationTestCase):
             cancelled_date=add_days(today(), -1),
         ).insert()
 
+        # cancelled
         self.assertRaisesRegex(frappe.ValidationError, re.compile(r"is cancelled on"), doc.save)
 
+        # active
         gstin.db_set("status", "Active")
         doc.save()
         self.assertTrue(doc.name)
