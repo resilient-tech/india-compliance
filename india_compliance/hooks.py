@@ -206,6 +206,7 @@ doc_events = {
         "before_insert": "india_compliance.gst_india.overrides.transaction.clear_e_invoice_e_waybill_on_amend",
         "before_cancel": "india_compliance.gst_india.utils.e_waybill.before_cancel",
         "validate": "india_compliance.gst_india.overrides.delivery_note.validate",
+        "before_mapping": "india_compliance.gst_india.overrides.transaction.before_mapping",
         "after_mapping": "india_compliance.gst_india.overrides.transaction.after_mapping",
     },
     "Email Template": {
@@ -242,6 +243,7 @@ doc_events = {
         "before_insert": "india_compliance.gst_india.overrides.transaction.clear_e_invoice_e_waybill_on_amend",
         "on_submit": "india_compliance.gst_india.overrides.purchase_invoice.on_submit",
         "before_cancel": "india_compliance.gst_india.overrides.purchase_invoice.before_cancel",
+        "before_mapping": "india_compliance.gst_india.overrides.transaction.before_mapping",
         "after_mapping": "india_compliance.gst_india.overrides.transaction.after_mapping",
         "on_cancel": "india_compliance.gst_india.overrides.purchase_invoice.on_cancel",
         "on_update_after_submit": "india_compliance.gst_india.utils.e_invoice.set_e_invoice_status_after_submit",
@@ -252,6 +254,7 @@ doc_events = {
         ],
         "validate": ("india_compliance.gst_india.overrides.transaction.validate_transaction"),
         "before_update_after_submit": "india_compliance.gst_india.overrides.transaction.before_update_after_submit",
+        "before_mapping": "india_compliance.gst_india.overrides.transaction.before_mapping",
         "after_mapping": "india_compliance.gst_india.overrides.transaction.after_mapping",
     },
     "Purchase Order Item": {
@@ -271,6 +274,7 @@ doc_events = {
         ],
         "before_insert": "india_compliance.gst_india.overrides.transaction.clear_e_invoice_e_waybill_on_amend",
         "before_cancel": "india_compliance.gst_india.utils.e_waybill.before_cancel",
+        "before_mapping": "india_compliance.gst_india.overrides.transaction.before_mapping",
         "after_mapping": "india_compliance.gst_india.overrides.transaction.after_mapping",
     },
     "Sales Invoice": {
@@ -288,12 +292,14 @@ doc_events = {
         ],
         "before_insert": "india_compliance.gst_india.overrides.transaction.clear_e_invoice_e_waybill_on_amend",
         "before_cancel": ["india_compliance.gst_india.overrides.sales_invoice.before_cancel"],
+        "before_mapping": "india_compliance.gst_india.overrides.transaction.before_mapping",
         "after_mapping": "india_compliance.gst_india.overrides.transaction.after_mapping",
     },
     "Sales Order": {
         "before_validate": "india_compliance.gst_india.overrides.transaction.before_validate_transaction",
         "validate": ("india_compliance.gst_india.overrides.transaction.validate_transaction"),
         "before_update_after_submit": "india_compliance.gst_india.overrides.transaction.before_update_after_submit",
+        "before_mapping": "india_compliance.gst_india.overrides.transaction.before_mapping",
         "after_mapping": "india_compliance.gst_india.overrides.transaction.after_mapping",
     },
     "Sales Order Item": {
