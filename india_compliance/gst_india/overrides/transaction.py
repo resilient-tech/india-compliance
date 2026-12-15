@@ -1629,8 +1629,6 @@ def set_reverse_charge(doc):
     if not default_tax:
         return
 
-    template = get_taxes_and_charges("Purchase Taxes and Charges Template", default_tax) or []
-
     # compare accounts
     all_gst_accounts, applicable_gst_accounts = get_applicable_gst_accounts(
         doc.company,
@@ -1651,7 +1649,7 @@ def set_reverse_charge(doc):
         return
 
     doc.taxes_and_charges = default_tax
-    doc.set("taxes", template)
+    doc.set("taxes", get_taxes_and_charges("Purchase Taxes and Charges Template", default_tax) or [])
 
 
 def validate_gstin_status(gstin, doc):
