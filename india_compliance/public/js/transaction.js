@@ -362,8 +362,8 @@ function show_out_of_scope_reason(doctype) {
 }
 
 function set_out_of_scope_description(frm) {
-    // the reason field sits away in GST Details
-    const reason = frm.doc.is_out_of_scope_of_gst && frm.doc.out_of_scope_reason;
+    // the reason is set on save; a box the user can tick only ever reads Marked by User
+    const reason = frm.doc.is_out_of_scope_of_gst && (frm.doc.out_of_scope_reason || "Marked by User");
     frm.set_df_property("is_out_of_scope_of_gst", "description", reason ? __(reason) : "");
 }
 
