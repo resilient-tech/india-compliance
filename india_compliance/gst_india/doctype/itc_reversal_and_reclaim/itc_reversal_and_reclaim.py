@@ -210,8 +210,23 @@ def create_journal_entry(
     for invoice in invoices:
         frappe.has_permission("Purchase Invoice", "read", invoice, throw=True)
 
-    if frappe.get_cached_value("Account", reversal_account, "company") != report.company:
+    account = frappe.get_cached_value(
+        "Account", reversal_account, ("company", "account_currency", "account_type"), as_dict=True
+    )
+    if not account or account.company != report.company:
         frappe.throw(_("Account {0} does not belong to Company {1}").format(reversal_account, report.company))
+
+    company_currency = frappe.get_cached_value("Company", report.company, "default_currency")
+    if (account.account_currency or company_currency) != company_currency or account.account_type in (
+        "Receivable",
+        "Payable",
+    ):
+        frappe.throw(
+            _("Reversal Account must be in {0} and must not be a Receivable or Payable account").format(
+                company_currency
+            ),
+            title=_("Invalid Reversal Account"),
+        )
 
     if reversal_account in get_all_gst_accounts(report.company):
         frappe.throw(_("Reversal Account cannot be a GST account"), title=_("Invalid Reversal Account"))
