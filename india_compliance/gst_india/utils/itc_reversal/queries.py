@@ -15,7 +15,7 @@ POSTING_DATE_BASIS = "Posting Date"
 PERIOD_BASES = (CLAIM_PERIOD_BASIS, POSTING_DATE_BASIS)
 
 
-def get_invoices(report):
+def get_invoices(report, invoice_names=None, for_update=False):
     pi = frappe.qb.DocType("Purchase Invoice")
     taxes = frappe.qb.DocType("Purchase Taxes and Charges")
     invoice_date = IfNull(pi.bill_date, pi.posting_date)
@@ -38,6 +38,7 @@ def get_invoices(report):
             invoice_date.as_("invoice_date"),
             pi.posting_date,
             pi.itc_claim_period,
+            pi.cost_center,
             pi.base_grand_total,
             pi.base_rounded_total,
             pi.base_rounding_adjustment,
@@ -54,6 +55,12 @@ def get_invoices(report):
         .where(invoice_date <= add_days(report.month_end, -(PAYMENT_DAYS + 1)))
         .where(IfNull(pi.supplier_gstin, "").not_like(f"__{report.company_gstin[2:12]}%"))
     )
+
+    if invoice_names is not None:
+        query = query.where(pi.name.isin(invoice_names))
+
+    if for_update:
+        query = query.for_update()
 
     invoices = query.run(as_dict=True)
     for invoice in invoices:
@@ -106,7 +113,7 @@ def get_payments(names):
     return payments
 
 
-def get_itc_entries(names):
+def get_itc_entries(names, for_update=False):
     je = frappe.qb.DocType("Journal Entry")
     jea = frappe.qb.DocType("Journal Entry Account")
     query = (
@@ -129,6 +136,8 @@ def get_itc_entries(names):
         .where(jea.reference_name.isin(names))
         .where(IfNull(jea.gst_tax_type, "").isin(GST_TAX_TYPES))
     )
+    if for_update:
+        query = query.for_update()
 
     itc_entries = defaultdict(list)
     for row in query.run(as_dict=True):
