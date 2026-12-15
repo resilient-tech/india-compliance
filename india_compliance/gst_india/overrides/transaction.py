@@ -425,7 +425,7 @@ class GSTAccounts:
         - Intra-State supplies should not have IGST account
         - If Intra-State, ensure both CGST and SGST accounts are used
         """
-        company_gst_category = frappe.db.get_value(
+        company_gst_category = frappe.get_cached_value(
             "Address", self.doc.get(self._company_address_field), "gst_category"
         )
 
