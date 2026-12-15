@@ -6,6 +6,7 @@ from frappe.tests import IntegrationTestCase
 
 from india_compliance.gst_india.doctype.itc_reversal_and_reclaim.itc_reversal_and_reclaim import (
     create_journal_entry,
+    divide_among_tax_rows,
     generate_report,
     get_report,
     get_report_context,
@@ -231,8 +232,19 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
                         "2025-07-15",
                     )
 
+    def test_rounding_never_gives_a_tax_row_a_negative_part(self):
+        """Rounding each part alone pushes the last tax row below zero."""
+        tax_rows = [
+            frappe._dict(base_tax_amount_after_discount_amount=weight, cost_center=name)
+            for name, weight in (("a", 1), ("b", 1), ("c", 1), ("d", 0.0001))
+        ]
+        parts = divide_among_tax_rows(0.05, tax_rows, ("cost_center",))
+
+        self.assertTrue(all(part >= 0 for part in parts.values()))
+        self.assertAlmostEqual(sum(parts.values()), 0.05)
+
     def test_each_invoice_gets_its_own_journal_entry(self):
-        """Invoices share one Journal Entry, or its rows ignore the dimensions on the invoice's GST tax rows."""
+        """Invoices share one Journal Entry, or its rows ignore or misallocate the invoice's GST tax row dimensions."""
         cost_center = frappe.get_doc(
             {
                 "doctype": "Cost Center",
@@ -248,20 +260,50 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
         gst_accounts = get_gst_accounts_by_type(COMPANY, "Input")
         cgst, sgst = gst_accounts.cgst_account, gst_accounts.sgst_account
 
-        invoices = [self.make_invoice().name for _ in range(3)]
-        # tax row dimensions per invoice; the third sets only the header
+        invoices = [self.make_invoice().name for _ in range(4)]
+        # (account, cost center, project, tax amount) per tax row; the third invoice sets only
+        # the header, the fourth splits each account across two rows
         tax_rows = (
-            {cgst: (cost_center.name, project.name), sgst: (cost_center.name, project.name)},
-            {cgst: (cost_center.name, None), sgst: (main, None)},
-            {cgst: (main, None), sgst: (main, None)},
+            [(cgst, cost_center.name, project.name, 9), (sgst, cost_center.name, project.name, 9)],
+            [(cgst, cost_center.name, None, 9), (sgst, main, None, 9)],
+            [(cgst, main, None, 9), (sgst, main, None, 9)],
+            [
+                (cgst, cost_center.name, None, 6),
+                (cgst, main, None, 3),
+                (sgst, cost_center.name, None, 6),
+                (sgst, main, None, 3),
+            ],
         )
-        for invoice, accounts in zip(invoices, tax_rows, strict=True):
-            for account, (row_cost_center, row_project) in accounts.items():
-                frappe.db.set_value(
-                    "Purchase Taxes and Charges",
-                    {"parent": invoice, "account_head": account},
-                    {"cost_center": row_cost_center, "project": row_project},
-                )
+        for invoice, rows in zip(invoices, tax_rows, strict=True):
+            seen = set()
+            for index, (account, row_cost_center, row_project, amount) in enumerate(rows):
+                values = {
+                    "cost_center": row_cost_center,
+                    "project": row_project,
+                    "base_tax_amount_after_discount_amount": amount,
+                }
+                if account not in seen:
+                    frappe.db.set_value(
+                        "Purchase Taxes and Charges", {"parent": invoice, "account_head": account}, values
+                    )
+                    seen.add(account)
+                    continue
+
+                frappe.get_doc(
+                    {
+                        "doctype": "Purchase Taxes and Charges",
+                        "parent": invoice,
+                        "parenttype": "Purchase Invoice",
+                        "parentfield": "taxes",
+                        "idx": 10 + index,
+                        "charge_type": "Actual",
+                        "category": "Total",
+                        "add_deduct_tax": "Add",
+                        "account_head": account,
+                        "description": account,
+                        **values,
+                    }
+                ).db_insert()
         frappe.db.set_value("Purchase Invoice", invoices[2], "cost_center", cost_center.name)
 
         with time_machine.travel("2025-08-05", tick=False):
@@ -276,23 +318,27 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
                 "2025-07-31",
             )
 
-        self.assertEqual(len(journal_entries), 3)
+        self.assertEqual(len(journal_entries), 4)
         expected_reversal_rows = (
             [(cost_center.name, project.name, 18)],
             [(cost_center.name, None, 9), (main, None, 9)],
             [(main, None, 18)],
+            [(cost_center.name, None, 12), (main, None, 6)],
         )
-        for invoice, journal_entry, accounts, expected in zip(
+        for invoice, journal_entry, expected_gst_rows, expected in zip(
             invoices, journal_entries, tax_rows, expected_reversal_rows, strict=True
         ):
             rows = frappe.get_all(
                 "Journal Entry Account",
                 filters={"parent": journal_entry},
-                fields=["account", "reference_name", "cost_center", "project", "debit"],
+                fields=["account", "reference_name", "cost_center", "project", "credit", "debit"],
             )
             gst_rows = [row for row in rows if row.account != REVERSAL_ACCOUNT]
             self.assertEqual({row.reference_name for row in gst_rows}, {invoice})
-            self.assertEqual({row.account: (row.cost_center, row.project) for row in gst_rows}, accounts)
+            self.assertEqual(
+                sorted((row.account, row.cost_center, row.project, row.credit) for row in gst_rows),
+                sorted(expected_gst_rows),
+            )
             self.assertEqual(
                 sorted(
                     (row.cost_center, row.project, row.debit)
