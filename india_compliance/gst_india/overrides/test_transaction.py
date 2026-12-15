@@ -281,6 +281,15 @@ class TestTransaction(FrappeTestCase):
         self.assertDocumentEqual({"is_out_of_scope_of_gst": 0, "out_of_scope_reason": ""}, draft)
         self.assertEqual([item.gst_treatment for item in draft.items], ["Non-GST"])
 
+        # resave in scope
+        with change_settings("Accounts Settings", {"add_taxes_from_taxes_and_charges_template": 1}):
+            resaved = create_transaction(
+                **self.transaction_details, is_out_of_scope_of_gst=1, do_not_submit=True
+            )
+            resaved.update({"is_out_of_scope_of_gst": 0, "taxes_and_charges": in_scope.taxes_and_charges})
+            resaved.save()
+            self.assertTrue(resaved.taxes)
+
     def _make_next_document(self, doc, target_doc=None):
         if doc.doctype in ("Sales Invoice", "Purchase Invoice"):
             return make_return_doc(doc.doctype, doc.name)
