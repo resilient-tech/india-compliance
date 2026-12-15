@@ -906,7 +906,10 @@ def get_gst_details(
         return gst_details
 
     # IC's ticks: same GSTIN below, opening keeps GST
-    is_marked_out_of_scope = is_ticked_by_user(party_details)
+    is_marked_out_of_scope = (
+        party_details.get("is_out_of_scope_of_gst")
+        and party_details.get("out_of_scope_reason") not in OUT_OF_SCOPE_REASONS_SET_BY_IC
+    )
     if is_marked_out_of_scope:
         untick_gst_payment(gst_details, frappe.get_meta(doctype))
 
@@ -1955,24 +1958,12 @@ def validate_item_tax_template(doc):
         )
 
 
-def before_mapping(target_doc, method=None, source_doc=None, table_maps=None):
-    # Get Items From maps sources one by one and the last tick wins; IC's own rules cover every item
-    if (
-        any(item.item_code or item.item_name for item in target_doc.get("items") or [])
-        and get_out_of_scope(target_doc)[1] not in OUT_OF_SCOPE_REASONS_SET_BY_IC
-        and is_ticked_by_user(target_doc) != is_ticked_by_user(source_doc)
-    ):
-        frappe.throw(
-            _("Documents in and out of scope of GST can't be combined. Make a separate {0} for each.").format(
-                _(target_doc.doctype)
-            ),
-            title=_("Different Scope of GST"),
-        )
-
-
 def after_mapping(target_doc, method=None, source_doc=None):
     if not source_doc:
         return
+
+    # the last source's tick carries over; IC's own reasons come from this document
+    set_out_of_scope_of_gst(target_doc)
 
     # mapping refetched GST taxes
     if (
@@ -2084,12 +2075,6 @@ def get_out_of_scope(doc):
         return 0, ""
 
     return 1, OUT_OF_SCOPE_MARKED_BY_USER
-
-
-def is_ticked_by_user(doc):
-    return bool(doc.get("is_out_of_scope_of_gst")) and (
-        doc.get("out_of_scope_reason") not in OUT_OF_SCOPE_REASONS_SET_BY_IC
-    )
 
 
 def untick_gst_payment(target, meta):
