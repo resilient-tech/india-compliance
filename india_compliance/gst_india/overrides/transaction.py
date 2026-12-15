@@ -1973,6 +1973,9 @@ def validate_transaction(doc, method=None):
     if doc.is_new():
         _update_place_of_supply_and_taxes(doc)
 
+    # ERPNext fills missing addresses, and with them the GSTINs, after before_validate
+    set_out_of_scope_of_gst(doc)
+
     set_gst_tax_type(doc)
     update_item_gst_treatment(doc)  # normalize before validate_items reads it
 
@@ -2069,6 +2072,9 @@ def after_mapping(target_doc, method=None, source_doc=None):
     if not source_doc:
         return
 
+    # the last source's tick carries over; IC's own reasons come from this document
+    set_out_of_scope_of_gst(target_doc)
+
     # mapping refetched GST taxes
     if (
         target_doc.get("is_out_of_scope_of_gst")
@@ -2145,10 +2151,14 @@ def set_out_of_scope_of_gst(doc):
 
     # opening keeps its GST
     if not doc.is_out_of_scope_of_gst or doc.out_of_scope_reason == OUT_OF_SCOPE_OPENING_ENTRY:
+        # ERPNext's opening tool sets the flag too, so give back only ours
+        if doc.flags.pop("out_of_scope_skips_taxes", None):
+            doc.flags.dont_auto_add_taxes = False
         return
 
     # no GST from templates on save
-    doc.flags.dont_auto_add_taxes = True
+    if not doc.flags.dont_auto_add_taxes:
+        doc.flags.dont_auto_add_taxes = doc.flags.out_of_scope_skips_taxes = True
     untick_gst_payment(doc, doc.meta)
 
 
