@@ -45,9 +45,9 @@ def validate(doc, method=None):
 
     if doc.voucher_type in ITC_VOUCHER_TYPES and doc.get("reversal_of"):
         frappe.throw(
-            _(
-                "An ITC entry can't be undone with a Reverse Journal Entry. Cancel {0} instead."
-            ).format(get_link_to_form("Journal Entry", doc.reversal_of)),
+            _("An ITC entry can't be undone with a Reverse Journal Entry. Cancel {0} instead.").format(
+                get_link_to_form("Journal Entry", doc.reversal_of)
+            ),
             title=_("Reverse Not Allowed"),
         )
 
