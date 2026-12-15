@@ -7,7 +7,7 @@ frappe.query_reports["ITC Reversal and Reclaim Analysis"] = {
             options: "Company",
             reqd: 1,
             default: frappe.defaults.get_user_default("Company"),
-            on_change: (report) => india_compliance.set_gstin_filter_options(report),
+            on_change: (report) => india_compliance.set_gstin_filter_options(report, true),
         },
         {
             fieldname: "company_gstin",
