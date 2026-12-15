@@ -1,10 +1,15 @@
 import re
 
 import frappe
-from frappe.tests import IntegrationTestCase
+from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+from frappe.tests import IntegrationTestCase, change_settings
 
+from india_compliance.gst_india.overrides.journal_entry import is_link_used_as_reference_only
+from india_compliance.gst_india.utils import get_gstin_list
 from india_compliance.gst_india.utils.tests import (
+    create_itc_reclaim_journal_entry,
     create_itc_reversal_journal_entry,
+    create_purchase_invoice,
 )
 
 
@@ -94,3 +99,104 @@ class TestJournalEntry(IntegrationTestCase):
         # accounts[0] is GST Expense (None), accounts[1] is CGST, accounts[2] is SGST
         self.assertEqual(doc.accounts[1].gst_tax_type, "cgst")
         self.assertEqual(doc.accounts[2].gst_tax_type, "sgst")
+
+    def test_itc_journal_entry_links_purchase_invoice_without_settling_it(self):
+        """A linked reversal or reclaim fails to submit or rewrites the invoice outstanding."""
+        invoice = create_purchase_invoice(is_in_state=1)
+        reversal = self._submit_itc_entry_linked_to_invoice(create_itc_reversal_journal_entry, invoice)
+
+        invoice.reload()
+        self.assertEqual(invoice.outstanding_amount, 118)
+        self.assertFalse(
+            frappe.db.exists("GL Entry", {"voucher_no": reversal.name, "against_voucher": invoice.name})
+        )
+
+        get_payment_entry("Purchase Invoice", invoice.name).submit()
+        self._submit_itc_entry_linked_to_invoice(create_itc_reclaim_journal_entry, invoice)
+        reversal.cancel()
+
+        invoice.reload()
+        self.assertEqual(invoice.outstanding_amount, 0)
+        self.assertEqual(invoice.status, "Paid")
+
+    def test_itc_journal_entry_skips_party_and_account_check(self):
+        """A linked ITC row fails the invoice's party and account check."""
+        invoice = create_purchase_invoice(is_in_state=1)
+
+        def entry_with_gst_rows_linked_to_invoice(voucher_type):
+            entry = create_itc_reversal_journal_entry(
+                tax_amount=9, company_gstin=invoice.company_gstin, do_not_submit=True
+            )
+            entry.voucher_type = voucher_type
+            for row in entry.accounts[1:]:
+                row.reference_type = "Purchase Invoice"
+                row.reference_name = invoice.name
+
+            return entry
+
+        self.assertRaisesRegex(
+            frappe.ValidationError,
+            "Party / Account does not match",
+            entry_with_gst_rows_linked_to_invoice("Journal Entry").save,
+        )
+        entry_with_gst_rows_linked_to_invoice("Reversal Of ITC").save()
+
+    @change_settings("Accounts Settings", {"unlink_payment_on_cancellation_of_invoice": 1})
+    def test_invoice_linked_in_itc_entry_cannot_be_cancelled(self):
+        """Cancelling the invoice drops the link from its ITC reversal."""
+        invoice = create_purchase_invoice(is_in_state=1)
+        reversal = self._submit_itc_entry_linked_to_invoice(create_itc_reversal_journal_entry, invoice)
+
+        self.assertRaisesRegex(
+            frappe.ValidationError, f"Cancel ITC Journal Entry {reversal.name}", invoice.cancel
+        )
+        self.assertEqual(
+            frappe.db.count(
+                "Journal Entry Account",
+                {"parent": reversal.name, "reference_name": invoice.name},
+            ),
+            2,
+        )
+
+    def test_itc_journal_entry_rejects_invalid_invoice_links(self):
+        """An ITC entry can link a draft invoice, a return or an invoice of another GSTIN."""
+        draft = create_purchase_invoice(is_in_state=1, do_not_submit=True)
+        purchase_return = create_purchase_invoice(is_in_state=1, is_return=1, qty=-1)
+        invoice = create_purchase_invoice(is_in_state=1)
+        other_gstin = next(
+            gstin for gstin in get_gstin_list(invoice.company) if gstin != invoice.company_gstin
+        )
+
+        for linked_invoice, company_gstin, message in (
+            (draft, None, "is not submitted"),
+            (purchase_return, None, "is a return"),
+            (invoice, other_gstin, "belongs to Company GSTIN"),
+        ):
+            self.assertRaisesRegex(
+                frappe.ValidationError,
+                message,
+                self._submit_itc_entry_linked_to_invoice,
+                create_itc_reversal_journal_entry,
+                linked_invoice,
+                company_gstin,
+            )
+
+    def test_itc_link_only_for_registered_company(self):
+        """An unregistered company's ITC entry skips ERPNext's reference checks and ours."""
+        doc = frappe._dict(voucher_type="Reversal Of ITC", company="_Test Indian Unregistered Company")
+        row = frappe._dict(reference_type="Purchase Invoice")
+        self.assertFalse(is_link_used_as_reference_only(doc, row))
+
+        doc.company = "_Test Indian Registered Company"
+        self.assertTrue(is_link_used_as_reference_only(doc, row))
+
+    def _submit_itc_entry_linked_to_invoice(self, create_itc_entry, invoice, company_gstin=None):
+        entry = create_itc_entry(
+            tax_amount=9, company_gstin=company_gstin or invoice.company_gstin, do_not_submit=True
+        )
+        for row in entry.accounts[1:]:
+            row.reference_type = "Purchase Invoice"
+            row.reference_name = invoice.name
+
+        entry.submit()
+        return entry

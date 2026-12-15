@@ -1,7 +1,42 @@
+const ITC_VOUCHER_TYPES = ["Reversal Of ITC", "Reclaim of ITC Reversal"];
+
 frappe.ui.form.on("Journal Entry", {
+    setup: () => {
+        erpnext.journal_entry.is_link_used_as_reference_only = is_itc_invoice_link;
+    },
     onload: (frm) => set_gstin_options(frm, frm.is_new()),
+    refresh: set_reference_name_query,
     company: (frm) => set_gstin_options(frm, true),
 });
+
+function is_itc_invoice_link(doc, row) {
+    return (
+        ITC_VOUCHER_TYPES.includes(doc.voucher_type) &&
+        row.reference_type === "Purchase Invoice" &&
+        !row.party_type &&
+        india_compliance.is_indian_registered_company(doc.company)
+    );
+}
+
+function set_reference_name_query(frm) {
+    frm.set_query("reference_name", "accounts", (doc, cdt, cdn) => {
+        const row = frappe.get_doc(cdt, cdn);
+        if (!is_itc_invoice_link(doc, row)) {
+            return erpnext.journal_entry.reference_name_query(row);
+        }
+
+        const filters = [
+            ["Purchase Invoice", "docstatus", "=", 1],
+            ["Purchase Invoice", "company", "=", doc.company],
+            ["Purchase Invoice", "is_return", "=", 0],
+        ];
+        if (doc.company_gstin) {
+            filters.push(["Purchase Invoice", "company_gstin", "=", doc.company_gstin]);
+        }
+
+        return { filters };
+    });
+}
 
 async function set_gstin_options(frm, set_value) {
     const company = frm.doc.company;
