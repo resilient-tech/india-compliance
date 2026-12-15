@@ -129,7 +129,6 @@ def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
         "supplier": invoice.supplier,
         "supplier_gstin": invoice.supplier_gstin,
         "bill_no": invoice.bill_no,
-        "cost_center": invoice.cost_center,
         "invoice_date": invoice.invoice_date,
         "day_180": day_180,
         "invoice_value": invoice_value,
