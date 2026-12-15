@@ -5,8 +5,13 @@ from erpnext.accounts.doctype.payment_reconciliation.test_payment_reconciliation
     create_fiscal_year,
 )
 from erpnext.accounts.utils import get_fiscal_year
+<<<<<<< HEAD
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import getdate
+=======
+from frappe.tests import IntegrationTestCase
+from frappe.utils import flt, getdate
+>>>>>>> 08eac01 (fix(gst): apply user permissions in GST Balance)
 
 from india_compliance.gst_india.report.gst_balance.gst_balance import (
     execute,
@@ -15,6 +20,7 @@ from india_compliance.gst_india.report.gst_balance.gst_balance import (
 )
 from india_compliance.gst_india.utils import (
     get_all_gst_accounts,
+    get_gst_accounts_by_type,
     validate_company_gstin_access,
     validate_gstin_permission,
 )
@@ -184,6 +190,8 @@ class TestGstinPermission(FrappeTestCase):
 
     def test_gst_balance_follows_company_access(self):
         own_company = "_Test Indian Registered Company"
+
+        # missing gstin
         invoice = create_sales_invoice(is_in_state=1, qty=1, rate=1000)
         frappe.db.set_value(
             "GL Entry",
@@ -196,6 +204,7 @@ class TestGstinPermission(FrappeTestCase):
         invoice.company_gstin = SECOND_OWN_GSTIN
         self.assertRaises(frappe.UpdateAfterSubmitError, invoice.save)
 
+        # restricted user
         self.restrict_user_to_own_company()
         filters = frappe._dict(company=own_company, from_date=getdate(), to_date=getdate())
 
@@ -217,14 +226,24 @@ class TestGstinPermission(FrappeTestCase):
         invoice.company_gstin = SECOND_OWN_GSTIN
         invoice.save()
 
+<<<<<<< HEAD
         with self.set_user(AUDITOR_USER):
+=======
+        # auditor
+        with self.set_user(self.auditor):
+>>>>>>> 08eac01 (fix(gst): apply user permissions in GST Balance)
             self.assertEqual(get_pending_voucher_types(own_company)[0], ["Sales Invoice"])
             with self.assertRaises(frappe.PermissionError):
                 update_company_gstin(own_company)
             with self.assertRaises(frappe.PermissionError):
                 update_company_gstin()
 
+<<<<<<< HEAD
         with self.set_user(TEST_USER), patch("frappe.db.commit"):
+=======
+        # update gstin
+        with self.set_user(self.user), patch("frappe.db.commit"):
+>>>>>>> 08eac01 (fix(gst): apply user permissions in GST Balance)
             skipped = update_company_gstin()
 
         self.assertNotIn(self.other_company, skipped)
@@ -236,6 +255,55 @@ class TestGstinPermission(FrappeTestCase):
         invoice = frappe.get_doc("Sales Invoice", invoice.name)
         invoice.company_gstin = SECOND_OWN_GSTIN
         self.assertRaises(frappe.UpdateAfterSubmitError, invoice.save)
+
+        # cost center
+        if not frappe.db.exists("Cost Center", "_Test GST Balance Branch - _TIRC"):
+            frappe.get_doc(
+                {
+                    "doctype": "Cost Center",
+                    "cost_center_name": "_Test GST Balance Branch",
+                    "company": own_company,
+                    "parent_cost_center": "_Test Indian Registered Company - _TIRC",
+                }
+            ).insert()
+        frappe.get_doc(
+            {
+                "doctype": "User Permission",
+                "user": self.user,
+                "allow": "Cost Center",
+                "for_value": "Main - _TIRC",
+            }
+        ).insert(ignore_permissions=True)
+        frappe.clear_cache(user=self.user)
+
+        cgst_account = get_gst_accounts_by_type(own_company, "Output").cgst_account
+
+        def cgst_balances():
+            trial_balance = next(row for row in execute(filters)[1] if row.account == cgst_account)
+            summary = next(
+                row
+                for row in execute(frappe._dict(filters, show_summary=1))[1]
+                if row.account == cgst_account
+            )
+            return (
+                flt(trial_balance.closing_credit) - flt(trial_balance.closing_debit),
+                -flt(summary[f"gstin_{OWN_GSTIN}"]),
+            )
+
+        all_before = cgst_balances()
+        with self.set_user(self.user):
+            permitted_before = cgst_balances()
+
+        invoice = create_sales_invoice(is_in_state=1, qty=1, rate=1000, do_not_submit=True)
+        for tax in invoice.taxes:
+            tax.cost_center = "_Test GST Balance Branch - _TIRC"
+        invoice.submit()
+
+        trial_balance, summary = cgst_balances()
+        self.assertEqual(trial_balance - all_before[0], 90)
+        self.assertEqual(summary - all_before[1], 90)
+        with self.set_user(self.user):
+            self.assertEqual(cgst_balances(), permitted_before)
 
     def test_gst_edit_switch_stays_open_while_another_company_is_pending(self):
         own_company = "_Test Indian Registered Company"
