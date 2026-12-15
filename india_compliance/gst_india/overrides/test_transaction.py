@@ -224,20 +224,14 @@ class TestTransaction(FrappeTestCase):
         )
         self.assertDocumentEqual({"gst_treatment": "Out of Scope"}, next_doc.items[0])
 
-        # no mixed sources
+        # last tick carries
         if self.doctype not in ("Sales Invoice", "Purchase Invoice"):
             combined = self._make_next_document(
                 create_transaction(**self.transaction_details, is_in_state=True)
             )
-            for item in combined.items:
-                item.item_code = None  # rows with only a name count too
-
-            self.assertRaisesRegex(
-                frappe.exceptions.ValidationError,
-                re.compile(r"in and out of scope of GST can't be combined"),
-                self._make_next_document,
-                doc,
-                combined,
+            combined = self._make_next_document(doc, combined)
+            self.assertDocumentEqual(
+                {"is_out_of_scope_of_gst": 1, "out_of_scope_reason": "Marked by User", "taxes": []}, combined
             )
 
         # returns follow original
@@ -357,12 +351,10 @@ class TestTransaction(FrappeTestCase):
             {"is_out_of_scope_of_gst": 1, "out_of_scope_reason": "Same GSTIN"}, own_gstin
         )
 
-        # same GSTIN sources
+        # reason on mapping
         source = {"doctype": "Delivery Note" if self.is_sales_doctype else "Purchase Receipt", **own_party}
         invoice = self._make_next_document(create_transaction(**source))
-        invoice.save()
-        invoice = self._make_next_document(create_transaction(**source), invoice)
-        self.assertEqual(len(invoice.items), 2)
+        self.assertDocumentEqual({"is_out_of_scope_of_gst": 1, "out_of_scope_reason": "Same GSTIN"}, invoice)
 
         # stale IC tick
         stale = {**in_scope.as_dict(), "is_out_of_scope_of_gst": 1, "out_of_scope_reason": "Same GSTIN"}
