@@ -1222,17 +1222,16 @@ async function fetch_date_range(frm) {
     const { company, company_gstin, period, from_date, to_date } = frm.doc;
     if (!period) return;
 
+    const check = (frm.date_range_check = (frm.date_range_check || 0) + 1);
     const { message } = await frappe.call({
         method: `${RECO_MODULE}.get_date_range_and_check_missing_documents`,
         args: { period, company, company_gstin, from_date, to_date },
     });
 
-    // a later change has sent its own check
-    const { doc } = frm;
-    if (doc.company_gstin != company_gstin || doc.period != period) return;
-    if (period == "Custom" && (doc.from_date != from_date || doc.to_date != to_date)) return;
+    // a later change or import has sent its own check
+    if (check != frm.date_range_check) return;
 
-    doc.__onload = { ...doc.__onload, has_missing_2b_documents: message?.has_missing_2b_documents };
+    frm.doc.__onload = { ...frm.doc.__onload, has_missing_2b_documents: message?.has_missing_2b_documents };
     if (!message || period == "Custom") return;
 
     frm.set_value("from_date", message.date_range[0]);
