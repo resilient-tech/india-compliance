@@ -249,9 +249,12 @@ class PurchaseReconciliationTool(Document):
 
     @frappe.whitelist()
     def get_date_range_and_check_missing_documents(self, period: str):
-        date_range = self.get_date_range(period)
+        if period == "Custom":
+            date_range = [self.from_date, self.to_date]
+        else:
+            date_range = self.get_date_range(period)
 
-        if not date_range:
+        if not (date_range and all(date_range)):
             return
 
         self.set_onload(

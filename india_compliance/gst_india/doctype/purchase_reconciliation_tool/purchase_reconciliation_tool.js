@@ -108,6 +108,15 @@ frappe.ui.form.on(DOCTYPE, {
         add_gstr2b_alert(frm);
     },
 
+    from_date(frm) {
+        // other periods set these dates themselves and check in period()
+        if (frm.doc.period == "Custom") frm.trigger("period");
+    },
+
+    to_date(frm) {
+        frm.trigger("from_date");
+    },
+
     gst_return: render_empty_state,
 
     include_ignored: render_empty_state,
@@ -1209,9 +1218,10 @@ class EmailDialog {
 
 async function fetch_date_range(frm, method) {
     const { period } = frm.doc;
-    if (!period || period == "Custom") return;
+    if (!period) return;
 
     const { message } = await frm._call(method || "get_date_range", { period });
+    if (period == "Custom") return;
 
     frm.set_value("from_date", message[0]);
     frm.set_value("to_date", message[1]);
