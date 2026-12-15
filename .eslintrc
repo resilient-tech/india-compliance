@@ -171,7 +171,6 @@
         "set_gstin_options": true,
         "set_gst_category": true,
         "toggle_company_gstin": true,
-        "show_gst_invoice_no_banner": true,
         "get_gstin_info": true,
         "pan_to_party_type_map": true,
     },
