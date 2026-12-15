@@ -939,13 +939,18 @@ class EInvoiceData(GSTTransactionData):
         # the seller is paid: the supplier on a self-invoice
         payee_name = self.transaction_details.party_name if self.is_self_invoice else self.doc.company
 
+        # erpnext keeps the outstanding in the invoice currency when the party account is in it
+        outstanding_amount = self.doc.outstanding_amount
+        if self.doc.party_account_currency == self.doc.currency:
+            outstanding_amount *= self.doc.conversion_rate
+
         self.transaction_details.update(
             {
                 "payee_name": (self.sanitize_value(payee_name) if paid_amount else ""),
                 "mode_of_payment": self.get_mode_of_payment(),
                 "paid_amount": paid_amount,
                 "credit_days": credit_days,
-                "outstanding_amount": abs(self.rounded(self.doc.outstanding_amount)),
+                "outstanding_amount": abs(self.rounded(outstanding_amount)),
                 "payment_terms": self.sanitize_value(self.doc.payment_terms_template),
             }
         )
