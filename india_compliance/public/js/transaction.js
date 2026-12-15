@@ -345,6 +345,7 @@ function validate_gstin_status(gstin_doc, frm, gstin_field_name) {
         });
 }
 
+<<<<<<< HEAD
 function show_gst_invoice_no_banner(frm) {
     frm.dashboard.clear_headline();
     if (!is_invoice_no_validation_required(frm.doc.transaction_type || frm.doc.document_type)) return;
@@ -362,6 +363,19 @@ function is_invoice_no_validation_required(transaction_type) {
         (transaction_type === "Delivery Note" && gst_settings.enable_e_waybill_from_dn) ||
         (transaction_type === "Purchase Receipt" && gst_settings.enable_e_waybill_from_pr)
     );
+=======
+function show_out_of_scope_reason(doctype) {
+    frappe.ui.form.on(doctype, {
+        refresh: set_out_of_scope_description,
+        is_out_of_scope_of_gst: set_out_of_scope_description,
+    });
+}
+
+function set_out_of_scope_description(frm) {
+    // the reason field sits away in GST Details
+    const reason = frm.doc.is_out_of_scope_of_gst && frm.doc.out_of_scope_reason;
+    frm.set_df_property("is_out_of_scope_of_gst", "description", reason ? __(reason) : "");
+>>>>>>> 734fedc (refactor: stop reloading transaction.js for the naming series banner)
 }
 
 function set_virtual_fields(doctype) {
