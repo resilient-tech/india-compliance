@@ -425,7 +425,7 @@ class GSTAccounts:
         - Intra-State supplies should not have IGST account
         - If Intra-State, ensure both CGST and SGST accounts are used
         """
-        company_gst_category = frappe.db.get_value(
+        company_gst_category = frappe.get_cached_value(
             "Address", self.doc.get(self._company_address_field), "gst_category"
         )
 
@@ -1550,10 +1550,10 @@ class ItemGSTTreatment:
                 item.gst_treatment = "Nil-Rated"
 
     def update_gst_treatment_map(self):
-        item_templates = set()
-
-        for item in self._items:
-            item_templates.add(item.item_tax_template)
+        self.gst_treatment_map = frappe._dict()
+        item_templates = {item.item_tax_template for item in self._items if item.item_tax_template}
+        if not item_templates:
+            return
 
         self.gst_treatment_map = frappe._dict(
             frappe.get_all(
@@ -1629,8 +1629,6 @@ def set_reverse_charge(doc):
     if not default_tax:
         return
 
-    template = get_taxes_and_charges("Purchase Taxes and Charges Template", default_tax) or []
-
     # compare accounts
     all_gst_accounts, applicable_gst_accounts = get_applicable_gst_accounts(
         doc.company,
@@ -1651,7 +1649,7 @@ def set_reverse_charge(doc):
         return
 
     doc.taxes_and_charges = default_tax
-    doc.set("taxes", template)
+    doc.set("taxes", get_taxes_and_charges("Purchase Taxes and Charges Template", default_tax) or [])
 
 
 def validate_gstin_status(gstin, doc):
