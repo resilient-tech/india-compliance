@@ -49,17 +49,15 @@ from india_compliance.gst_india.constants.e_waybill import (
     TRANSIT_TYPES,
     UPDATE_VEHICLE_REASON_CODES,
 )
-from india_compliance.gst_india.overrides.transaction import (
-    get_source_state_code,
-    is_inter_state_supply,
-)
 from india_compliance.gst_india.utils import (
     commit,
     enqueue_portal_action,
     get_items,
+    get_source_state_code,
     handle_server_errors,
     is_api_enabled,
     is_foreign_doc,
+    is_inter_state_supply,
     is_inward_transaction,
     is_response_pending,
     is_same_gstin_allowed,
