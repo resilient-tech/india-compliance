@@ -79,9 +79,8 @@ function set_e_waybill_status_options(frm) {
 function is_gst_invoice(frm) {
     const gst_invoice_conditions =
         !frm.is_dirty() &&
-        frm.doc.is_opening != "Yes" &&
+        !frm.doc.is_out_of_scope_of_gst &&
         frm.doc.company_gstin &&
-        frm.doc.company_gstin != frm.doc.billing_address_gstin &&
         !frm.doc.items.some((item) => item.gst_treatment == "Non-GST") &&
         !frm.doc.items.every((item) => item.gst_treatment == "Nil-Rated" || item.gst_treatment == "Exempted");
 
