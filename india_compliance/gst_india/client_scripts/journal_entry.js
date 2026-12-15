@@ -1,6 +1,9 @@
 const ITC_VOUCHER_TYPES = ["Reversal Of ITC", "Reclaim of ITC Reversal"];
 
 frappe.ui.form.on("Journal Entry", {
+    setup: () => {
+        erpnext.journal_entry.is_link_used_as_reference_only = is_itc_invoice_link;
+    },
     onload: (frm) => set_gstin_options(frm, frm.is_new()),
     refresh: set_reference_name_query,
     company: (frm) => set_gstin_options(frm, true),
@@ -46,8 +49,6 @@ async function set_gstin_options(frm, set_value) {
         frm.set_value("company_gstin", options.length === 1 ? options[0] : "");
     }
 }
-
-erpnext.journal_entry.is_link_used_as_reference_only = is_itc_invoice_link;
 
 frappe.ui.form.on("Journal Entry Account", {
     account: toggle_gstin_for_journal_entry,
