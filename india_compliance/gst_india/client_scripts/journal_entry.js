@@ -1,5 +1,10 @@
 frappe.ui.form.on("Journal Entry", {
-    onload: (frm) => set_gstin_options(frm, frm.is_new()),
+    onload(frm) {
+        const { allow_on_submit } = frm.get_docfield("company_gstin");
+        if (frm.doc.docstatus === 0 || (frm.doc.docstatus === 1 && allow_on_submit)) {
+            set_gstin_options(frm, frm.is_new());
+        }
+    },
     company: (frm) => set_gstin_options(frm, true),
 });
 
