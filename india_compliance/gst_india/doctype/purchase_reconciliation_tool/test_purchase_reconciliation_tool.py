@@ -586,6 +586,31 @@ class TestPurchaseReconciliationTool(IntegrationTestCase):
 
             self.assertEqual(history["pending_download"], expected, f"today {today}, range {date_range}")
 
+    def test_missing_2b_alert_follows_custom_dates(self):
+        gstin = "24AAQCA8719H1ZC"
+        save_gstr_2b(gstin, "102031", frappe._dict(data=frappe._dict(gstin=gstin, docdata={})))
+        tool = frappe.get_doc("Purchase Reconciliation Tool").update(
+            {"company": "_Test Indian Registered Company", "company_gstin": gstin}
+        )
+
+        for date_range, missing in (
+            (["2031-10-01", "2031-11-30"], True),
+            (["2031-10-01", "2031-10-31"], False),
+        ):
+            tool.update({"from_date": date_range[0], "to_date": date_range[1]})
+            with self.freeze_time("2031-12-20"):
+                self.assertEqual(tool.get_date_range_and_check_missing_documents("Custom"), date_range)
+
+            self.assertEqual(bool(tool.get_onload().has_missing_2b_documents), missing, date_range)
+
+        # incomplete Custom dates, or dates left from Custom under another period, are not checked
+        for period, to_date in (("Custom", None), ("", "2031-11-30")):
+            tool.update({"from_date": "2031-10-01", "to_date": to_date})
+            with self.freeze_time("2031-12-20"):
+                self.assertIsNone(tool.get_date_range_and_check_missing_documents(period), period)
+
+            self.assertFalse(tool.get_onload().has_missing_2b_documents, period)
+
     def test_itc_claim_period_deferred_on_rejected_ims(self):
         """
         Test ITC Claim Period is set to 'Deferred' when matched inward supply
