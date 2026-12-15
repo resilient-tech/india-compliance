@@ -234,6 +234,37 @@ class TestEInvoice(EInvoiceTestMixin, FrappeTestCase):
         self.assertEqual(data["ShipDtls"]["Gstin"], "02AMBPG7773M002")
         self.assertNotEqual(data["ShipDtls"]["Gstin"], data["BuyerDtls"]["Gstin"])
 
+    def test_batch_details_in_item_list(self):
+        # setup
+        frappe.get_doc(
+            doctype="Item",
+            item_code="_Test Batch Item",
+            item_group="All Item Groups",
+            stock_uom="Nos",
+            gst_hsn_code="61149090",
+            is_stock_item=1,
+            has_batch_no=1,
+        ).insert()
+
+        with_expiry, without_expiry = (
+            frappe.get_doc(
+                doctype="Batch", batch_id=batch_id, item="_Test Batch Item", expiry_date=expiry_date
+            )
+            .insert()
+            .name
+            for batch_id, expiry_date in (("_TEST-BATCH-1", "2030-03-31"), ("_TEST-BATCH-2", None))
+        )
+
+        si = create_sales_invoice(item_code="_Test Batch Item", is_in_state=True, do_not_save=True)
+        si.items[0].batch_no = with_expiry
+        si.append("items", dict(si.items[0].as_dict(), name=None, idx=None, qty=2, batch_no=without_expiry))
+        si.insert()
+
+        # check
+        item_list = EInvoiceData(si).get_data()["ItemList"]
+        self.assertEqual(item_list[0]["BchDtls"], {"Nm": with_expiry, "ExpDt": "31/03/2030"})
+        self.assertEqual(item_list[1]["BchDtls"], {"Nm": without_expiry})
+
     def test_progressive_item_tax_amount(self):
         test_data = self.e_invoice_test_data.goods_item_with_ewaybill
         create_cess_accounts()
