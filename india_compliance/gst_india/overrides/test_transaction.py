@@ -321,6 +321,17 @@ class TestTransaction(FrappeTestCase):
             {"is_out_of_scope_of_gst": 1, "out_of_scope_reason": "Same GSTIN"}, same_gstin
         )
 
+        # GSTINs from address
+        party = "_Test Own GSTIN Customer" if self.is_sales_doctype else "_Test Own GSTIN Supplier"
+        own_gstin = create_transaction(
+            **self.transaction_details,
+            **{"customer" if self.is_sales_doctype else "supplier": party},
+            do_not_submit=True,
+        )
+        self.assertDocumentEqual(
+            {"is_out_of_scope_of_gst": 1, "out_of_scope_reason": "Same GSTIN"}, own_gstin
+        )
+
         # stale IC tick
         stale = {**in_scope.as_dict(), "is_out_of_scope_of_gst": 1, "out_of_scope_reason": "Same GSTIN"}
         self.assertTrue(get_gst_details(stale, self.doctype, in_scope.company).taxes)

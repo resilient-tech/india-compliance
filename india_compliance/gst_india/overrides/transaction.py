@@ -1973,6 +1973,9 @@ def validate_transaction(doc, method=None):
     if doc.is_new():
         _update_place_of_supply_and_taxes(doc)
 
+    # ERPNext fills missing addresses, and with them the GSTINs, after before_validate
+    set_out_of_scope_of_gst(doc)
+
     set_gst_tax_type(doc)
     update_item_gst_treatment(doc)  # normalize before validate_items reads it
 
