@@ -10,7 +10,7 @@ from india_compliance.gst_india.doctype.itc_reversal_and_reclaim.itc_reversal_an
     get_report,
     get_report_context,
 )
-from india_compliance.gst_india.utils import get_all_gst_accounts
+from india_compliance.gst_india.utils import get_all_gst_accounts, get_gst_accounts_by_type
 from india_compliance.gst_india.utils.itc_reversal.engine import (
     ALREADY_RECLAIMED,
     ALREADY_REVERSED,
@@ -232,7 +232,7 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
                     )
 
     def test_each_invoice_gets_its_own_journal_entry(self):
-        """Invoices share one Journal Entry, or an entry's reversal account row ignores the invoice's cost center."""
+        """Invoices share one Journal Entry, or its rows ignore the dimensions on the invoice's GST tax rows."""
         cost_center = frappe.get_doc(
             {
                 "doctype": "Cost Center",
@@ -241,10 +241,28 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
                 "company": COMPANY,
             }
         ).insert(ignore_if_duplicate=True)
-        default_cost_center = frappe.get_cached_value("Company", COMPANY, "cost_center")
+        project = frappe.get_doc(
+            {"doctype": "Project", "project_name": "ITC Reversal Test", "company": COMPANY}
+        ).insert()
+        main = frappe.get_cached_value("Company", COMPANY, "cost_center")
+        gst_accounts = get_gst_accounts_by_type(COMPANY, "Input")
+        cgst, sgst = gst_accounts.cgst_account, gst_accounts.sgst_account
 
-        invoices = [self.make_invoice().name for _ in range(2)]
-        frappe.db.set_value("Purchase Invoice", invoices[0], "cost_center", cost_center.name)
+        invoices = [self.make_invoice().name for _ in range(3)]
+        # tax row dimensions per invoice; the third sets only the header
+        tax_rows = (
+            {cgst: (cost_center.name, project.name), sgst: (cost_center.name, project.name)},
+            {cgst: (cost_center.name, None), sgst: (main, None)},
+            {cgst: (main, None), sgst: (main, None)},
+        )
+        for invoice, accounts in zip(invoices, tax_rows, strict=True):
+            for account, (row_cost_center, row_project) in accounts.items():
+                frappe.db.set_value(
+                    "Purchase Taxes and Charges",
+                    {"parent": invoice, "account_head": account},
+                    {"cost_center": row_cost_center, "project": row_project},
+                )
+        frappe.db.set_value("Purchase Invoice", invoices[2], "cost_center", cost_center.name)
 
         with time_machine.travel("2025-08-05", tick=False):
             journal_entries = create_journal_entry(
@@ -258,21 +276,30 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
                 "2025-07-31",
             )
 
-        self.assertEqual(len(journal_entries), 2)
-        for invoice, journal_entry, expected_cost_center in zip(
-            invoices, journal_entries, (cost_center.name, default_cost_center), strict=True
+        self.assertEqual(len(journal_entries), 3)
+        expected_reversal_rows = (
+            [(cost_center.name, project.name, 18)],
+            [(cost_center.name, None, 9), (main, None, 9)],
+            [(main, None, 18)],
+        )
+        for invoice, journal_entry, accounts, expected in zip(
+            invoices, journal_entries, tax_rows, expected_reversal_rows, strict=True
         ):
             rows = frappe.get_all(
                 "Journal Entry Account",
                 filters={"parent": journal_entry},
-                fields=["account", "reference_name", "cost_center", "debit"],
+                fields=["account", "reference_name", "cost_center", "project", "debit"],
             )
+            gst_rows = [row for row in rows if row.account != REVERSAL_ACCOUNT]
+            self.assertEqual({row.reference_name for row in gst_rows}, {invoice})
+            self.assertEqual({row.account: (row.cost_center, row.project) for row in gst_rows}, accounts)
             self.assertEqual(
-                {row.reference_name for row in rows if row.account != REVERSAL_ACCOUNT}, {invoice}
-            )
-            self.assertEqual(
-                [(row.cost_center, row.debit) for row in rows if row.account == REVERSAL_ACCOUNT],
-                [(expected_cost_center, 18)],
+                sorted(
+                    (row.cost_center, row.project, row.debit)
+                    for row in rows
+                    if row.account == REVERSAL_ACCOUNT
+                ),
+                sorted(expected),
             )
 
     def make_invoice(self):

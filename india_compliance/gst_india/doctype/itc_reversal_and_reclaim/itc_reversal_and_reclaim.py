@@ -1,4 +1,7 @@
+from collections import defaultdict
+
 import frappe
+from erpnext.accounts.doctype.accounting_dimension.accounting_dimension import get_accounting_dimensions
 from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt, get_last_day, getdate, now_datetime, today
@@ -280,29 +283,43 @@ def make_journal_entry(report, category, row, reversal_account, posting_date):
     if voucher_type == REVERSAL_VOUCHER_TYPE:
         journal_entry.ineligibility_reason = RECLAIMABLE_REVERSAL_TYPE
 
+    dimension_fields = ("cost_center", "project", *get_accounting_dimensions())
+    tax_dimensions = {
+        tax.account_head: tuple(tax[field] for field in dimension_fields)
+        for tax in frappe.get_all(
+            "Purchase Taxes and Charges",
+            filters={"parenttype": "Purchase Invoice", "parent": row["purchase_invoice"]},
+            fields=["account_head", *dimension_fields],
+        )
+    }
+
+    reversal_amounts = defaultdict(float)
     for tax_type, amount in row["amounts"][category].items():
         if not amount:
             continue
 
+        account = gst_accounts[f"{tax_type}_account"]
+        dimensions = tax_dimensions.get(account, (None,) * len(dimension_fields))
+        reversal_amounts[dimensions] += amount
         journal_entry.append(
             "accounts",
             {
-                "account": gst_accounts[f"{tax_type}_account"],
+                "account": account,
                 amount_field: amount,
                 "reference_type": "Purchase Invoice",
                 "reference_name": row["purchase_invoice"],
+                **dict(zip(dimension_fields, dimensions, strict=True)),
             },
         )
 
-    journal_entry.append(
-        "accounts",
-        {
-            "account": reversal_account,
-            reversal_amount_field: flt(row["totals"][category], 2),
-            "cost_center": row["cost_center"]
-            or frappe.get_cached_value("Company", report.company, "cost_center"),
-        },
-    )
+    default_cost_center = frappe.get_cached_value("Company", report.company, "cost_center")
+    for dimensions, amount in reversal_amounts.items():
+        values = dict(zip(dimension_fields, dimensions, strict=True))
+        values["cost_center"] = values["cost_center"] or default_cost_center
+        journal_entry.append(
+            "accounts",
+            {"account": reversal_account, reversal_amount_field: flt(amount, 2), **values},
+        )
 
     journal_entry.insert()
     journal_entry._submit()

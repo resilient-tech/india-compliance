@@ -38,7 +38,6 @@ def get_invoices(report, invoice_names=None, for_update=False):
             invoice_date.as_("invoice_date"),
             pi.posting_date,
             pi.itc_claim_period,
-            pi.cost_center,
             pi.base_grand_total,
             pi.base_rounded_total,
             pi.base_rounding_adjustment,
