@@ -109,10 +109,9 @@ def get_and_validate_gstin_status(gstin, doc):
     transaction_date = doc.get("transaction_date") or doc.get("posting_date")
 
     if not is_status_refresh_required(gstin, transaction_date):
-        if not frappe.db.exists("GSTIN", gstin):
-            return
-
-        gstin_doc = frappe.get_doc("GSTIN", gstin)
+        gstin_doc = frappe.db.get_value(
+            "GSTIN", gstin, ["gstin", "status", "registration_date", "cancelled_date"], as_dict=True
+        )
 
         validate_gstin_status(
             gstin_doc,
