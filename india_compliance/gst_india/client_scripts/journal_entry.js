@@ -13,7 +13,8 @@ function is_itc_invoice_link(doc, row) {
     return (
         ITC_VOUCHER_TYPES.includes(doc.voucher_type) &&
         row.reference_type === "Purchase Invoice" &&
-        !row.party_type
+        !row.party_type &&
+        india_compliance.is_indian_registered_company(doc.company)
     );
 }
 
