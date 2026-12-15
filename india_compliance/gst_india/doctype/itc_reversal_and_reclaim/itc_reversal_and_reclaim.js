@@ -469,7 +469,7 @@ class ITCReversalAndReclaim {
 
         frappe.confirm(
             __(
-                "Ignore {0} invoice(s) for ITC reversal? They will no longer show under Reversal Required. To bring one back, untick Ignore for ITC Reversal on the Purchase Invoice.",
+                "Ignore {0} invoice(s) for ITC reversal? They will no longer show under Reversal Required. To bring one back, untick Ignore for ITC Reversal on the Purchase Invoice and regenerate the report.",
                 [rows.length],
             ),
             async () => {
