@@ -2435,6 +2435,13 @@ class TestSpecificTransactions(IntegrationTestCase):
 
         self.assertEqual(frappe.db.get_value("GST Return Log", log.name, "is_latest_data"), 0)
 
+        frappe.db.set_value("GST Return Log", log.name, "is_latest_data", 1)
+        si.reload()
+        si.shipping_bill_number = "7896542"
+        si.save()
+
+        self.assertEqual(frappe.db.get_value("GST Return Log", log.name, "is_latest_data"), 0)
+
     @change_settings("GST Settings", {"restrict_changes_after_gstr_1": 1})
     def test_block_post_submit_edit_after_gstr1_filed(self):
         """Post-submit SI edits are blocked once that period's GSTR-1 is filed."""
@@ -2454,6 +2461,15 @@ class TestSpecificTransactions(IntegrationTestCase):
 
         si.reload()
         si.place_of_supply = "27-Maharashtra"  # tax-neutral, so the edit reaches the GSTR-1 check
+        with self.set_user(test_user.name):
+            self.assertRaisesRegex(
+                frappe.exceptions.ValidationError,
+                re.compile(r"You are not allowed to update Sales Invoice"),
+                si.save,
+            )
+
+        si.reload()
+        si.shipping_bill_number = "7896542"
         with self.set_user(test_user.name):
             self.assertRaisesRegex(
                 frappe.exceptions.ValidationError,

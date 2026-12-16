@@ -265,6 +265,7 @@ doc_events = {
         "before_update_after_submit": [
             "india_compliance.gst_india.overrides.transaction.validate_transporter_fields_after_submit",
             "india_compliance.gst_india.overrides.transaction.sync_address_dependent_fields_after_submit",
+            "india_compliance.gst_india.overrides.sales_invoice.validate_shipping_fields_after_submit",
         ],
         "on_update_after_submit": [
             "india_compliance.gst_india.overrides.sales_invoice.on_update_after_submit",
