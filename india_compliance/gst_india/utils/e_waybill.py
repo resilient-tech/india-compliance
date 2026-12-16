@@ -841,10 +841,14 @@ def find_matching_e_waybill(*, doctype: str, docname: str, e_waybill_date: str):
 
 def get_e_waybill_doc_no(doc):
     """doc number sent to the portal: supplier's bill no for a purchase"""
-    if doc.doctype == "Purchase Invoice" and not doc.get("is_return"):
-        return doc.get("bill_no") or doc.name
+    return doc.get(get_e_waybill_doc_no_field(doc))
 
-    return doc.name
+
+def get_e_waybill_doc_no_field(doc):
+    if doc.doctype == "Purchase Invoice" and not doc.get("is_return") and doc.get("bill_no"):
+        return "bill_no"
+
+    return "name"
 
 
 def link_matching_e_waybill(doc, e_waybill_date):
@@ -1461,6 +1465,9 @@ class EWaybillData(GSTTransactionData):
                 title=_("Invalid Data"),
                 exc=frappe.MandatoryError,
             )
+
+    def get_doc_no_field(self):
+        return get_e_waybill_doc_no_field(self.doc)
 
     def validate_doctype_for_e_waybill(self):
         if self.doc.doctype not in PERMITTED_DOCTYPES:
