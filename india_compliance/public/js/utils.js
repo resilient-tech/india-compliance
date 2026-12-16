@@ -612,7 +612,7 @@ Object.assign(india_compliance, {
         const current_year = today.getFullYear();
 
         if (current_month <= 3) {
-            return position === "start" ? `${current_year - 1}-03-01` : `${current_year - 1}-09-30`;
+            return position === "start" ? `${current_year - 1}-04-01` : `${current_year - 1}-09-30`;
         } else if (current_month <= 9) {
             return position === "start" ? `${current_year - 1}-10-01` : `${current_year}-03-31`;
         } else {
