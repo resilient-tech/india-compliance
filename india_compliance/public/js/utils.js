@@ -522,17 +522,18 @@ Object.assign(india_compliance, {
         );
     },
 
-    validate_invoice_number(invoice_number) {
+    validate_invoice_number(invoice_number, label = __("Transaction Name")) {
         // returns a list of error messages if invoice number is invalid
         let message_list = [];
         if (invoice_number.length > 16) {
-            message_list.push(__("Transaction Name must be 16 characters or fewer to meet GST requirements"));
+            message_list.push(__("{0} must be 16 characters or fewer to meet GST requirements", [label]));
         }
 
         if (!GST_INVOICE_NUMBER_FORMAT.test(invoice_number)) {
             message_list.push(
                 __(
-                    "Transaction Name should start with an alphanumeric character and can only contain alphanumeric characters, dash (-) and slash (/) to meet GST requirements.",
+                    "{0} should start with an alphanumeric character and can only contain alphanumeric characters, dash (-) and slash (/) to meet GST requirements",
+                    [label],
                 ),
             );
         }
