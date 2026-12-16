@@ -36,7 +36,7 @@ class ISDDistributionInvoice(ISDController):
     def validate(self):
         self.setup_precision()
         self.setup_party_fields()
-        validate_invoice_number(self)
+        validate_invoice_number(self, throw=False)
         self.validate_addresses()
         self.validate_turnover_and_ratio()
         self.validate_purchase_invoice()
