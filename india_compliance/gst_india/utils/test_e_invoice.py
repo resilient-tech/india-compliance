@@ -1374,6 +1374,38 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         si.save()
         self.assertEqual(frappe.db.get_value("Sales Invoice", si.name, "einvoice_status"), "Not Applicable")
 
+        # the shipping bill often comes after the e-Invoice, so it stays editable
+        si = create_sales_invoice(
+            customer="_Test Foreign Customer-1",
+            customer_address="_Test Foreign Customer-1-Billing",
+            shipping_address_name="_Test Foreign Customer-1-Shipping",
+            place_of_supply="96-Other Countries",
+            is_export_with_gst=1,
+            is_out_state=True,
+        )
+        mark_e_invoice_as_generated(
+            si.doctype,
+            si.name,
+            values={
+                "irn": "manual" + frappe.generate_hash(length=58),
+                "ack_no": "172512345678902",
+                "ack_dt": str(now_datetime()),
+            },
+        )
+
+        for shipping_bill_number in ("7896542", "7896543"):
+            doc = load_doc("Sales Invoice", si.name, "submit")
+            doc.update(
+                {
+                    "port_code": "INNSA1",
+                    "shipping_bill_number": shipping_bill_number,
+                    "shipping_bill_date": getdate(),
+                }
+            )
+            doc.save()
+
+        self.assertEqual(frappe.db.get_value("Sales Invoice", si.name, "shipping_bill_number"), "7896543")
+
     @responses.activate
     def test_e_invoice_for_duplicate_irn(self):
         test_data = self.e_invoice_test_data.get("goods_item_with_ewaybill")
