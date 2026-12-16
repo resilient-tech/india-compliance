@@ -691,6 +691,7 @@ CUSTOM_FIELDS = {
             "depends_on": "eval:doc.gst_category == 'Overseas' && doc.place_of_supply == '96-Other Countries'",
             "length": 15,
             "translatable": 0,
+            "allow_on_submit": 1,
         },
         {
             "fieldname": "shipping_bill_number",
@@ -701,6 +702,7 @@ CUSTOM_FIELDS = {
             "depends_on": "eval:doc.gst_category == 'Overseas' && doc.place_of_supply == '96-Other Countries'",
             "length": 50,
             "translatable": 0,
+            "allow_on_submit": 1,
         },
         {
             "fieldname": "shipping_bill_date",
@@ -709,6 +711,7 @@ CUSTOM_FIELDS = {
             "insert_after": "shipping_bill_number",
             "print_hide": 1,
             "depends_on": "eval:doc.gst_category == 'Overseas' && doc.place_of_supply == '96-Other Countries'",
+            "allow_on_submit": 1,
         },
     ],
     ("Journal Entry", "GL Entry"): [
