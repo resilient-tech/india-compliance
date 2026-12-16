@@ -4,7 +4,7 @@
 import frappe
 import responses
 from frappe.tests import IntegrationTestCase
-from frappe.utils import add_to_date, getdate
+from frappe.utils import getdate
 
 from india_compliance.gst_india.api_classes.base import BASE_URL
 from india_compliance.gst_india.report.india_compliance_api_usage.india_compliance_api_usage import (
@@ -20,7 +20,7 @@ class TestIndiaComplianceAPIUsage(EInvoiceTestMixin, IntegrationTestCase):
         _columns, data = execute(
             frappe._dict(
                 from_date=getdate(),
-                to_date=add_to_date(getdate(), days=1),
+                to_date=getdate(),
                 report_by=report_by,
             )
         )
