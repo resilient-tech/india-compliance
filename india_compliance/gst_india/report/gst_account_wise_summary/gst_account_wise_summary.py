@@ -155,7 +155,7 @@ class AccountWiseSummary:
             _append_charges(tax)
 
     def get_ineligible_itc_from_je(self):
-        if self.filters.voucher_type == "Purchase":
+        if self.filters.voucher_type != "Purchase":
             return
 
         filters = frappe._dict({**self.filters, "doctype": "Journal Entry"})
