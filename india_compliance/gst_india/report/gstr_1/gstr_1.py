@@ -21,7 +21,7 @@ from india_compliance.gst_india.utils import (
     get_company_gstin_number,
     get_escaped_name,
     get_gst_accounts_by_type,
-    validate_invoice_number,
+    is_valid_invoice_number,
 )
 from india_compliance.gst_india.utils.exporter import ExcelExporter
 from india_compliance.gst_india.utils.gstr_1 import get_b2c_limit
@@ -1509,7 +1509,7 @@ class GSTR1DocumentIssuedSummary:
         }
 
         for doc in data:
-            if not validate_invoice_number(doc, throw=False):
+            if not is_valid_invoice_number(doc):
                 nature_of_document["Excluded from Report (Invalid Invoice Number)"].append(doc)
 
             elif doc.is_opening == "Yes":
