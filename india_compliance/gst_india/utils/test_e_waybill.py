@@ -71,6 +71,8 @@ from india_compliance.gst_india.utils.tests import (
 
 DATETIME_FORMAT = "%d/%m/%Y %I:%M:%S %p"
 DATE_FORMAT = "dd/mm/yyyy"
+# with values, generation raises instead of only showing an alert
+PI_TRANSPORT_VALUES = {"mode_of_transport": "Road", "vehicle_no": "GJ05DL9009", "distance": 10}
 
 
 class TestEWaybill(FrappeTestCase):
@@ -956,6 +958,69 @@ class TestEWaybill(FrappeTestCase):
             frappe.exceptions.ValidationError,
             re.compile(r"^(e-Waybill already generated.*)$"),
             EWaybillData(si).validate_transaction,
+        )
+
+    @responses.activate
+    def test_invalid_doc_no_stops_before_the_portal(self):
+        # nothing is mocked: the check must stop it before any portal call
+        test_data = self.e_waybill_test_data.get("dn_with_different_gstin")
+        dn = create_transaction(**{**test_data.get("kwargs"), "doctype": "Delivery Note"}, do_not_save=True)
+        dn.insert(set_name=f"DN-TOO-LONG-{frappe.generate_hash(length=6)}")
+        dn.submit()
+
+        self.assertRaisesRegex(
+            frappe.ValidationError,
+            r"^Transaction Name must be 16 characters or fewer",
+            generate_e_waybill,
+            doctype="Delivery Note",
+            docname=dn.name,
+            values=frappe._dict(test_data.get("values")),
+        )
+
+    @change_settings("GST Settings", {"enable_e_waybill_from_pi": 1})
+    @responses.activate
+    def test_purchase_invoice_doc_no_is_the_bill_no(self):
+        test_data = self.e_waybill_test_data.get("pi_data_for_registered_supplier")
+
+        def create_pi(bill_no):
+            pi = create_purchase_invoice(**test_data.get("kwargs"), bill_no=bill_no, do_not_save=True)
+            pi.insert(set_name=f"PINV-TOO-LONG-{frappe.generate_hash(length=6)}")
+            pi.submit()
+            return pi
+
+        pi = create_pi("INV 001#")
+        self.assertRaisesRegex(
+            frappe.ValidationError,
+            r"^Supplier Invoice No should start with an alphanumeric character",
+            generate_e_waybill,
+            doctype="Purchase Invoice",
+            docname=pi.name,
+            values=frappe._dict(PI_TRANSPORT_VALUES),
+        )
+
+        # the long name doesn't matter, the check reads the bill no
+        pi = create_pi("INV/001")
+        frappe.clear_messages()
+        self._generate_e_waybill(pi.name, "Purchase Invoice", test_data)
+
+        self.assertTrue(frappe.db.get_value("Purchase Invoice", pi.name, "ewaybill"))
+        self.assertNotIn("Transaction Name", str(frappe.get_message_log()))
+
+    @change_settings("GST Settings", {"enable_e_waybill_from_pi": 1})
+    @responses.activate
+    def test_unregistered_purchase_without_bill_no_checks_the_name(self):
+        args = self.e_waybill_test_data.get("pi_data_for_unregistered_supplier").get("kwargs")
+        pi = create_purchase_invoice(**args, bill_no="", do_not_save=True)
+        pi.insert(set_name=f"PINV-TOO-LONG-{frappe.generate_hash(length=6)}")
+        pi.submit()
+
+        self.assertRaisesRegex(
+            frappe.ValidationError,
+            r"^Transaction Name must be 16 characters or fewer",
+            generate_e_waybill,
+            doctype="Purchase Invoice",
+            docname=pi.name,
+            values=frappe._dict(PI_TRANSPORT_VALUES),
         )
 
     def test_validate_applicability(self):

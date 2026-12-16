@@ -231,6 +231,9 @@ class GSTTransactionData:
                 }
             )
 
+    def get_doc_no_field(self):
+        return "name"
+
     def validate_transaction(self):
         if self.doc.docstatus > 1:
             frappe.throw(
@@ -238,8 +241,14 @@ class GSTTransactionData:
                 title=_("Invalid Document State"),
             )
 
+<<<<<<< HEAD
         validate_invoice_number(self.doc)
         posting_date = getdate(self.doc.posting_date)
+=======
+        # the portal rejects the request otherwise; a warning would still spend the API call
+        validate_invoice_number(self.doc, fieldname=self.get_doc_no_field())
+        posting_date = getdate(self._document_date)
+>>>>>>> e9d5b1c (fix: check the number the portal gets before e-Waybill generation)
 
         if posting_date > getdate():
             frappe.throw(

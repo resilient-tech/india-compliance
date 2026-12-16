@@ -50,18 +50,23 @@ class EwaybillApplicability {
         return is_ewb_applicable;
     }
 
-    get_e_waybill_doc_no() {
-        return this.frm.doc.name;
+    get_doc_no_field() {
+        return "name";
     }
 
     is_e_waybill_generatable(show_message = false) {
         let is_ewb_applicable = this.is_e_waybill_applicable(show_message);
         let message_list = [];
 
+        const fieldname = this.get_doc_no_field();
+        const label =
+            fieldname === "name"
+                ? __("Transaction Name")
+                : __(frappe.meta.get_label(this.frm.doctype, fieldname));
         // once an e-Waybill exists, its number no longer matters
         let is_invalid_invoice_number = this.frm.doc.ewaybill
             ? []
-            : india_compliance.validate_invoice_number(this.get_e_waybill_doc_no());
+            : india_compliance.validate_invoice_number(this.frm.doc[fieldname], label);
 
         if (is_invalid_invoice_number.length > 0) {
             is_ewb_applicable = false;
@@ -103,10 +108,9 @@ class PurchaseInvoiceEwaybill extends EwaybillApplicability {
         return super.is_e_waybill_applicable(show_message) && gst_settings.enable_e_waybill_from_pi;
     }
 
-    get_e_waybill_doc_no() {
-        // same as get_e_waybill_doc_no on the server
-        if (this.frm.doc.is_return) return this.frm.doc.name;
-        return this.frm.doc.bill_no || this.frm.doc.name;
+    get_doc_no_field() {
+        // same as get_e_waybill_doc_no_field on the server
+        return !this.frm.doc.is_return && this.frm.doc.bill_no ? "bill_no" : "name";
     }
 
     is_e_waybill_generatable(show_message = false) {
