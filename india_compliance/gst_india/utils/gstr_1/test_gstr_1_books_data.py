@@ -20,6 +20,9 @@ from india_compliance.gst_india.utils.gstr_1 import (
 from india_compliance.gst_india.utils.gstr_1 import (
     DocField as doc,
 )
+from india_compliance.gst_india.utils.gstr_1 import (
+    RawField as raw,
+)
 from india_compliance.gst_india.utils.gstr_1.gstr_1_books_map import (
     BooksDataMapper,
     GSTR1BooksData,
@@ -576,12 +579,12 @@ class TestGSTR1BooksData(FrappeTestCase):
         portal = strip_empty(convert_to_gov_data_format(upload, FILTERS.company_gstin))
 
         # portal differs
-        for invoice in (row for group in portal[JsonKey.EXP.value] for row in group["inv"]):
-            if invoice["inum"] == export_with_tax.name:
-                for field in ("sbpcode", "sbnum", "sbdt"):
+        for invoice in (row for group in portal[JsonKey.EXP.value] for row in group[raw.INVOICES]):
+            if invoice[raw.DOC_NUMBER] == export_with_tax.name:
+                for field in (raw.SHIPPING_PORT_CODE, raw.SHIPPING_BILL_NUMBER, raw.SHIPPING_BILL_DATE):
                     invoice.pop(field)
-            if invoice["inum"] == export_without_tax.name:
-                invoice["sbnum"] = "1111111"
+            if invoice[raw.DOC_NUMBER] == export_without_tax.name:
+                invoice[raw.SHIPPING_BILL_NUMBER] = "1111111"
 
         # reconcile
         reconcile = log.get_reconcile_gstr1_data(convert_to_internal_data_format(portal), books)
