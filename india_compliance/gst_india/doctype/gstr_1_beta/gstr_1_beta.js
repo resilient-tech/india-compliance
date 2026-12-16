@@ -1025,7 +1025,8 @@ class TabManager {
     }
 
     refresh_no_data_message() {
-        this.datatable.refresh(null, null, this.get_no_data_message());
+        // keep the rows on show: null data makes frappe-datatable fall back to its initial empty array
+        this.datatable.refresh(this.datatable.data, null, this.get_no_data_message());
     }
 
     refresh_view(view, category, filters) {
