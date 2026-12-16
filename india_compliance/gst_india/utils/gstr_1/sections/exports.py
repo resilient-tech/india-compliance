@@ -25,11 +25,16 @@ KEYS = {
     raw.CESS: item.CESS,
 }
 
+SHIPPING = (doc.SHIPPING_PORT_CODE, doc.SHIPPING_BILL_NUMBER, doc.SHIPPING_BILL_DATE)
+
 # exp_typ -> its subcategory
 SUBCATEGORY_OF = {
     "WPAY": SubCategory.EXPWP.value,
     "WOPAY": SubCategory.EXPWOP.value,
 }
+
+# every subcategory exports report under
+SUBCATEGORIES = tuple(SUBCATEGORY_OF.values())
 
 ITEM_DEFAULTS = dict.fromkeys(s.ITEM_TOTALS_IGST, 0)
 
