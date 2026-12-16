@@ -3,7 +3,6 @@ import re
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from india_compliance.audit_trail.overrides.custom_field import validate
 from india_compliance.audit_trail.utils import get_audit_trail_doctypes
 
 
@@ -13,29 +12,24 @@ class TestCustomField(IntegrationTestCase):
         frappe.db.set_single_value("Accounts Settings", "enable_audit_trail", 1)
         self.addCleanup(frappe.db.set_single_value, "Accounts Settings", "enable_audit_trail", 0)
 
-    def get_ignore_versioning_custom_field(self, doctype):
+        # skips adding the column, whose DDL commits, so each test's field is rolled back with it
+        frappe.flags.in_create_custom_fields = True
+        self.addCleanup(setattr, frappe.flags, "in_create_custom_fields", False)
+
+    def get_ignore_versioning_custom_field(self, doctype, ignore_versioning=1):
+        # the flag also skips clearing the cache, so a meta built with this field would outlive the rollback
+        self.addCleanup(frappe.clear_cache, doctype=doctype)
+
         return frappe.get_doc(
             {
                 "doctype": "Custom Field",
                 "dt": doctype,
-                "fieldname": "_test_ignore_versioning",
+                "fieldname": f"_test_{frappe.generate_hash(length=8)}",
                 "label": "Test Ignore Versioning",
                 "fieldtype": "Data",
-                "ignore_versioning": 1,
+                "ignore_versioning": ignore_versioning,
             }
         )
-
-    def insert_ignore_versioning_custom_field(self, doctype):
-        # a previous run can leave the field behind: inserting one runs DDL, which commits
-        # in MariaDB, while the cleanup delete is rolled back with the test transaction
-        frappe.db.delete("Custom Field", {"dt": doctype, "fieldname": "_test_ignore_versioning"})
-        frappe.clear_cache(doctype=doctype)
-
-        doc = self.get_ignore_versioning_custom_field(doctype)
-        doc.insert(ignore_permissions=True)
-        self.addCleanup(doc.delete)
-
-        return doc
 
     def assertCannotEnableIgnoreVersioning(self, fn):
         self.assertRaisesRegex(
@@ -49,6 +43,12 @@ class TestCustomField(IntegrationTestCase):
 
         self.assertCannotEnableIgnoreVersioning(doc.insert)
 
+        doc = self.get_ignore_versioning_custom_field("Sales Invoice", ignore_versioning=0)
+        doc.insert()
+        doc.ignore_versioning = 1
+
+        self.assertCannotEnableIgnoreVersioning(doc.save)
+
     def test_ignore_versioning_cannot_be_enabled_for_child_table(self):
         # child table changes are recorded in the parent's Version
         self.assertIn("Sales Invoice Item", get_audit_trail_doctypes(include_children=True))
@@ -59,9 +59,7 @@ class TestCustomField(IntegrationTestCase):
 
     def test_ignore_versioning_is_allowed_for_other_doctypes(self):
         doc = self.get_ignore_versioning_custom_field("ToDo")
-
-        # validated without saving, since inserting a Custom Field commits in MariaDB
-        validate(doc)
+        doc.insert()
 
         self.assertEqual(doc.ignore_versioning, 1)
 
@@ -69,7 +67,7 @@ class TestCustomField(IntegrationTestCase):
         frappe.db.set_single_value("Accounts Settings", "enable_audit_trail", 0)
 
         # the user's own choice, made before the Audit Trail was enabled
-        doc = self.insert_ignore_versioning_custom_field("Sales Invoice")
+        doc = self.get_ignore_versioning_custom_field("Sales Invoice").insert()
         self.assertEqual(doc.ignore_versioning, 1)
 
         frappe.db.set_single_value("Accounts Settings", "enable_audit_trail", 1)
