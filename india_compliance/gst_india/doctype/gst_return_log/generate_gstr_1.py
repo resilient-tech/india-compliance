@@ -5,11 +5,7 @@ from typing import ClassVar
 
 import frappe
 from frappe import _, unscrub
-<<<<<<< HEAD
-from frappe.utils import flt, sbool
-=======
-from frappe.utils import cint, cstr, flt, sbool
->>>>>>> f9c572a (feat(gstr-1): re-send exports whose shipping bill differs from portal)
+from frappe.utils import cstr, flt, sbool
 from frappe.utils.data import getdate
 
 from india_compliance.gst_india.api_classes.taxpayer_returns import GSTR1API

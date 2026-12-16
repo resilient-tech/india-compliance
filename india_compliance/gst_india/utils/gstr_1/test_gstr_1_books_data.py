@@ -4,12 +4,8 @@ from frappe.tests.utils import FrappeTestCase, change_settings
 from frappe.utils import flt, getdate
 
 from india_compliance.gst_india.doctype.gst_return_log.generate_gstr_1 import SummarizeGSTR1
-<<<<<<< HEAD
-from india_compliance.gst_india.doctype.gstr_1_beta.gstr_1_export import GovExcel
-=======
 from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import get_gst_return_log
-from india_compliance.gst_india.doctype.gstr_1.gstr_1_export import GovExcel
->>>>>>> f9c572a (feat(gstr-1): re-send exports whose shipping bill differs from portal)
+from india_compliance.gst_india.doctype.gstr_1_beta.gstr_1_export import GovExcel
 from india_compliance.gst_india.overrides.company import create_default_company_account
 from india_compliance.gst_india.utils import get_full_gst_uom, get_period
 from india_compliance.gst_india.utils.gstr_1 import (
@@ -28,15 +24,11 @@ from india_compliance.gst_india.utils.gstr_1.gstr_1_books_map import (
     GSTR1BooksData,
 )
 from india_compliance.gst_india.utils.gstr_1.gstr_1_data import GSTR1Invoices
-<<<<<<< HEAD
-=======
 from india_compliance.gst_india.utils.gstr_1.gstr_1_json_map import (
     convert_to_gov_data_format,
     convert_to_internal_data_format,
 )
-from india_compliance.gst_india.utils.gstr_1.sections import strip_empty, supecom
-from india_compliance.gst_india.utils.gstr_1.sections._shared import BOOKS_COLUMNS
->>>>>>> f9c572a (feat(gstr-1): re-send exports whose shipping bill differs from portal)
+from india_compliance.gst_india.utils.gstr_1.sections import strip_empty
 from india_compliance.gst_india.utils.tests import (
     _append_taxes,
     append_item,
