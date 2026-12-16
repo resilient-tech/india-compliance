@@ -17,5 +17,6 @@ export const TCS_REGEX = new RegExp(TCS);
 
 export const GSTIN_REGEX = new RegExp([NORMAL, GOVT_DEPTID, NRI_ID, OIDAR, UNBODY, TDS, TCS].join("|"));
 
-export const GST_INVOICE_NUMBER_FORMAT = new RegExp("^[^\\W_][A-Za-z\\d\\-/]{0,15}$");
+// characters only: the 16 character limit is checked on its own
+export const GST_INVOICE_NUMBER_FORMAT = new RegExp("^[^\\W_][A-Za-z\\d\\-/]*$");
 export const PAN_REGEX = new RegExp("^[A-Z]{5}[0-9]{4}[A-Z]{1}$");

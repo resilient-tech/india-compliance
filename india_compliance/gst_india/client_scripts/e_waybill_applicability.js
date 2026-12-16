@@ -50,11 +50,23 @@ class EwaybillApplicability {
         return is_ewb_applicable;
     }
 
+    get_doc_no_field() {
+        return "name";
+    }
+
     is_e_waybill_generatable(show_message = false) {
         let is_ewb_applicable = this.is_e_waybill_applicable(show_message);
         let message_list = [];
 
-        let is_invalid_invoice_number = india_compliance.validate_invoice_number(this.frm.doc.name);
+        const fieldname = this.get_doc_no_field();
+        const label =
+            fieldname === "name"
+                ? __("Transaction Name")
+                : __(frappe.meta.get_label(this.frm.doctype, fieldname));
+        // once an e-Waybill exists, its number no longer matters
+        let is_invalid_invoice_number = this.frm.doc.ewaybill
+            ? []
+            : india_compliance.validate_invoice_number(this.frm.doc[fieldname], label);
 
         if (is_invalid_invoice_number.length > 0) {
             is_ewb_applicable = false;
@@ -75,7 +87,7 @@ class EwaybillApplicability {
 
 class SalesInvoiceEwaybill extends EwaybillApplicability {
     is_e_waybill_generatable(show_message = false) {
-        let is_ewb_generatable = this.is_e_waybill_applicable(show_message);
+        let is_ewb_generatable = super.is_e_waybill_generatable(show_message);
 
         let message_list = [];
         if (!this.frm.doc.customer_address) {
@@ -96,8 +108,13 @@ class PurchaseInvoiceEwaybill extends EwaybillApplicability {
         return super.is_e_waybill_applicable(show_message) && gst_settings.enable_e_waybill_from_pi;
     }
 
+    get_doc_no_field() {
+        // same as get_e_waybill_doc_no_field on the server
+        return !this.frm.doc.is_return && this.frm.doc.bill_no ? "bill_no" : "name";
+    }
+
     is_e_waybill_generatable(show_message = false) {
-        let is_ewb_generatable = this.is_e_waybill_applicable(show_message);
+        let is_ewb_generatable = super.is_e_waybill_generatable(show_message);
 
         let message_list = [];
         if (!this.frm.doc.supplier_address) {
@@ -123,7 +140,7 @@ class PurchaseReceiptEwaybill extends EwaybillApplicability {
     }
 
     is_e_waybill_generatable(show_message = false) {
-        let is_ewb_generatable = this.is_e_waybill_applicable(show_message);
+        let is_ewb_generatable = super.is_e_waybill_generatable(show_message);
 
         let message_list = [];
         if (!this.frm.doc.supplier_address) {
@@ -154,7 +171,7 @@ class DeliveryNoteEwaybill extends EwaybillApplicability {
     }
 
     is_e_waybill_generatable(show_message = false) {
-        let is_ewb_generatable = this.is_e_waybill_applicable(show_message);
+        let is_ewb_generatable = super.is_e_waybill_generatable(show_message);
 
         let message_list = [];
         if (!this.frm.doc.customer_address) {
@@ -223,7 +240,7 @@ class StockEntryEwaybill extends EwaybillApplicability {
     }
 
     is_e_waybill_generatable(show_message = false) {
-        let is_ewb_generatable = this.is_e_waybill_applicable(show_message);
+        let is_ewb_generatable = super.is_e_waybill_generatable(show_message);
 
         let message_list = [];
 
@@ -254,7 +271,7 @@ class SubcontractingReceiptEwaybill extends EwaybillApplicability {
     }
 
     is_e_waybill_generatable(show_message = false) {
-        let is_ewb_generatable = this.is_e_waybill_applicable(show_message);
+        let is_ewb_generatable = super.is_e_waybill_generatable(show_message);
 
         let message_list = [];
 
