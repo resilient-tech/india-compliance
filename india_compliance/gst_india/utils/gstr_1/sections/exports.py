@@ -25,7 +25,16 @@ KEYS = {
     raw.CESS: item.CESS,
 }
 
+<<<<<<< HEAD
 # exp_typ -> its subcategory
+=======
+SHIPPING = (doc.SHIPPING_PORT_CODE, doc.SHIPPING_BILL_NUMBER, doc.SHIPPING_BILL_DATE)
+
+WITH_TAX = "WPAY"
+WITHOUT_TAX = "WOPAY"
+
+# exp_typ -> the subcategory the invoice is filed under
+>>>>>>> f9c572a (feat(gstr-1): re-send exports whose shipping bill differs from portal)
 SUBCATEGORY_OF = {
     "WPAY": SubCategory.EXPWP.value,
     "WOPAY": SubCategory.EXPWOP.value,
