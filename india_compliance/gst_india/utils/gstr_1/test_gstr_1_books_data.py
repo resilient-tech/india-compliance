@@ -4,9 +4,10 @@ from frappe.tests import IntegrationTestCase, change_settings
 from frappe.utils import flt, getdate
 
 from india_compliance.gst_india.doctype.gst_return_log.generate_gstr_1 import SummarizeGSTR1
+from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import get_gst_return_log
 from india_compliance.gst_india.doctype.gstr_1.gstr_1_export import GovExcel
 from india_compliance.gst_india.overrides.company import create_default_company_account
-from india_compliance.gst_india.utils import get_full_gst_uom
+from india_compliance.gst_india.utils import get_full_gst_uom, get_period
 from india_compliance.gst_india.utils.gstr_1 import (
     B2BInvoiceType,
     JsonKey,
@@ -20,6 +21,15 @@ from india_compliance.gst_india.utils.gstr_1.gstr_1_books_map import (
     GSTR1BooksData,
 )
 from india_compliance.gst_india.utils.gstr_1.gstr_1_data import GSTR1Invoices
+<<<<<<< HEAD
+=======
+from india_compliance.gst_india.utils.gstr_1.gstr_1_json_map import (
+    convert_to_gov_data_format,
+    convert_to_internal_data_format,
+)
+from india_compliance.gst_india.utils.gstr_1.sections import strip_empty, supecom
+from india_compliance.gst_india.utils.gstr_1.sections._shared import BOOKS_COLUMNS
+>>>>>>> f9c572a (feat(gstr-1): re-send exports whose shipping bill differs from portal)
 from india_compliance.gst_india.utils.tests import (
     _append_taxes,
     append_item,
@@ -508,6 +518,84 @@ class TestGSTR1BooksData(IntegrationTestCase):
             },
             data[SubCategory.EXPWP.value][si.name],
         )
+
+    @change_settings("GST Settings", {"enable_overseas_transactions": 1})
+    def test_portal_copy_of_books_reconciles(self):
+        # books
+        b2b = create_sales_invoice(customer="_Test Registered Customer", is_in_state=True)
+        create_sales_invoice(
+            customer="_Test Registered Customer",
+            is_reverse_charge=True,
+            is_in_state=True,
+            is_in_state_rcm=True,
+        )
+        create_sales_invoice(
+            customer="_Test Registered Customer",
+            customer_address="_Test Registered Customer-Billing-1",
+            is_out_state=True,
+            is_export_with_gst=True,
+        )
+        export_with_tax = create_sales_invoice(
+            customer="_Test Foreign Customer",
+            customer_address="_Test Foreign Customer-Billing",
+            is_out_state=True,
+            is_export_with_gst=True,
+            do_not_submit=True,
+        )
+        export_with_tax.update(
+            {"port_code": "INMUN1", "shipping_bill_number": "7896542", "shipping_bill_date": today}
+        )
+        export_with_tax.submit()
+        export_without_tax = create_sales_invoice(
+            customer="_Test Foreign Customer",
+            customer_address="_Test Foreign Customer-Billing",
+        )
+        create_sales_invoice(
+            customer="_Test Unregistered Customer",
+            place_of_supply="27-Maharashtra",
+            is_out_state=True,
+            rate=100000.0,
+        )
+        make_sales_return(b2b.name).submit()
+        make_sales_return(export_with_tax.name).submit()
+        create_sales_invoice(customer="_Test Unregistered Customer", is_in_state=True)
+        create_sales_invoice(
+            customer="_Test Registered Customer", item_code="_Test Nil Rated Item", is_in_state=True
+        )
+
+        # upload
+        log = get_gst_return_log(f"GSTR1-{get_period(month, year)}-{FILTERS.company_gstin}")
+        books = GSTR1BooksData(filters=FILTERS).prepare_mapped_data()
+        # upload reads books back from the saved JSON, so dates are text
+        upload = frappe.parse_json(frappe.as_json({**books, **log.get_aggregate_data(books)}))
+        log.normalize_data(upload)
+        portal = strip_empty(convert_to_gov_data_format(upload, FILTERS.company_gstin))
+
+        # portal differs
+        for invoice in (row for group in portal[JsonKey.EXP.value] for row in group["inv"]):
+            if invoice["inum"] == export_with_tax.name:
+                for field in ("sbpcode", "sbnum", "sbdt"):
+                    invoice.pop(field)
+            if invoice["inum"] == export_without_tax.name:
+                invoice["sbnum"] = "1111111"
+
+        # reconcile
+        reconcile = log.get_reconcile_gstr1_data(convert_to_internal_data_format(portal), books)
+
+        self.assertEqual(
+            {
+                subcategory: {name: row["differences"] for name, row in rows.items()}
+                for subcategory, rows in reconcile.items()
+                if subcategory != "creation"
+            },
+            {
+                SubCategory.EXPWP.value: {
+                    export_with_tax.name: "Shipping Port Code, Shipping Bill Number, Shipping Bill Date"
+                },
+                SubCategory.EXPWOP.value: {export_without_tax.name: "Shipping Bill Number"},
+            },
+        )
+        self.assertEqual(books[SubCategory.EXPWP.value][export_with_tax.name]["upload_status"], "Mismatch")
 
     def test_b2cl_transaction(self):
         # Unregistered + Interstate + POS + Value > 1 L
