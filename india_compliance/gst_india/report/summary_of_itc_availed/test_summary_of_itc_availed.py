@@ -136,6 +136,20 @@ class TestSummaryOfITCAvailed(FrappeTestCase):
 
         self.assertEqual((inputs["details"], inputs["igst_amount"]), ("Inputs", 36.0))
 
+    def test_itc_restricted_by_place_of_supply_is_left_out(self):
+        create_purchase_invoice(is_in_state=1)
+        restricted = create_purchase_invoice(
+            supplier_address="_Test Registered Supplier-Billing",
+            place_of_supply="27-Maharashtra",
+            is_out_state=1,
+        )
+        self.assertEqual(restricted.ineligibility_reason, "ITC restricted due to PoS rules")
+
+        _, data = execute(_filters(getdate()))
+
+        domestic = next(row for row in data if row["details"].endswith(Category.INWARD_DOMESTIC))
+        self.assertEqual((domestic["cgst_amount"], domestic["igst_amount"]), (9.0, 0.0))
+
     # ------------------------------------------------------------------ ISD Recipient Invoice
     def create_recipient_invoice(self):
         pi = make_isd_pi(self.isd_address.name)
