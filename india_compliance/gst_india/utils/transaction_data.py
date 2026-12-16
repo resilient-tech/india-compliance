@@ -254,6 +254,9 @@ class GSTTransactionData:
                 }
             )
 
+    def get_doc_no_field(self):
+        return "name"
+
     def validate_transaction(self):
         if self.doc.docstatus > 1:
             frappe.throw(
@@ -261,7 +264,8 @@ class GSTTransactionData:
                 title=_("Invalid Document State"),
             )
 
-        validate_invoice_number(self.doc)
+        # the portal rejects the request otherwise; a warning would still spend the API call
+        validate_invoice_number(self.doc, fieldname=self.get_doc_no_field())
         posting_date = getdate(self._document_date)
 
         if posting_date > getdate():
