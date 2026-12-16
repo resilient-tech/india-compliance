@@ -132,7 +132,7 @@ class CustomEwaybillController:
         tax_controller.set_taxes_and_totals()
 
         if self.VALIDATES_TRANSACTION_NAME:
-            validate_transaction_name(self.doc)
+            validate_transaction_name(self.doc, throw=False)
 
         set_gst_tax_type(self.doc)
         validate_taxes(self.doc)
