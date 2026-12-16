@@ -17,7 +17,7 @@ from india_compliance.gst_india.constants import (
 from india_compliance.gst_india.utils import (
     get_escaped_name,
     get_full_gst_uom,
-    validate_invoice_number,
+    is_valid_invoice_number,
 )
 from india_compliance.gst_india.utils.gstr_1 import (
     CATEGORY_SUB_CATEGORY_MAPPING,
@@ -952,7 +952,7 @@ class GSTR1DocumentIssuedSummary:
         }
 
         for doc in data:
-            if not validate_invoice_number(doc, throw=False):
+            if not is_valid_invoice_number(doc):
                 nature_of_document["Excluded from Report (Invalid Invoice Number)"].append(doc)
 
             elif doc.is_opening == "Yes":

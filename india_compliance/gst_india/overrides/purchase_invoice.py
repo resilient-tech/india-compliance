@@ -85,7 +85,7 @@ def validate(doc, method=None):
     validate_fields_and_set_status_for_e_invoice(doc)
 
     if doc.is_reverse_charge and not doc.supplier_gstin:
-        validate_invoice_number(doc)
+        validate_invoice_number(doc, throw=False)
 
 
 def on_submit(doc, method=None):

@@ -643,14 +643,8 @@ def validate_fields_and_set_status_for_e_invoice(doc, gst_settings=None):
     is_self_invoice = is_rcm_self_invoice(doc)
     party_address_field = get_party_address_field(doc)
 
-    if is_self_invoice and not validate_invoice_number(doc, throw=False):
-        frappe.throw(
-            _(
-                "Transaction Name must be 16 characters or fewer, start with a letter or digit and"
-                " contain only letters, digits, dash (-) and slash (/) to generate an e-Invoice"
-            ),
-            title=_("Invalid GST Transaction Name"),
-        )
+    if is_self_invoice:
+        validate_invoice_number(doc)
 
     validate_mandatory_fields(
         doc,
