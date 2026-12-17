@@ -1019,6 +1019,7 @@ class ImportDialog {
         this.frm.events.show_progress(this.frm, "upload");
         this.frm._call("upload_gstr", {
             return_type: this.return_type,
+            company_gstin: this.company_gstin,
             period,
             file_path,
         });
