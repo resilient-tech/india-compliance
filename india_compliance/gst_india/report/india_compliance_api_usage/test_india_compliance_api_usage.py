@@ -3,7 +3,7 @@
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
-from frappe.utils import add_to_date, getdate
+from frappe.utils import getdate
 
 from india_compliance.gst_india.report.india_compliance_api_usage.india_compliance_api_usage import (
     execute,
@@ -15,7 +15,7 @@ class TestIndiaComplianceAPIUsage(FrappeTestCase):
         _columns, data = execute(
             frappe._dict(
                 from_date=getdate(),
-                to_date=add_to_date(getdate(), days=1),
+                to_date=getdate(),
                 report_by=report_by,
             )
         )

@@ -58,6 +58,14 @@ class TestGSTBalance(FrappeTestCase):
 
         self.assertTrue(rows)
 
+    def test_from_date_checked_only_where_it_is_shown(self):
+        from_date = add_to_date(getdate(), days=1)
+
+        self.assertTrue(self.run_report(show_summary=1, from_date=from_date)[1])
+        self.assertRaisesRegex(
+            frappe.ValidationError, "cannot be greater than", self.run_report, from_date=from_date
+        )
+
     def test_company_without_gst_accounts_returns_no_rows(self):
         for show_summary in (0, 1):
             self.assertEqual(self.run_report(show_summary, company="_Test Foreign Company")[1], [])

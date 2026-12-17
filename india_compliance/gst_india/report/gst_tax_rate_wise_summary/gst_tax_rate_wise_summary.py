@@ -168,6 +168,10 @@ def get_doctype_wise_data(filters, doctype):
             (doc.is_reverse_charge == filters.is_reverse_charge) & (doc.is_out_of_scope_of_gst == 0)
         )
 
+    if doctype == "Purchase Invoice":
+        # counted from its Bill of Entry
+        query = query.where(doc.is_boe_applicable == 0)
+
     if filters.get("company_gstin"):
         query = query.where(doc.company_gstin == filters.company_gstin)
 

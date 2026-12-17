@@ -305,6 +305,31 @@ class TestAdvancePaymentEntry(FrappeTestCase):
             ],
         )
 
+    def test_advance_detail_for_a_customer(self):
+        payment_doc = self._create_payment_entry()
+
+        for customer, count in ((payment_doc.party, 1), ("_Test Unregistered Customer", 0)):
+            rows = self._advance_detail_rows(payment_doc, show_summary=0, customer=customer)
+            self.assertEqual(len(rows), count, customer)
+
+    def _advance_detail_rows(self, payment_doc, show_summary, customer=None):
+        from india_compliance.gst_india.report.gst_advance_detail.gst_advance_detail import (
+            execute as advance_detail,
+        )
+
+        _columns, data = advance_detail(
+            frappe._dict(
+                company=payment_doc.company,
+                company_gstin=payment_doc.company_gstin,
+                from_date=getdate(),
+                to_date=getdate(),
+                show_for_period=1,
+                show_summary=show_summary,
+                customer=customer,
+            )
+        )
+        return [row for row in data if row.get("payment_entry") == payment_doc.name]
+
     def test_payment_entry_allocation_with_rounding_off(self):
         payment_doc = self._create_payment_entry()
         invoice_doc = self._create_sales_invoice()
