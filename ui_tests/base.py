@@ -2,8 +2,9 @@ import frappe
 import pytest
 from playwright.sync_api import ConsoleMessage, Page, Response, expect
 
-from ui_tests.pages.base_page import SAVE_METHOD, TIMEOUT
+from ui_tests.pages.base_page import SAVE_METHOD, TIMEOUT, BasePage
 from ui_tests.pages.form_page import FormPage
+from ui_tests.pages.report_page import ReportPage
 
 GSP_URL = "https://asp.resilient.tech/**"
 APP_ASSETS = "/assets/india_compliance/"
@@ -44,8 +45,6 @@ class UITest:
     def open_form(self, doctype: str, name: str | None = None) -> FormPage:
         return FormPage(self.page, doctype, name).navigate()
 
-<<<<<<< HEAD
-=======
     def open_desk(self, route: str = "") -> BasePage:
         desk = BasePage(self.page)
         self.page.goto(f"/desk/{route}")
@@ -61,7 +60,6 @@ class UITest:
         if message.type == "error" and APP_ASSETS in message.location["url"]:
             self.page_errors.append(message.text.splitlines()[0])
 
->>>>>>> cad8ef9 (test(ui): check the India Compliance Account page mounts and changes routes)
     def _record_saved_docs(self, responses: list[Response]) -> None:
         cls = type(self)
         if "saved_docs" not in cls.__dict__:
