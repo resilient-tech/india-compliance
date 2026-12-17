@@ -8,7 +8,7 @@ import re
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils.background_jobs import is_job_enqueued
+from frappe.utils.background_jobs import get_job, is_job_enqueued
 
 from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
     DOCTYPE as RETURN_LOG,
@@ -54,7 +54,8 @@ class GSTR9(Document):
 
         # a run whose worker died has no job left, so it starts again below
         if log.status == "In Progress" and is_job_enqueued(log.name):
-            return {"in_progress": True}
+            # the page follows a run only by the Filter By it shows
+            return {"in_progress": True, "filter_by": get_job(log.name).kwargs["kwargs"]["filter_by"]}
 
         # saved
         if not regenerate and log.status == "Generated" and (summary := log.get_json_for("books_summary")):
@@ -86,7 +87,7 @@ class GSTR9(Document):
             now=frappe.flags.in_test,
         )
 
-        return {"in_progress": True}
+        return {"in_progress": True, "filter_by": filter_by}
 
 
 def generate_books(log_name, filter_by):
