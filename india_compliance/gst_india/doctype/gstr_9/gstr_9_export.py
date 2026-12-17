@@ -404,7 +404,7 @@ class DetailsExcel:
             *self.get_row_headers(),
             *self.get_amount_headers(DOCUMENT_FIELDS),
             {
-                "label": _("No. of Documents"),
+                "label": _("No. of Records"),
                 "fieldname": "no_of_records",
                 "header_format": {"width": ExcelWidth.XS.value},
             },
