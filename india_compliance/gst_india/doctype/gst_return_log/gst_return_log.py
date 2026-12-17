@@ -212,7 +212,6 @@ def process_gstr_1_returns_info(company, gstin, e_filed_list):
         if key in gstr1_logs:
             if gstr1_logs[key] != info["arn"]:
                 frappe.db.set_value(DOCTYPE, key, filing_details)
-                update_gstr_1_filed_upto(gstin, info["ret_prd"])
 
             # No updates if status is same
             continue
@@ -226,7 +225,13 @@ def process_gstr_1_returns_info(company, gstin, e_filed_list):
                 **filing_details,
             }
         ).insert()
-        update_gstr_1_filed_upto(gstin, info["ret_prd"])
+
+    # lock even on an unchanged log: filing through the app stores the ARN before this sync
+    from india_compliance.gst_india.utils.itc_claim import period_sort_key
+
+    filed_periods = [info["ret_prd"] for info in return_info.values() if info["status"] == "Filed"]
+    if filed_periods:
+        update_gstr_1_filed_upto(gstin, max(filed_periods, key=period_sort_key))
 
 
 def process_gstr_3b_returns_info(company, gstin, e_filed_list):
