@@ -75,7 +75,6 @@ def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
 
     ratio_at_day_180 = unpaid_ratio(getdate(day_180))
     ratio_now = unpaid_ratio(report.month_end)
-    ratio_latest = unpaid_ratio()
 
     all_reversed_itc, all_reversed_till_month_end = get_itc_totals(
         itc_entries, REVERSAL_VOUCHER_TYPE, report.month_end
@@ -101,7 +100,7 @@ def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
         net_reversed_till_month_end = reversed_till_month_end[tax_type] - reclaimed_till_month_end[tax_type]
 
         reclaimed_but_unpaid = min(
-            eligible_itc[tax_type] * ratio_latest - all_reversed_itc[tax_type] + reclaimed_itc[tax_type],
+            eligible_itc[tax_type] * ratio_now - all_reversed_itc[tax_type] + reclaimed_itc[tax_type],
             eligible_itc[tax_type] * ratio_now
             - all_reversed_till_month_end[tax_type]
             + reclaimed_till_month_end[tax_type],
