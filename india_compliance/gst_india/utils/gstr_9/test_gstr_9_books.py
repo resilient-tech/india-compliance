@@ -43,16 +43,20 @@ YEAR = "2024-25"
 COMPANY_ADDRESS = "_Test Indian Registered Company-Billing"
 
 
+def make_fiscal_years():
+    # last year's bills, the year's documents and next year's notes need fiscal years, which the site may
+    # already have; a rolled-back test class leaves its years in ERPNext's cache, so read them afresh
+    frappe.cache.delete_value("fiscal_years")
+    for year in (2023, 2024, 2025):
+        if not get_fiscal_year(f"{year}-04-01", company=COMPANY, boolean=True):
+            create_fiscal_year(COMPANY, f"{year}-04-01", f"{year + 1}-03-31")
+
+
 class TestGSTR9Books(IntegrationTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        # last year's bills, the year's documents and next year's notes need fiscal years, which the site
-        # may already have
-        for year in (2023, 2024, 2025):
-            if not get_fiscal_year(f"{year}-04-01", company=COMPANY, boolean=True):
-                create_fiscal_year(COMPANY, f"{year}-04-01", f"{year + 1}-03-31")
-
+        make_fiscal_years()
         setup_isd_fixtures(cls)
 
     def setUp(self):
