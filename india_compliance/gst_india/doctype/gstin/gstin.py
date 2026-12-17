@@ -58,7 +58,9 @@ def update_gstr_1_filed_upto(gstin, return_period):
     from india_compliance.gst_india.utils.itc_claim import period_to_date
 
     filed_upto = period_to_date(return_period, "last")
-    gstin_doc = frappe.db.get_value("GSTIN", gstin, ["name", "gstr_1_filed_upto"], as_dict=True)
+    gstin_doc = frappe.db.get_value(
+        "GSTIN", gstin, ["name", "gstr_1_filed_upto"], as_dict=True, for_update=True
+    )
 
     if not gstin_doc:
         frappe.new_doc("GSTIN", gstin=gstin, status="Active", gstr_1_filed_upto=filed_upto).insert(
