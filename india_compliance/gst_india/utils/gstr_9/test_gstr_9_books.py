@@ -11,14 +11,7 @@ from india_compliance.gst_india.utils.gstr_9.books import GSTR9Books
 from india_compliance.gst_india.utils.gstr_9.summary import get_summary
 from india_compliance.gst_india.utils.tests import create_sales_invoice
 from india_compliance.gst_returns.fields.gstr1 import DocField, ItemField
-from india_compliance.gst_returns.fields.gstr9 import (
-    AMOUNT_FIELDS,
-    HEADINGS,
-    HSN_ROWS,
-    TAX_ONLY_ROWS,
-    TAX_ONLY_TABLES,
-    TAXABLE_ONLY_TABLES,
-)
+from india_compliance.gst_returns.fields.gstr9 import AMOUNT_FIELDS, HEADINGS, HSN_ROWS
 from india_compliance.tests.erpnext_test_utils import create_fiscal_year
 
 COMPANY = "_Test Indian Registered Company"
@@ -234,11 +227,12 @@ class TestGSTR9Books(IntegrationTestCase):
         credit_note.save().submit()
 
     def assertRow(self, rows, key, **amounts):
+        # the form's columns: Tables 6 to 8 and 12 to 14 have tax only, Table 5 and 16A a taxable value only
         expected = {field: amounts.get(field, 0) for field in AMOUNT_FIELDS}
-        if key.startswith(TAX_ONLY_TABLES) or key in TAX_ONLY_ROWS:
+        if key.startswith(("6", "7", "8", "12", "13", "14")):
             expected[ItemField.TAXABLE_VALUE] = None
 
-        if key.startswith(TAXABLE_ONLY_TABLES):
+        if key.startswith(("5", "16A")):
             expected.update({field: None for field in AMOUNT_FIELDS if field != ItemField.TAXABLE_VALUE})
 
         self.assertEqual({field: rows[key][field] for field in AMOUNT_FIELDS}, expected, key)

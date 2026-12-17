@@ -3,7 +3,7 @@ books category lands in which row."""
 
 from typing import NamedTuple
 
-from .gstr1 import Category, DocField, ItemField, SubCategory
+from .gstr1 import DocField, ItemField
 
 AMOUNT_FIELDS = (ItemField.TAXABLE_VALUE, ItemField.IGST, ItemField.CGST, ItemField.SGST, ItemField.CESS)
 
@@ -74,8 +74,7 @@ GSTR9_ROWS = tuple(
         (
             "6A1",
             "6A1",
-            "ITC of preceding financial year availed in the financial year (which is included in 6A above)"
-            " other than ITC reclaimed under rule 37 and rule 37A",
+            "ITC of preceding financial year availed in the financial year (which is included in 6A above) other than ITC reclaimed under rule 37 and rule 37A",
             1,
         ),
         ("6A2", "6A2", "Net ITC availed for the financial year (A - A1)", 1),
@@ -191,13 +190,10 @@ TOTALS = {
     "8K": (("8E", "8F", "8J"), ()),
 }
 
-# tables 6 to 8 and rows 12 to 14 report tax only
-TAX_ONLY_TABLES = ("6", "7", "8")
-TAX_ONLY_ROWS = frozenset(("12", "13", "14"))
-
-# Table 5 lists supplies on which no tax is payable: the form has a taxable value column only
-TAXABLE_ONLY_TABLES = ("5",)
-TAXABLE_ONLY_ROWS = frozenset(("16A",))
+# row keys starting so: Tables 6 to 8 and 12 to 14 report tax only; Table 5 and 16A list supplies on which no tax
+# is payable, so the form has a taxable value column only
+TAX_ONLY_ROWS = ("6", "7", "8", "12", "13", "14")
+TAXABLE_ONLY_ROWS = ("5", "16A")
 
 # a difference is a check: with one side unknown it would show a gap that is not there
 DIFFERENCE_ROWS = frozenset(("6J", "8D", "8I"))
@@ -223,9 +219,9 @@ SOURCES = {
     "5B": "GSTR-1: SEZ Without Payment of Tax",
     "5C": "GSTR-1: B2B Reverse Charge",
     "5C1": "GSTR-1: supplies through e-commerce operator liable u/s 9(5)",
-    "5D": "GSTR-1: Nil-Rated, Exempted, Non-GST: items with GST Treatment Exempted",
-    "5E": "GSTR-1: Nil-Rated, Exempted, Non-GST: items with GST Treatment Nil-Rated",
-    "5F": "GSTR-1: Nil-Rated, Exempted, Non-GST: items with GST Treatment Non-GST",
+    "5D": "GSTR-1: Nil-Rated, Exempted, Non-GST: items with GST Treatment Exempted; their notes in 5H / 5I",
+    "5E": "GSTR-1: Nil-Rated, Exempted, Non-GST: items with GST Treatment Nil-Rated; their notes in 5H / 5I",
+    "5F": "GSTR-1: Nil-Rated, Exempted, Non-GST: items with GST Treatment Non-GST; their notes in 5H / 5I",
     "5H": "GSTR-1: credit notes of SEZ / exports without tax, reverse charge, nil-rated, exempted, non-GST",
     "5I": "GSTR-1: debit notes of SEZ / exports without tax, reverse charge, nil-rated, exempted, non-GST",
     "10": "Debit notes posted April to October of next year against Sales Invoices of this year",
@@ -233,31 +229,6 @@ SOURCES = {
     "17": "GSTR-1: HSN Summary, B2B and B2C together",
 }
 
-
-# which row a sales category lands in, as GSTR-1 sorts the invoice
-SALES_SUB_CATEGORY_ROWS = {
-    SubCategory.B2CL.value: "4A",
-    SubCategory.B2CS.value: "4A",
-    SubCategory.B2B_REGULAR.value: "4B",
-    SubCategory.EXPWP.value: "4C",
-    SubCategory.SEZWP.value: "4D",
-    SubCategory.DE.value: "4E",
-    SubCategory.EXPWOP.value: "5A",
-    SubCategory.SEZWOP.value: "5B",
-    SubCategory.B2B_REVERSE_CHARGE.value: "5C",
-}
-SALES_CATEGORY_ROWS = {Category.ECOM_RCM.value: "5C1"}
-NIL_EXEMPT_ROWS = {"Exempted": "5D", "Nil-Rated": "5E", "Non-GST": "5F"}
-
-# credit / debit notes: on supplies with tax, and on supplies without (SEZ and exports without tax, reverse charge,
-# nil-rated, exempted, non-GST)
-NOTE_ROWS = {"credit": "4I", "debit": "4J"}
-TAX_FREE_NOTE_ROWS = {"credit": "5H", "debit": "5I"}
-
-# notes of next April to October against this year's sales
-NEXT_YEAR_NOTE_ROWS = {"credit": "11", "debit": "10"}
-
-ADVANCES_ROW = "4F"
 
 # Tables 17 and 18 hold GSTR-1's HSN rows, which name the amounts as a document's totals
 HSN_OUTWARD_ROW = "17"

@@ -13,9 +13,7 @@ from india_compliance.gst_returns.fields.gstr9 import (
     SECTION_TOTALS,
     SOURCES,
     TAX_ONLY_ROWS,
-    TAX_ONLY_TABLES,
     TAXABLE_ONLY_ROWS,
-    TAXABLE_ONLY_TABLES,
     TOTALS,
 )
 
@@ -63,10 +61,10 @@ def get_summary_row(row, totals, filled, books):
 
     summary_row.update({field: flt(value, 2) for field, value in totals[amounts_of].items()})
 
-    if row.key.startswith(TAX_ONLY_TABLES) or row.key in TAX_ONLY_ROWS:
+    if row.key.startswith(TAX_ONLY_ROWS):
         summary_row[ItemField.TAXABLE_VALUE] = None
 
-    if row.key.startswith(TAXABLE_ONLY_TABLES) or row.key in TAXABLE_ONLY_ROWS:
+    if row.key.startswith(TAXABLE_ONLY_ROWS):
         summary_row.update(dict.fromkeys(TAX_FIELDS))
 
     return summary_row
