@@ -51,3 +51,21 @@ class TestIndiaComplianceAPIUsage(EInvoiceTestMixin, IntegrationTestCase):
         )
         self.assertEqual(row["reference_doctype"], "Sales Invoice")
         self.assertGreaterEqual(row["api_requests_count"], 1)
+
+    def test_api_usage_leaves_out_other_services(self):
+        report_bys = ("Endpoint", "Date", "Linked Document")
+        data_before = {report_by: self.run_report(report_by) for report_by in report_bys}
+
+        frappe.get_doc(
+            {
+                "doctype": "Integration Request",
+                "integration_request_service": "Other App",
+                "url": "https://api.example.com/payout",
+                "reference_doctype": "Sales Invoice",
+                "reference_docname": "OTHER-APP-INVOICE",
+            }
+        ).insert(ignore_permissions=True, ignore_links=True)
+
+        for report_by in report_bys:
+            with self.subTest(report_by=report_by):
+                self.assertCountEqual(self.run_report(report_by), data_before[report_by])
