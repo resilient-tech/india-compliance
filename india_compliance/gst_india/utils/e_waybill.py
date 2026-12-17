@@ -166,8 +166,11 @@ def _generate_e_waybill(doc, throw=True, force=False):
         # Handles following error when generating e-Waybill using IRN:
         # 4010: E-way Bill cannot generated for Debit Note, Credit Note and Services
 
+        # a self-invoice IRN carries no ship-to / dispatch-from details:
+        # the plain API reads the Purchase Invoice's addresses
         with_irn = (
-            doc.get("irn")
+            doc.doctype == "Sales Invoice"
+            and doc.get("irn")
             and all(
                 item.gst_treatment in ("Taxable", "Zero-Rated") for item in doc.items
             )
@@ -316,6 +319,7 @@ def _cancel_e_waybill(doc, values):
         # if e-Waybill has been created using IRN
         if (
             e_waybill_data.sandbox_mode
+            and doc.doctype == "Sales Invoice"
             and doc.get("irn")
             and not (doc.is_return or doc.get("is_debit_note"))
         )
