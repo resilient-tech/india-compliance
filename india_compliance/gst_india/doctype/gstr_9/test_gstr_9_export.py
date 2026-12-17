@@ -55,6 +55,11 @@ class TestGSTR9Export(IntegrationTestCase):
             with self.assertRaises(frappe.ValidationError):
                 download(COMPANY_GSTIN, YEAR)
 
+        # a party name that reads as a formula; the download keeps it text
+        customer = frappe.get_doc("Customer", "_Test Unregistered Customer")
+        customer.customer_name = "=1+1"
+        customer.save()
+
         b2b_invoice = self.make_sales_invoice(
             customer_address="_Test Registered Customer-Billing-3", is_out_state=1, qty=2
         )
@@ -166,10 +171,15 @@ class TestGSTR9Export(IntegrationTestCase):
                 ]
             )
             with self.subTest(row["Table"]):
-                self.assertEqual(len(lines), row["No. of Documents"])
+                self.assertEqual(len(lines), row["No. of Records"])
                 for label in AMOUNT_COLUMNS.values():
                     if row[label] is not None:
                         self.assertAlmostEqual(sum(line[label] for line in lines), row[label])
+
+        party_names = [
+            cell for row in workbook["documents"].iter_rows() for cell in row if cell.value == "=1+1"
+        ]
+        self.assertEqual([cell.data_type for cell in party_names], ["s"])
 
         credit = next(document for document in documents if document["Table"] == "4I")
         self.assertEqual((credit["Voucher No"], credit["Integrated Tax"]), (credit_note.name, -18))
