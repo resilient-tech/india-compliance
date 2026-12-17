@@ -3,9 +3,9 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import date_diff, format_date, get_datetime
+from frappe.utils import date_diff, format_date, get_datetime, getdate
 
-from india_compliance.gst_india.utils import is_api_enabled, validate_gstin_check_digit
+from india_compliance.gst_india.utils import is_api_enabled, period_to_date, validate_gstin_check_digit
 from india_compliance.gst_india.utils.gstin_info import (
     fetch_gstin_status,
     fetch_transporter_id_status,
@@ -52,6 +52,23 @@ def get_gstr_1_filed_upto(gstin):
         return
 
     return frappe.db.get_value("GSTIN", gstin, "gstr_1_filed_upto")
+
+
+def update_gstr_1_filed_upto(gstin, return_period):
+    filed_upto = period_to_date(return_period, "last")
+    gstin_doc = frappe.db.get_value("GSTIN", gstin, ["name", "gstr_1_filed_upto"], as_dict=True)
+
+    if not gstin_doc:
+        frappe.new_doc("GSTIN", gstin=gstin, status="Active", gstr_1_filed_upto=filed_upto).insert(
+            ignore_permissions=True
+        )
+        return
+
+    if gstin_doc.gstr_1_filed_upto and getdate(gstin_doc.gstr_1_filed_upto) >= filed_upto:
+        return
+
+    # not save(): it would mark the GSTIN status as just checked
+    frappe.db.set_value("GSTIN", gstin, "gstr_1_filed_upto", filed_upto)
 
 
 def create_or_update_gstin_status(
