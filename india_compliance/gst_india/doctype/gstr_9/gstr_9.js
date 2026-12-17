@@ -18,6 +18,20 @@ const AMOUNT_COLUMNS = [
     { fieldname: "cess_amount", label: __("Cess") },
 ];
 
+// the tables of the offline tool and its upload JSON, to download some of them as GSTR-1 downloads sections
+const TABLE_OPTIONS = [
+    { value: "table4", label: __("Table 4: Supplies on which tax is payable") },
+    { value: "table5", label: __("Table 5: Supplies on which tax is not payable") },
+    { value: "table6", label: __("Table 6: ITC availed") },
+    { value: "table7", label: __("Table 7: ITC reversed and ineligible") },
+    { value: "table8", label: __("Table 8: Other ITC information") },
+    { value: "table10", label: __("Tables 10 to 13: Last year declared this year") },
+    { value: "table16", label: __("Table 16: Composition, deemed and approval supplies") },
+    { value: "table17", label: __("Table 17: HSN of outward supplies") },
+    { value: "table18", label: __("Table 18: HSN of inward supplies") },
+];
+const TABLES_KEY = "gstr9_download_tables";
+
 const VOUCHER_TYPES = [
     "Sales Invoice",
     "Purchase Invoice",
@@ -292,6 +306,7 @@ class BooksTab extends india_compliance.ReturnTabManager {
 
     setup_actions() {
         this.add_tab_custom_button(__("Download Excel"), () => this.download_excel());
+        this.add_tab_custom_button(__("Download JSON"), () => this.download_json());
     }
 
     // ACTIONS
@@ -299,6 +314,7 @@ class BooksTab extends india_compliance.ReturnTabManager {
     download_excel() {
         const dialog = new frappe.ui.Dialog({
             title: __("Download Excel"),
+            size: "large",
             fields: [
                 {
                     fieldname: "method",
@@ -314,16 +330,88 @@ class BooksTab extends india_compliance.ReturnTabManager {
                         "GSTR-9 Report opens in the GSTN offline tool. Details View lists the documents behind every row.",
                     ),
                 },
+                ...this.get_table_fields("eval:doc.method === 'download_offline_tool_excel'"),
             ],
             primary_action_label: __("Download"),
-            primary_action: ({ method }) => {
+            primary_action: (values) => {
                 const { company_gstin, year } = this.instance.frm.doc;
-                open_url_post(`/api/method/${EXPORT_PATH}.${method}`, { company_gstin, year });
+                const args = { company_gstin, year };
+                if (values.method === "download_offline_tool_excel") {
+                    const tables = this.read_tables(values);
+                    if (tables === undefined) return;
+                    // open_url_post sends a form: the server parses the list from JSON
+                    if (tables) args.tables = JSON.stringify(tables);
+                }
+
+                open_url_post(`/api/method/${EXPORT_PATH}.${values.method}`, args);
                 dialog.hide();
             },
         });
 
         dialog.show();
+    }
+
+    download_json() {
+        const dialog = new frappe.ui.Dialog({
+            title: __("Download JSON"),
+            size: "large",
+            fields: this.get_table_fields(),
+            primary_action_label: __("Download"),
+            primary_action: (values) => {
+                const tables = this.read_tables(values);
+                if (tables === undefined) return;
+
+                const { company_gstin, year } = this.instance.frm.doc;
+                frappe.call({
+                    method: `${EXPORT_PATH}.get_upload_json`,
+                    args: { company_gstin, year, tables },
+                    callback: ({ message }) => {
+                        india_compliance.trigger_file_download(
+                            JSON.stringify(message.data, null, 2),
+                            message.filename,
+                        );
+                        dialog.hide();
+                    },
+                });
+            },
+        });
+
+        dialog.show();
+    }
+
+    get_table_fields(depends_on) {
+        const saved = india_compliance.get_user_default_json(TABLES_KEY);
+        return [
+            {
+                fieldname: "tables",
+                fieldtype: "MultiCheck",
+                label: __("Tables"),
+                select_all: true,
+                columns: 2,
+                sort_options: false,
+                depends_on,
+                options: TABLE_OPTIONS.map(({ value, label }) => ({
+                    value,
+                    label,
+                    checked: saved ? saved.includes(value) : true,
+                })),
+            },
+        ];
+    }
+
+    read_tables(values) {
+        // undefined: none chosen, the download stops; null: all, the server sends every table
+        const tables = values.tables || [];
+        if (!tables.length) {
+            frappe.msgprint(__("Choose at least one table to download."));
+            return;
+        }
+
+        const serialized = JSON.stringify(tables);
+        frappe.defaults.set_user_default_local(TABLES_KEY, serialized);
+        frappe.call({ method: `${EXPORT_PATH}.set_table_preference`, args: { tables: serialized } });
+
+        return tables.length === TABLE_OPTIONS.length ? null : tables;
     }
 
     refresh_view(view, category, filters) {
