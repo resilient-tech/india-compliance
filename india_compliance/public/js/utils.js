@@ -651,8 +651,10 @@ Object.assign(india_compliance, {
         });
     },
 
-    primary_to_danger_btn(parent) {
-        parent.$wrapper.find(".btn-primary").removeClass("btn-primary").addClass("btn-danger");
+    // Frappe themes its es-buttons with data-theme; before Frappe 16.50 the button was Bootstrap's
+    primary_to_danger_btn(dialog) {
+        const button = dialog.get_primary_btn().attr("data-theme", "red");
+        button.filter(".btn-primary").removeClass("btn-primary").addClass("btn-danger");
     },
 
     add_divider_to_btn_group(btn_group_name) {
