@@ -12,16 +12,24 @@ APP_PATH = Path(india_compliance.__file__).parent
 CLIENT_CODE = ("*.js", "*.vue", "*.html")
 BUILT_CODE = {"dist", "node_modules"}
 
-# frappe.utils.icon("name", ...), or frappe.utils.icon(icon, ...) inside get_icon
 ICON_CALL = re.compile(r"frappe\.utils\.icon\(\s*([^,)]+)")
+# PRT and GSTR-1 columns hand the name to get_icon(value, column, data, icon)
+GET_ICON_CALL = re.compile(r"get_icon\(\.\.\.args, ([^)]+)\)")
+# the helper's body runs to the brace at its own indent
+GET_ICON_HELPER = re.compile(
+    r"^(?P<indent> *)(?:function )?get_icon\((?:\w+, )*(?P<parameter>\w+)\) \{$(?P<body>.*?)^(?P=indent)\}",
+    re.MULTILINE | re.DOTALL,
+)
 QUOTED_NAME = re.compile(r"""(["'`])([\w-]+)\1""")
-GET_ICON_PARAMETER = "icon"
-
-# PRT, IMS and GSTR-1 pass the name on through get_icon(value, column, data, icon)
-GET_ICON_CALL = re.compile(r"""get_icon\(\.\.\.args, (["'])([\w-]+)\1\)""")
 
 FONT_AWESOME = re.compile(r"\bfa-[\w$]")
 HAS_ERROR = re.compile(r"\bhas-error\b")
+
+# the account page opens its sign-up form only when these find no api secret or session saved
+SAVED_ACCOUNT_METHODS = (
+    "india_compliance.gst_india.page.india_compliance_account.get_api_secret",
+    "india_compliance.gst_india.page.india_compliance_account.get_auth_session",
+)
 
 
 class TestIcons(UITest):
@@ -39,6 +47,9 @@ class TestIcons(UITest):
         )
 
     def test_account_email_field_draws_its_state_icons(self):
+        for method in SAVED_ACCOUNT_METHODS:
+            self.page.route(f"**/api/method/{method}", lambda route: route.fulfill(json={"message": None}))
+
         # the account page is a Vue app with no desk layout for open_desk() to wait on
         self.page.goto("/desk/india-compliance-account")
         desk = BasePage(self.page)
@@ -76,15 +87,20 @@ def find_icon_names() -> tuple[dict[str, list[str]], list[str]]:
     unreadable = []
 
     for path, text in read_client_code():
-        for call in ICON_CALL.finditer(text):
-            argument = call[1].strip()
-            if quoted := QUOTED_NAME.fullmatch(argument):
-                names[quoted[2]].append(get_place(path, text, call))
-            elif argument != GET_ICON_PARAMETER:
-                unreadable.append(f"  {get_place(path, text, call)}: {call[0]}")
+        # a get_icon helper's names come from its callers, which GET_ICON_CALL reads
+        passed_on = {
+            call.start()
+            for helper in GET_ICON_HELPER.finditer(text)
+            for call in ICON_CALL.finditer(text, helper.start("body"), helper.end("body"))
+            if call[1].strip() == helper["parameter"]
+        }
 
-        for call in GET_ICON_CALL.finditer(text):
-            names[call[2]].append(get_place(path, text, call))
+        for pattern in (ICON_CALL, GET_ICON_CALL):
+            for call in pattern.finditer(text):
+                if quoted := QUOTED_NAME.fullmatch(call[1].strip()):
+                    names[quoted[2]].append(get_place(path, text, call))
+                elif call.start() not in passed_on:
+                    unreadable.append(f"  {get_place(path, text, call)}: {call[0]}")
 
     return names, unreadable
 
