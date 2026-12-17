@@ -308,8 +308,8 @@ india_compliance.ReturnTabManager = class ReturnTabManager {
 
     setup_wrapper() {
         this.wrapper.append(`
-            <div class="m-3 flex justify-between items-center">
-                <div class="flex items-center">
+            <div class="m-3 d-flex justify-content-between align-items-center">
+                <div class="d-flex align-items-center">
                     <div class="tab-back-button mr-4">
                         <a>${frappe.utils.icon("arrow-left", "md")}</a>
                     </div>
