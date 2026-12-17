@@ -1089,7 +1089,7 @@ class TabManager {
             <div class="m-3 d-flex justify-content-between align-items-center">
                 <div class="d-flex align-items-center">
                     <div class="tab-back-button mr-4">
-                        <a><i class="fa fa-arrow-left"></i></a>
+                        <a>${frappe.utils.icon("arrow-left", "md")}</a>
                     </div>
                     <div>
                         <div class="tab-title-text">&nbsp</div>
@@ -1316,7 +1316,7 @@ class TabManager {
             class="btn ${icon} reconcile-row"
             data-row-index='${data.idx}'
         >
-            <i class="fa fa-${icon}"></i>
+            ${frappe.utils.icon(icon, "md")}
         </button>`;
     }
 
@@ -3240,7 +3240,7 @@ function refresh_filing_preference(frm) {
     if (!$pref_wrapper.length) return;
 
     const text = $pref_wrapper[0]?.textContent.trim();
-    const ref_btn_html = frappe.utils.icon("refresh", "xs", "update-filing-preference");
+    const ref_btn_html = frappe.utils.icon("refresh-cw", "xs", "", "", "update-filing-preference");
 
     $pref_wrapper
         .empty()
