@@ -53,7 +53,7 @@ class TestITCReversalEngine(IntegrationTestCase):
         self.assertEqual(self.summary("July")[ALREADY_REVERSED]["total"], 9)
 
     def test_reversal_required_again_when_payment_is_cancelled_after_reclaim(self):
-        """Reclaimed ITC is not asked back when the payment behind the reclaim is cancelled."""
+        """Reclaimed ITC is not asked back when its payment is cancelled, or a later payment hides that."""
         invoice = self.make_invoice()
         self.link(create_itc_reversal_journal_entry, invoice, 9, "2025-07-31")
         payment = self.pay(invoice, 118, "2025-08-10")
@@ -68,8 +68,12 @@ class TestITCReversalEngine(IntegrationTestCase):
         self.assertEqual(self.summary("July")[REVERSAL_REQUIRED]["total"], 0)
         self.assertEqual(self.summary("September")[REVERSAL_REQUIRED]["total"], 18)
 
+        self.pay(invoice, 118, "2025-10-05")
+        self.assertEqual(self.summary("September")[REVERSAL_REQUIRED]["total"], 18)
+
         self.link(create_itc_reversal_journal_entry, invoice, 9, "2025-09-30")
         self.assertEqual(self.summary("September")[REVERSAL_REQUIRED]["total"], 0)
+        self.assertEqual(self.summary("October")[RECLAIM_AVAILABLE]["total"], 18)
 
     def test_paid_share_is_reclaimed_in_the_month_of_payment(self):
         """A half-paid invoice gets no reclaim, or gets it in the month before the payment."""
