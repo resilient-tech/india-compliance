@@ -19,7 +19,8 @@ def execute(filters: dict | None = None):
 class IndiaComplianceAPIUsageReport:
     def __init__(self, filters: dict | None = None):
         self.from_data = filters.from_date
-        self.to_date = filters.to_date
+        # creation has a time, so run to the end of the day
+        self.to_date = f"{filters.to_date} 23:59:59.999999"
         self.report_by = filters.report_by
 
     def get_columns(self) -> list[dict]:
