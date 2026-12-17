@@ -75,6 +75,23 @@ class TestITCReversalEngine(IntegrationTestCase):
         self.assertEqual(self.summary("September")[REVERSAL_REQUIRED]["total"], 0)
         self.assertEqual(self.summary("October")[RECLAIM_AVAILABLE]["total"], 18)
 
+    def test_invoice_paid_when_booked_after_day_180_is_reversed(self):
+        """An Is Paid invoice booked after day 180 counts as paid by day 180, so nothing is reversed."""
+        with time_machine.travel("2025-08-01", tick=False):
+            invoice = create_purchase_invoice(
+                is_in_state=1,
+                bill_date="2025-01-10",
+                is_paid=1,
+                cash_bank_account="Cash - _TIRC",
+                paid_amount=118,
+            )
+
+        self.gstin = invoice.company_gstin
+        self.assertEqual(self.summary("August")[REVERSAL_REQUIRED]["total"], 18)
+
+        self.link(create_itc_reversal_journal_entry, invoice, 9, "2025-08-31")
+        self.assertEqual(self.summary("August")[RECLAIM_AVAILABLE]["total"], 18)
+
     def test_paid_share_is_reclaimed_in_the_month_of_payment(self):
         """A half-paid invoice gets no reclaim, or gets it in the month before the payment."""
         invoice = self.make_invoice()

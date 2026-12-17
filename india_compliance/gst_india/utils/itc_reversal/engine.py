@@ -65,7 +65,7 @@ def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
             sum(
                 flt(payment.amount)
                 for payment in payments
-                if payment.voucher_no == invoice.name
+                if (payment.voucher_no == invoice.name and flt(payment.amount) > 0)
                 or not on_date
                 or getdate(payment.posting_date) <= on_date
             ),
