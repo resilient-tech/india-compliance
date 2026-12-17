@@ -138,7 +138,7 @@ def get_report_context(company, company_gstin, month, year, period_basis=CLAIM_P
     month_start = getdate(f"{year}-{first_month:02d}-01")
     month_end = get_last_day(f"{year}-{last_month:02d}-01")
     return_period = get_period(month, year)
-    data_key = frappe.scrub(f"{month}-{year}-{company_gstin}")
+    data_key = frappe.scrub(f"{month}-{year}-{company_gstin}-{company}")
     filing_status = frappe.db.get_value(
         "GST Return Log",
         {"gstin": company_gstin, "return_period": return_period, "return_type": "GSTR3B"},

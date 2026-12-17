@@ -128,6 +128,17 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
         with self.set_user(USER):
             self.assertIsNone(find_file_by_url(report_file.file_url))
 
+    def test_companies_sharing_a_gstin_keep_their_own_report(self):
+        """One company's saved invoices are shown to, or overwritten by, another company with the same GSTIN."""
+        self.make_invoice()
+        other_company = "_Test Indian Unregistered Company"
+        frappe.db.set_value("Company", other_company, "gstin", self.gstin)
+
+        with time_machine.travel("2025-10-05", tick=False):
+            self.generate("September")
+
+        self.assertNotIn("data", get_report(other_company, self.gstin, "September", "2025"))
+
     def make_invoice(self):
         with time_machine.travel("2025-01-10", tick=False):
             invoice = create_purchase_invoice(is_in_state=1, bill_date="2025-01-10")
