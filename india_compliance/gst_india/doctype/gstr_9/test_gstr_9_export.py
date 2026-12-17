@@ -1,6 +1,7 @@
 # Copyright (c) 2026, Resilient Tech and Contributors
 # See license.txt
 
+import os
 from io import BytesIO
 
 import frappe
@@ -12,13 +13,19 @@ from india_compliance.gst_india.doctype.gst_return_export.template_exporter impo
     column_labels,
     header_extent,
 )
+from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import get_file_doc
 from india_compliance.gst_india.doctype.gstr_9.gstr_9_export import (
     GSTR9Exporter,
     download_offline_tool_excel,
 )
 from india_compliance.gst_india.doctype.gstr_9.test_gstr_9 import LOG_NAME, remove_log_files
 from india_compliance.gst_india.utils import get_data_file_path
-from india_compliance.gst_india.utils.gstr_9.test_gstr_9_books import COMPANY, COMPANY_GSTIN, YEAR
+from india_compliance.gst_india.utils.gstr_9.test_gstr_9_books import (
+    COMPANY,
+    COMPANY_GSTIN,
+    YEAR,
+    make_fiscal_years,
+)
 from india_compliance.gst_india.utils.tests import create_sales_invoice
 from india_compliance.gst_returns.fields.gstr1 import ItemField
 from india_compliance.gst_returns.fields.gstr9 import GSTR9_ROWS, ITC_CLAIM_PERIOD
@@ -30,6 +37,7 @@ class TestGSTR9Export(IntegrationTestCase):
         # added before the base class's rollback cleanup so it runs after it: the rollback restores deleted files
         cls.addClassCleanup(remove_log_files)
         super().setUpClass()
+        make_fiscal_years()
 
     def setUp(self):
         frappe.db.delete("Sales Invoice", filters={"company": COMPANY})
@@ -90,6 +98,11 @@ class TestGSTR9Export(IntegrationTestCase):
         self.assertEqual((service[1], service[2], service[3], service[-1]), (None, None, 200, "Add"))
         goods = next(item for code, item in items.items() if code != "999900")
         self.assertEqual((goods[1], goods[2], goods[3], goods[-1]), ("NOS-NUMBERS", 1, 100, "Add"))
+
+        # a year whose books file is gone, as after a restore without files, is not downloaded with empty HSN sheets
+        os.remove(get_file_doc("GST Return Log", LOG_NAME, "books").get_full_path())
+        with self.assertRaises(frappe.ValidationError):
+            download_offline_tool_excel(COMPANY_GSTIN, YEAR)
 
     def test_offline_tool_template_coverage(self):
         """A sheet, row code, Type or HSN column the maps miss is left empty in every download."""
