@@ -1,7 +1,7 @@
 # Copyright (c) 2026, Resilient Tech and contributors
 # For license information, please see license.txt
 
-"""GSTR-9 in the GSTN offline tool's own workbook, filled from books."""
+"""GSTR-9 downloads: the GSTN offline tool's own workbook filled from books, and the documents behind it."""
 
 from typing import ClassVar
 
@@ -23,8 +23,18 @@ from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
 )
 from india_compliance.gst_india.doctype.gstr_9.gstr_9 import DOCTYPE, get_log_name
 from india_compliance.gst_india.utils import validate_gstin_permission
+from india_compliance.gst_india.utils.exporter import AMOUNT_FORMAT, ExcelExporter, ExcelWidth
+from india_compliance.gst_india.utils.gstr_9.summary import DOCUMENT_FIELDS
 from india_compliance.gst_returns.fields.gstr1 import DocField, ItemField
-from india_compliance.gst_returns.fields.gstr9 import HSN_INWARD_ROW, HSN_OUTWARD_ROW, TOTALS
+from india_compliance.gst_returns.fields.gstr9 import (
+    GSTR9_ROWS,
+    HSN_AMOUNT_FIELDS,
+    HSN_INWARD_ROW,
+    HSN_OUTWARD_ROW,
+    HSN_ROWS,
+    SOURCES,
+    TOTALS,
+)
 
 # the tool's macros read the GSTIN and the year here (start_row_home, fixed_col_home)
 HOME_SHEET = "Home"
@@ -53,6 +63,34 @@ FORMULA_TOTALS = {key: TOTALS[key] for key in ("5N", "7J")}
 TURNOVER_SHEET = "10 to 13 PY trans in current FY"
 TURNOVER_LABEL = "total turnover"
 TURNOVER_PARTS = (("5N", "10"), ("11",))
+
+# in the order of the GSTR-9 form, as on the page
+AMOUNT_COLUMNS = {
+    ItemField.TAXABLE_VALUE: "Taxable Value",
+    ItemField.CGST: "Central Tax",
+    ItemField.SGST: "State/UT Tax",
+    ItemField.IGST: "Integrated Tax",
+    ItemField.CESS: "Cess",
+}
+
+
+def get_generated_year(gstin, year):
+    """The generated year's summary rows by key, and its books."""
+    log_name = get_log_name(gstin, year)
+    log = frappe.get_doc(RETURN_LOG, log_name) if frappe.db.exists(RETURN_LOG, log_name) else None
+    summary = log.get_json_for("books_summary") if log else None
+
+    rows = {row["key"]: row for row in (summary or {}).get("rows", [])}
+    # without its books file the HSN sheets would read as nothing to declare
+    books = log.get_json_for("books") if rows else None
+    if not books:
+        frappe.throw(_("Generate GSTR-9 for {0} before downloading it").format(year))
+
+    # a Regenerate ending between the two reads leaves the summary of one run with the books of the next
+    if books.get("creation") != summary.get("creation"):
+        frappe.throw(_("GSTR-9 for {0} was regenerated while downloading. Download it again.").format(year))
+
+    return rows, books
 
 
 def goods_only(field):
@@ -202,21 +240,7 @@ class GSTR9Exporter(GovReturnExporter):
         super().__init__(gstin, [year])
 
     def load_data(self):
-        log_name = get_log_name(self.gstin, self.year)
-        log = frappe.get_doc(RETURN_LOG, log_name) if frappe.db.exists(RETURN_LOG, log_name) else None
-        summary = log.get_json_for("books_summary") if log else None
-
-        self.rows = {row["key"]: row for row in (summary or {}).get("rows", [])}
-        # without its books file the HSN sheets would read as nothing to declare
-        self.books = log.get_json_for("books") if self.rows else None
-        if not self.books:
-            frappe.throw(_("Generate GSTR-9 for {0} before downloading it").format(self.year))
-
-        # a Regenerate ending between the two reads leaves the summary of one run with the books of the next
-        if self.books.get("creation") != summary.get("creation"):
-            frappe.throw(
-                _("GSTR-9 for {0} was regenerated while downloading. Download it again.").format(self.year)
-            )
+        self.rows, self.books = get_generated_year(self.gstin, self.year)
 
     def fill(self):
         # the tool calculates in its macros; our copy has none, so Excel works out the totals as amounts change
@@ -327,6 +351,131 @@ class GSTR9Exporter(GovReturnExporter):
         self.set_merged(home, HOME_ROW, HOME_YEAR_COLUMN, self.year)
 
 
+class DetailsExcel:
+    """The page's Detailed view: the summary, every document under its row, and the HSN rows."""
+
+    DEFAULT_DATA_FORMAT: ClassVar[dict] = {"height": 15}
+
+    def __init__(self, gstin, year):
+        self.gstin = gstin
+        self.year = year
+        self.rows, self.books = get_generated_year(gstin, year)
+
+    def export(self):
+        excel = ExcelExporter()
+        excel.remove_sheet("Sheet")
+
+        for sheet_name, headers, data in (
+            ("summary", self.get_summary_headers(), self.get_summary_data()),
+            ("documents", self.get_document_headers(), self.get_document_data()),
+            ("hsn", self.get_hsn_headers(), self.get_hsn_data()),
+        ):
+            excel.create_sheet(
+                sheet_name=sheet_name,
+                headers=headers,
+                data=data,
+                default_data_format=self.DEFAULT_DATA_FORMAT,
+                add_totals=False,
+            )
+
+        excel.export(f"GSTR-9-Details-{self.gstin}-{self.year}")
+
+    def get_summary_data(self):
+        return [{**row, "source": SOURCES.get(key)} for key, row in self.rows.items()]
+
+    def get_document_data(self):
+        # a row's documents carry its table and description, so a filter on them gives the row's documents
+        return [
+            {**document, "table": row.table, "description": row.description}
+            for row in GSTR9_ROWS
+            if row.key not in HSN_ROWS
+            for document in self.books.get(row.key, ())
+        ]
+
+    def get_hsn_data(self):
+        return [
+            {**item, "table": key}
+            for key in (HSN_OUTWARD_ROW, HSN_INWARD_ROW)
+            for item in self.books.get(key, ())
+        ]
+
+    def get_summary_headers(self):
+        return [
+            *self.get_row_headers(),
+            *self.get_amount_headers(DOCUMENT_FIELDS),
+            {
+                "label": _("No. of Records"),
+                "fieldname": "no_of_records",
+                "header_format": {"width": ExcelWidth.XS.value},
+            },
+            {"label": _("Source"), "fieldname": "source", "header_format": {"width": ExcelWidth.XXL.value}},
+        ]
+
+    def get_document_headers(self):
+        return [
+            *self.get_row_headers(),
+            {"label": _("Voucher Type"), "fieldname": "voucher_type"},
+            {"label": _("Voucher No"), "fieldname": "voucher_no"},
+            {
+                "label": _("Posting Date"),
+                "fieldname": "posting_date",
+                "header_format": {"width": ExcelWidth.SM.value},
+            },
+            {
+                "label": _("ITC Claim Period"),
+                "fieldname": "itc_claim_period",
+                "header_format": {"width": ExcelWidth.SM.value},
+            },
+            {"label": _("Party GSTIN"), "fieldname": "party_gstin"},
+            {
+                "label": _("Party Name"),
+                "fieldname": "party_name",
+                "header_format": {"width": ExcelWidth.XXL.value},
+            },
+            *self.get_amount_headers(DOCUMENT_FIELDS),
+        ]
+
+    def get_hsn_headers(self):
+        return [
+            {"label": _("Table"), "fieldname": "table", "header_format": {"width": ExcelWidth.XS.value}},
+            {"label": _("HSN Code"), "fieldname": DocField.HSN_CODE},
+            {
+                "label": _("Description"),
+                "fieldname": DocField.DESCRIPTION,
+                "header_format": {"width": ExcelWidth.XXL.value},
+            },
+            {"label": _("UQC"), "fieldname": DocField.UOM},
+            {"label": _("Quantity"), "fieldname": DocField.QUANTITY},
+            {
+                "label": _("Rate"),
+                "fieldname": DocField.TAX_RATE,
+                "header_format": {"width": ExcelWidth.XS.value},
+            },
+            # GSTR-1's HSN rows name the amounts as a document's totals
+            *self.get_amount_headers(HSN_AMOUNT_FIELDS),
+        ]
+
+    def get_row_headers(self):
+        return [
+            {"label": _("Table"), "fieldname": "table", "header_format": {"width": ExcelWidth.XS.value}},
+            {
+                "label": _("Description"),
+                "fieldname": "description",
+                "header_format": {"width": ExcelWidth.XXL.value},
+            },
+        ]
+
+    def get_amount_headers(self, fieldnames):
+        return [
+            {
+                "label": _(label),
+                "fieldname": fieldnames[field],
+                "data_format": {"number_format": AMOUNT_FORMAT},
+            }
+            for field, label in AMOUNT_COLUMNS.items()
+        ]
+
+
 @frappe.whitelist()
 @validate_gstin_permission(doctype=RETURN_LOG)
 def download_offline_tool_excel(company_gstin: str, year: str):
@@ -334,3 +483,10 @@ def download_offline_tool_excel(company_gstin: str, year: str):
 
     file_name, content = GSTR9Exporter(company_gstin, year).build()
     provide_binary_file(file_name.removesuffix(".xlsx"), "xlsx", content)
+
+
+@frappe.whitelist()
+@validate_gstin_permission(doctype=RETURN_LOG)
+def download_details_excel(company_gstin: str, year: str):
+    frappe.has_permission(DOCTYPE, "export", throw=True)
+    DetailsExcel(company_gstin, year).export()
