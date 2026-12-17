@@ -46,8 +46,8 @@ class UITest:
 
         return desk
 
-    def open_report(self, name: str) -> ReportPage:
-        return ReportPage(self.page, name).navigate()
+    def open_report(self, name: str, filters: dict | None = None) -> ReportPage:
+        return ReportPage(self.page, name, filters).navigate()
 
     def _record_saved_docs(self, responses: list[Response]) -> None:
         cls = type(self)
