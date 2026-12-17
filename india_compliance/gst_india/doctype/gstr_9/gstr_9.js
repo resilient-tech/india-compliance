@@ -484,10 +484,11 @@ function is_shown(frm, message) {
 }
 
 function set_options_for_year(frm) {
-    // financial years: by its quarterly rule, January to March still belong to the year before
-    const { options, current_year } = india_compliance.get_options_for_year("Quarterly");
-    const years = options
-        .filter((year) => year <= current_year)
+    // financial years that have started: January to March still belong to the year before
+    const today = frappe.datetime.get_today();
+    const years = india_compliance
+        .get_options_for_year()
+        .filter((year) => `${year}-04-01` <= today)
         .map((year) => `${year}-${String(Number(year) + 1).slice(-2)}`);
 
     frm.get_field("year").set_data(years);
