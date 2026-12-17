@@ -42,6 +42,7 @@ frappe.ui.form.on(DOCTYPE, {
         frappe.realtime.on("gstr9_generated", (message) => {
             if (!is_shown(frm, message)) return;
 
+            frm.gstr9.runs_ended++;
             frm.gstr9.hide_progress();
             frappe.show_alert({ message: __("GSTR-9 generated"), indicator: "green" });
             frm.gstr9.load();
@@ -50,6 +51,7 @@ frappe.ui.form.on(DOCTYPE, {
         frappe.realtime.on("gstr9_failed", (message) => {
             if (!is_shown(frm, message)) return;
 
+            frm.gstr9.runs_ended++;
             frm.gstr9.hide_progress();
             frm.gstr9.has_failed = true;
             frm.refresh();
@@ -100,6 +102,7 @@ class GSTR9 extends india_compliance.ReturnTabs {
 
     constructor(frm) {
         super(frm, frm.get_field("summary_html").$wrapper);
+        this.runs_ended = 0;
         this.render();
     }
 
@@ -110,9 +113,11 @@ class GSTR9 extends india_compliance.ReturnTabs {
         }
 
         // the reply syncs the doc, which drops the summary kept on it: it is set again below
+        const runs_ended = this.runs_ended;
         const { message } = await this.frm.call("generate", { company_gstin, year, filter_by, regenerate });
-        if (!message || !is_shown(this.frm, { company_gstin, year })) return;
-        if (message.in_progress) return this.show_progress(0);
+        if (!message || !is_shown(this.frm, { company_gstin, year, filter_by })) return;
+        // a short run can end before this reply arrives; its end has already loaded the year
+        if (message.in_progress) return runs_ended === this.runs_ended && this.show_progress(0);
 
         if (message.saved_filter_by)
             return frappe.confirm(
@@ -165,6 +170,7 @@ class GSTR9 extends india_compliance.ReturnTabs {
 
     // a summary row opens its documents as a filter the user can see, change or remove; HSN rows have their own view
     show_filtered_category = async (key) => {
+        this.shown_key = key;
         const category = HSN_KEYS.includes(key) ? key : ALL_DOCUMENTS;
         this.is_category_changed = category !== this.filter_category;
         this.filter_category = category;
@@ -296,13 +302,15 @@ class BooksTab extends india_compliance.ReturnTabManager {
         if (condition !== "in" || fieldname !== "key") return;
 
         const shown = [...value].sort().join();
-        return Object.keys(this.data.parts).find(
-            (key) =>
-                this.data.parts[key]
-                    .map(([part]) => part)
-                    .sort()
-                    .join() === shown,
-        );
+        const adds_up_shown = (key) =>
+            this.data.parts[key]
+                ?.map(([part]) => part)
+                .sort()
+                .join() === shown;
+
+        // 8B adds up the same rows as 6B: the row clicked names the view
+        if (adds_up_shown(this.instance.shown_key)) return this.instance.shown_key;
+        return Object.keys(this.data.parts).find(adds_up_shown);
     }
 
     get_category_columns(category) {
@@ -468,7 +476,11 @@ class BooksTab extends india_compliance.ReturnTabManager {
 // UTILS
 
 function is_shown(frm, message) {
-    return frm.doc.company_gstin === message.company_gstin && frm.doc.year === message.year;
+    return (
+        frm.doc.company_gstin === message.company_gstin &&
+        frm.doc.year === message.year &&
+        frm.doc.filter_by === message.filter_by
+    );
 }
 
 function set_options_for_year(frm) {

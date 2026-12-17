@@ -24,9 +24,6 @@ from india_compliance.gst_returns.fields.gstr9 import ITC_CLAIM_PERIOD, POSTING_
 DOCTYPE = "GSTR-9"
 MONTHS = 12
 
-# every user with the page open hears a run, not only the one who started it; the page keeps its own year
-PAGE_ROOM = {"doctype": DOCTYPE, "docname": DOCTYPE}
-
 # a large year runs for minutes; the long queue's default limit would cut it short
 JOB_TIMEOUT = 60 * 60
 
@@ -95,13 +92,16 @@ class GSTR9(Document):
 def generate_books(log_name, filter_by):
     log = frappe.get_doc(RETURN_LOG, log_name)
     year = get_year(log.return_period)
-    message = {"company_gstin": log.gstin, "year": year}
+    # sent to the page's room, not the user who started the run: every user with the page open hears it, and
+    # keeps only the messages of the GSTIN, year and Filter By it shows
+    message = {"company_gstin": log.gstin, "year": year, "filter_by": filter_by}
 
     def publish_progress(completed):
         frappe.publish_realtime(
             "gstr9_progress",
             message={**message, "completed": completed, "total": MONTHS},
-            **PAGE_ROOM,
+            doctype=DOCTYPE,
+            docname=DOCTYPE,
         )
 
     try:
@@ -118,12 +118,16 @@ def generate_books(log_name, filter_by):
         # Postgres takes no write after a failed statement until the transaction rolls back
         frappe.db.rollback()
         log.update_status("Failed", commit=True)
-        frappe.publish_realtime("gstr9_failed", message={**message, "error": str(e)}, **PAGE_ROOM)
+        frappe.publish_realtime(
+            "gstr9_failed", message={**message, "error": str(e)}, doctype=DOCTYPE, docname=DOCTYPE
+        )
         raise
 
     log.update_status("Generated")
     # after commit: the page reads the log as soon as it hears this
-    frappe.publish_realtime("gstr9_generated", message=message, after_commit=True, **PAGE_ROOM)
+    frappe.publish_realtime(
+        "gstr9_generated", message=message, doctype=DOCTYPE, docname=DOCTYPE, after_commit=True
+    )
 
 
 def get_log_name(company_gstin, year):
