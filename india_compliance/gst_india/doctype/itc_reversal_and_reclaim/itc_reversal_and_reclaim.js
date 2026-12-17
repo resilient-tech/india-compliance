@@ -110,7 +110,7 @@ frappe.ui.form.on("ITC Reversal and Reclaim", {
     },
 
     async company(frm) {
-        if (!frm.doc.company) return;
+        if (!frm.doc.company) return frm.set_value("company_gstin", "");
 
         const options = await india_compliance.set_gstin_options(frm, false, true);
         const company_gstin = options.includes(frm.route_gstin) ? frm.route_gstin : options[0];
