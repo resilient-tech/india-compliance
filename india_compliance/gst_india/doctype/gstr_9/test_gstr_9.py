@@ -3,6 +3,7 @@
 
 import glob
 import os
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
@@ -21,6 +22,8 @@ from india_compliance.gst_returns.fields.gstr1 import ItemField
 from india_compliance.gst_returns.fields.gstr9 import ITC_CLAIM_PERIOD, POSTING_DATE
 
 LOG_NAME = f"GSTR9-032025-{COMPANY_GSTIN}"
+MODULE = "india_compliance.gst_india.doctype.gstr_9.gstr_9"
+IN_PROGRESS = {"in_progress": True, "filter_by": ITC_CLAIM_PERIOD}
 
 
 class TestGSTR9(IntegrationTestCase):
@@ -43,7 +46,7 @@ class TestGSTR9(IntegrationTestCase):
 
         # generate: the year's one job runs inline in tests, with a progress message a month
         with patch("frappe.publish_realtime") as publish_realtime:
-            self.assertEqual(gstr9.generate(COMPANY_GSTIN, YEAR, ITC_CLAIM_PERIOD), {"in_progress": True})
+            self.assertEqual(gstr9.generate(COMPANY_GSTIN, YEAR, ITC_CLAIM_PERIOD), IN_PROGRESS)
 
         calls = [call for call in publish_realtime.call_args_list if call.args[0].startswith("gstr9_")]
         self.assertEqual([call.args[0] for call in calls], ["gstr9_progress"] * 12 + ["gstr9_generated"])
@@ -79,7 +82,7 @@ class TestGSTR9(IntegrationTestCase):
 
         # a saved summary whose books file is gone, as after a restore without files, runs the year again
         os.remove(get_file_doc("GST Return Log", LOG_NAME, "books").get_full_path())
-        self.assertEqual(gstr9.generate(COMPANY_GSTIN, YEAR, ITC_CLAIM_PERIOD), {"in_progress": True})
+        self.assertEqual(gstr9.generate(COMPANY_GSTIN, YEAR, ITC_CLAIM_PERIOD), IN_PROGRESS)
         self.assertEqual(len(gstr9.generate(COMPANY_GSTIN, YEAR, ITC_CLAIM_PERIOD)["books"]["4A"]), 2)
 
         # another Filter By needs Regenerate: the saved year says which one it holds
@@ -91,8 +94,24 @@ class TestGSTR9(IntegrationTestCase):
 
         # a run whose worker was killed has no job left, so generate starts it again instead of waiting forever
         frappe.get_doc("GST Return Log", LOG_NAME).update_status("In Progress")
-        self.assertEqual(gstr9.generate(COMPANY_GSTIN, YEAR, POSTING_DATE), {"in_progress": True})
+        self.assertEqual(
+            gstr9.generate(COMPANY_GSTIN, YEAR, POSTING_DATE),
+            {"in_progress": True, "filter_by": POSTING_DATE},
+        )
         self.assertEqual(frappe.db.get_value("GST Return Log", LOG_NAME, "generation_status"), "Generated")
+
+        # a run still going by the other Filter By is named, as the page ignores that run's messages; jobs run
+        # inline in tests, so the queue's job stands in for a live one
+        frappe.get_doc("GST Return Log", LOG_NAME).update_status("In Progress")
+        job = SimpleNamespace(kwargs={"kwargs": {"filter_by": POSTING_DATE}})
+        with (
+            patch(f"{MODULE}.is_job_enqueued", return_value=True),
+            patch(f"{MODULE}.get_job", return_value=job),
+        ):
+            self.assertEqual(
+                gstr9.generate(COMPANY_GSTIN, YEAR, ITC_CLAIM_PERIOD),
+                {"in_progress": True, "filter_by": POSTING_DATE},
+            )
 
         # a GSTIN of another company is refused, and so is an unknown Filter By
         with self.assertRaises(frappe.ValidationError):
