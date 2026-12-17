@@ -61,9 +61,12 @@ class GSTR9(Document):
             if summary["filter_by"] != filter_by:
                 return {"saved_filter_by": summary["filter_by"]}
 
-            return {**summary, "books": log.get_json_for("books")}
+            # a summary whose books file is gone (a partial restore) is generated again below
+            if books := log.get_json_for("books"):
+                return {**summary, "books": books}
 
         # queue
+        frappe.has_permission(RETURN_LOG, "write", throw=True)
         log.db_set({"company": self.company, "generation_status": "In Progress"})
         frappe.enqueue(
             generate_books,
@@ -103,6 +106,8 @@ def generate_books(log_name, filter_by):
         )
 
     except Exception as e:
+        # Postgres takes no write after a failed statement until the transaction rolls back
+        frappe.db.rollback()
         log.update_status("Failed", commit=True)
         frappe.publish_realtime(
             "gstr9_failed", message={**message, "error": str(e)}, user=frappe.session.user

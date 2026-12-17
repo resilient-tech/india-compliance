@@ -8,8 +8,14 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
+from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import get_file_doc
 from india_compliance.gst_india.doctype.gstr_9.gstr_9 import get_log_name
-from india_compliance.gst_india.utils.gstr_9.test_gstr_9_books import COMPANY, COMPANY_GSTIN, YEAR
+from india_compliance.gst_india.utils.gstr_9.test_gstr_9_books import (
+    COMPANY,
+    COMPANY_GSTIN,
+    YEAR,
+    make_fiscal_years,
+)
 from india_compliance.gst_india.utils.tests import create_sales_invoice
 from india_compliance.gst_returns.fields.gstr1 import ItemField
 from india_compliance.gst_returns.fields.gstr9 import ITC_CLAIM_PERIOD, POSTING_DATE
@@ -23,6 +29,7 @@ class TestGSTR9(IntegrationTestCase):
         # added before the base class's rollback cleanup so it runs after it: the rollback restores deleted files
         cls.addClassCleanup(remove_log_files)
         super().setUpClass()
+        make_fiscal_years()
 
     def setUp(self):
         frappe.db.delete("Sales Invoice", filters={"company": COMPANY})
@@ -60,6 +67,11 @@ class TestGSTR9(IntegrationTestCase):
         self.assertEqual(
             self.get_taxable_value(gstr9.generate(COMPANY_GSTIN, YEAR, ITC_CLAIM_PERIOD), "4A"), 200
         )
+
+        # a saved summary whose books file is gone, as after a restore without files, runs the year again
+        os.remove(get_file_doc("GST Return Log", LOG_NAME, "books").get_full_path())
+        self.assertEqual(gstr9.generate(COMPANY_GSTIN, YEAR, ITC_CLAIM_PERIOD), {"in_progress": True})
+        self.assertEqual(len(gstr9.generate(COMPANY_GSTIN, YEAR, ITC_CLAIM_PERIOD)["books"]["4A"]), 2)
 
         # another Filter By needs Regenerate: the saved year says which one it holds
         self.assertEqual(
