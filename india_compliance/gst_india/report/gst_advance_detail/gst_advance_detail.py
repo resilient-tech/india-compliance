@@ -214,7 +214,7 @@ class GSTAdvanceDetail:
         conditions.append(self.gl_entry.account.isin(self.gst_accounts))
 
         if self.filters.get("customer"):
-            conditions.append(self.gl_entry.party == self.filters.get("customer"))
+            conditions.append(self.pe.party == self.filters.get("customer"))
 
         if self.filters.get("account"):
             conditions.append(self.pe.paid_from == self.filters.get("account"))
