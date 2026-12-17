@@ -200,10 +200,10 @@ class GSTR9Exporter(GovReturnExporter):
         summary = log.get_json_for("books_summary") if log else None
 
         self.rows = {row["key"]: row for row in (summary or {}).get("rows", [])}
-        if not self.rows:
+        # without its books file the HSN sheets would read as nothing to declare
+        self.books = log.get_json_for("books") if self.rows else None
+        if not self.books:
             frappe.throw(_("Generate GSTR-9 for {0} before downloading it").format(self.year))
-
-        self.books = log.get_json_for("books") or {}
 
     def fill(self):
         for sheet, codes in self.TABLE_SHEETS.items():
