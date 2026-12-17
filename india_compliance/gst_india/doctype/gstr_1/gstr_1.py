@@ -18,6 +18,10 @@ from india_compliance.gst_india.doctype.gst_return_log.generate_gstr_1 import (
 from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
     get_gst_return_log,
 )
+from india_compliance.gst_india.doctype.gstin.gstin import (
+    get_gstr_1_filed_upto,
+    update_gstr_1_filed_upto,
+)
 from india_compliance.gst_india.utils import (
     MONTHS,
     get_gst_accounts_by_type,
@@ -29,6 +33,7 @@ from india_compliance.gst_india.utils.gstin_info import (
     get_gstr_1_return_status,
     update_gstr_returns_info,
 )
+from india_compliance.gst_india.utils.itc_claim import period_sort_key, period_to_date
 from india_compliance.setup_wizard import can_fetch_gstin_info
 
 
@@ -59,9 +64,8 @@ class GSTR1(Document):
         if return_status != "Filed" and not force:
             return {"is_listed_on_portal": False}
 
-        frappe.db.set_value(
-            "GST Return Log", f"GSTR1-{period}-{self.company_gstin}", "filing_status", "Filed"
-        )
+        get_gst_return_log(f"GSTR1-{period}-{self.company_gstin}").db_set("filing_status", "Filed")
+        update_gstr_1_filed_upto(self.company_gstin, period)
 
         return self.generate_gstr1()
 
@@ -275,6 +279,28 @@ def mark_as_unfiled(filters: str | dict | frappe._dict, force: bool):
         return_log.db_set("is_latest_data", 0)
 
     return_log.db_set("filing_status", "Not Filed")
+
+    # a forced Mark as Filed locked this month; hand the lock back to the last filed month before it
+    filed_upto = get_gstr_1_filed_upto(return_log.gstin)
+    if not filed_upto or getdate(filed_upto) != period_to_date(return_log.return_period, "last"):
+        return
+
+    filed_periods = frappe.get_all(
+        "GST Return Log",
+        filters={"gstin": return_log.gstin, "return_type": "GSTR1", "filing_status": "Filed"},
+        pluck="return_period",
+    )
+    earlier_periods = [
+        period
+        for period in filed_periods
+        if period_sort_key(period) < period_sort_key(return_log.return_period)
+    ]
+    frappe.db.set_value(
+        "GSTIN",
+        return_log.gstin,
+        "gstr_1_filed_upto",
+        period_to_date(max(earlier_periods, key=period_sort_key), "last") if earlier_periods else None,
+    )
 
 
 @frappe.whitelist()
