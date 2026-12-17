@@ -124,6 +124,14 @@ class PurchaseReconciliationTool(Document):
     def upload_gstr(self, return_type: str, period: str, file_path: str):
         frappe.has_permission("Purchase Reconciliation Tool", "write", throw=True)
 
+        if period != self.get_return_period_from_file(return_type, file_path):
+            frappe.throw(
+                _("Return period {0} is not the one in the file. Please attach the file again.").format(
+                    period
+                ),
+                title=_("Invalid Return Period"),
+            )
+
         return_type = ReturnType(return_type)
         json_data = get_json_from_file(file_path)
         if return_type == ReturnType.GSTR2A:
