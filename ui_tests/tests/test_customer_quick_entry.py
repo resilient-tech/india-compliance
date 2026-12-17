@@ -45,7 +45,7 @@ class TestCustomerQuickEntry(UITest):
 
     @classmethod
     def teardown_class(cls):
-        # quick entry saves through frappe.client.save, which UITest does not record
+        # UITest records only savedocs, and quick entry saves another way
         for customer in frappe.get_all("Customer", {"customer_name": CUSTOMER}, pluck="name"):
             for doctype in ("Contact", "Address"):
                 for linked in get_linked(doctype, customer, ["name"]):
