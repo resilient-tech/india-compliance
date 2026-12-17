@@ -48,6 +48,10 @@ class ReportPage(BasePage):
         return self.page.evaluate("(fieldname) => frappe.query_report.get_filter_value(fieldname)", fieldname)
 
     def set_filters(self, values: dict) -> "ReportPage":
+        # the desk skips the run when no filter changes, so there is nothing to wait for
+        if all(self.get_filter_value(fieldname) == value for fieldname, value in values.items()):
+            return self
+
         # frappe throttles refresh, so the run can start after set_filter_value returns
         with self.page.expect_response(lambda response: REPORT_RUN in response.url) as run:
             self.page.evaluate("(values) => frappe.query_report.set_filter_value(values)", values)
