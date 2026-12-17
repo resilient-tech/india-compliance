@@ -18,8 +18,10 @@ from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
     add_comment_to_gst_return_log,
     get_gst_return_log,
     get_raw_return_data,
+    process_gstr_1_returns_info,
     store_raw_return_data,
 )
+from india_compliance.gst_india.doctype.gstin.gstin import get_gstr_1_filed_upto
 from india_compliance.gst_india.doctype.gstr_1.gstr_1_export import ReconcileExcel
 from india_compliance.gst_india.utils.gstr_1 import (
     DocField,
@@ -291,3 +293,31 @@ class TestGSTReturnLog(IntegrationTestCase):
             order_by="creation desc",
         )
         self.assertIn(f"has been submitted by {user.email}", content)
+
+    @patch("india_compliance.gst_india.doctype.gst_return_log.generate_gstr_1.GSTR1API")
+    def test_filed_gstr1_moves_the_filed_upto_lock(self, mock_api):
+        arn = "AA2410980000001"
+        log = get_gst_return_log(f"GSTR1-102098-{self.GSTIN}")
+        frappe.db.set_value("GSTIN", self.GSTIN, "gstr_1_filed_upto", None)
+
+        # file through the app
+        mock_api.return_value.request_id = "test-request-id"
+        mock_api.return_value.file_gstr_1.return_value = frappe._dict(ack_num=arn)
+        log.file_gstr1(pan="AAQCA8719H", otp="123456", force=False)
+        self.assertEqual(get_gstr_1_filed_upto(self.GSTIN), getdate("2098-10-31"))
+
+        # sync: a site stuck before this fix moves on a return it already knows
+        frappe.db.set_value("GSTIN", self.GSTIN, "gstr_1_filed_upto", None)
+        e_filed_list = [
+            {"rtntype": "GSTR1", "ret_prd": "102098", "status": "Filed", "arn": arn, "dof": "11-11-2098"},
+            {
+                "rtntype": "GSTR1",
+                "ret_prd": "092098",
+                "status": "Filed",
+                "arn": "AA2409980000001",
+                "dof": "11-10-2098",
+            },
+        ]
+        process_gstr_1_returns_info(log.company, self.GSTIN, e_filed_list)
+        self.assertEqual(get_gstr_1_filed_upto(self.GSTIN), getdate("2098-10-31"))
+        self.assertEqual(log.reload().acknowledgement_number, arn)
