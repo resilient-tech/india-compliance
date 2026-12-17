@@ -228,6 +228,7 @@ class TestGSTR9Books(IntegrationTestCase):
         documents = {document["voucher_no"]: document for document in books["4B"]}
         self.assertEqual(documents[b2b_invoice.name]["party_gstin"], b2b_invoice.billing_address_gstin)
         self.assertEqual(str(documents[b2b_invoice.name]["posting_date"]), "2024-06-10")
+        self.assertEqual(documents[b2b_invoice.name]["itc_claim_period"], "062024")
 
         for key in HEADINGS:
             self.assertNotIn(key, books)

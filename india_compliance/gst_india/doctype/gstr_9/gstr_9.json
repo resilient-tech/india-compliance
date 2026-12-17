@@ -11,7 +11,10 @@
   "column_break_yhzr",
   "year",
   "column_break_filter_by",
-  "filter_by"
+  "filter_by",
+  "data_section",
+  "summary_html",
+  "summary_empty_state"
  ],
  "fields": [
   {
@@ -57,13 +60,28 @@
    "label": "Filter By",
    "options": "ITC Claim Period\nPosting Date",
    "reqd": 1
+  },
+  {
+   "fieldname": "data_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "depends_on": "eval: doc.__gstr9_summary",
+   "fieldname": "summary_html",
+   "fieldtype": "HTML"
+  },
+  {
+   "depends_on": "eval: !doc.__gstr9_summary",
+   "fieldname": "summary_empty_state",
+   "fieldtype": "HTML",
+   "options": "<div class=\"ic-empty-state\">\n<img alt=\"No Data\" src=\"/assets/frappe/images/ui-states/list-empty-state.svg\">\n\t<p class=\"text-muted\">{{ __(\"Generate to view the data\") }}</p>\n</div>"
   }
  ],
  "hide_toolbar": 1,
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-08 12:00:00.000000",
+ "modified": "2026-12-09 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "GST India",
  "name": "GSTR-9",
