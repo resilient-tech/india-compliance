@@ -928,14 +928,17 @@ def disable_item_tax_template_notification():
     frappe.defaults.clear_user_default("needs_item_tax_template_notification")
 
 
-def validate_invoice_number(doc):
+def validate_invoice_number(doc, throw=None):
     """Validate GST invoice number requirements."""
+
+    if throw is None:
+        throw = doc.doctype == "Sales Invoice"
 
     is_valid_length = len(doc.name) <= 16
     is_valid_format = GST_INVOICE_NUMBER_FORMAT.match(doc.name)
 
     if is_valid_length and is_valid_format:
-        return
+        return True
 
     title = _("Invalid GST Transaction Name")
 
@@ -949,7 +952,7 @@ def validate_invoice_number(doc):
             " only contain alphanumeric characters, dash (-) and slash (/) to meet GST requirements"
         )
 
-    if doc.doctype == "Sales Invoice":
+    if throw:
         frappe.throw(message, title=title)
 
     frappe.msgprint(message, title=title)
