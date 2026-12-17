@@ -17,11 +17,13 @@ from india_compliance.gst_india.doctype.gst_return_export.template_exporter impo
 from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import GSTReturnLog, get_file_doc
 from india_compliance.gst_india.doctype.gstr_9.gstr_9_export import (
     AMOUNT_COLUMNS,
+    TABLES_DEFAULT_KEY,
     GSTR9Exporter,
     UploadJSON,
     download_details_excel,
     download_offline_tool_excel,
     get_upload_json,
+    set_table_preference,
 )
 from india_compliance.gst_india.doctype.gstr_9.test_gstr_9 import LOG_NAME, remove_log_files
 from india_compliance.gst_india.utils import get_data_file_path
@@ -264,6 +266,38 @@ class TestGSTR9Export(IntegrationTestCase):
                 }
             ],
         )
+
+        # chosen tables, as the page posts them: only those are filled, and a chosen total still adds up a table
+        # left out (5N takes 4N)
+        response = get_upload_json(COMPANY_GSTIN, YEAR, tables='["table5"]')
+        self.assertEqual(response["filename"], f"GSTR-9-{COMPANY_GSTIN}-{YEAR}-table5.json")
+        self.assertEqual(list(response["data"]), ["gstin", "fp", "table5"])
+
+        download_offline_tool_excel(COMPANY_GSTIN, YEAR, tables='["table5", "table17"]')
+        self.assertEqual(frappe.response["filename"], f"GSTR-9-{COMPANY_GSTIN}-{YEAR}-multi-table.xlsx")
+        workbook = openpyxl.load_workbook(BytesIO(frappe.response["filecontent"]))
+        self.assertIsNone(workbook["4 Outward"]["F7"].value)
+        self.assertEqual(
+            workbook["5 Outward"]["D21"].value,
+            "='4 Outward'!F21+'5 Outward'!D20-'4 Outward'!F13-'4 Outward'!F14",
+        )
+        self.assertEqual(workbook["7 ITC Rev"]["C16"].value, "Other reversals(specify)")
+        self.assertEqual(workbook["7 ITC Rev"]["D18"].value, 0)
+        self.assertEqual(workbook["10 to 13 PY trans in current FY"]["D10"].value, 0)
+        self.assertIsNotNone(workbook["17 HSN Outward"].cell(6, 2).value)
+        self.assertIsNone(workbook["18 HSN Inward"].cell(6, 2).value)
+
+        # no table, or one the form does not have, is refused
+        for tables in ([], ["table9"]):
+            with self.assertRaisesRegex(frappe.ValidationError, "Choose one or more GSTR-9 tables"):
+                get_upload_json(COMPANY_GSTIN, YEAR, tables=tables)
+
+        # the page opens with the tables last chosen
+        set_table_preference('["table5", "table17"]')
+        self.assertEqual(
+            frappe.parse_json(frappe.defaults.get_user_default(TABLES_DEFAULT_KEY)), ["table5", "table17"]
+        )
+        frappe.defaults.clear_user_default(TABLES_DEFAULT_KEY)
 
         # the tool refuses a negative amount in Tables 7 and 16
         self.make_purchase_invoice(

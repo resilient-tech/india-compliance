@@ -77,6 +77,9 @@ JSON_AMOUNTS = {
 JSON_ITC_TYPES = {"IN": "ip", "CG": "cg", "IS": "is"}
 NON_NEGATIVE_TABLES = ("7", "16")
 
+# the tables a user last chose to download, as GSTR-1 keeps its sections (gstr1_download_sections)
+TABLES_DEFAULT_KEY = "gstr9_download_tables"
+
 # in the order of the GSTR-9 form, as on the page
 AMOUNT_COLUMNS = {
     ItemField.TAXABLE_VALUE: "Taxable Value",
@@ -247,8 +250,34 @@ class GSTR9Exporter(GovReturnExporter):
         "Master": NOT_FILLED,  # the tool's dropdown lists
     }
 
-    def __init__(self, gstin, year):
+    # sheet -> its table in the upload JSON, as a user chooses what to download
+    JSON_TABLES: ClassVar[dict] = {
+        "4 Outward": "table4",
+        "5 Outward": "table5",
+        "6 ITC availed": "table6",
+        "7 ITC Rev": "table7",
+        "8 Other ITC": "table8",
+        "10 to 13 PY trans in current FY": "table10",
+        "16 Comp DS & Goods sent on appr": "table16",
+        "17 HSN Outward": "table17",
+        "18 HSN Inward": "table18",
+    }
+
+    def __init__(self, gstin, year, tables=None):
         self.year = year
+        # None: every table
+        self.tables = frappe.parse_json(tables) if isinstance(tables, str) else tables
+        if self.tables is not None and not (
+            isinstance(self.tables, list)
+            and self.tables
+            and set(self.tables) <= set(self.JSON_TABLES.values())
+        ):
+            frappe.throw(
+                _("Choose one or more GSTR-9 tables to download: {0}").format(
+                    ", ".join(self.JSON_TABLES.values())
+                )
+            )
+
         # our row -> (sheet, sheet row, its amount columns), as typed_rows reads them
         self.cells = {}
         # one period, the year: the file is named after it
@@ -257,15 +286,35 @@ class GSTR9Exporter(GovReturnExporter):
     def load_data(self):
         self.rows, self.books = get_generated_year(self.gstin, self.year)
 
+    @property
+    def file_name(self):
+        """GSTR-9-<gstin>-<year>, with the tables chosen when not all, as GSTR-1 names its sections."""
+        name = f"GSTR-9-{self.gstin}-{self.year}"
+        if not self.tables:
+            return name
+
+        return f"{name}-{self.tables[0]}" if len(self.tables) == 1 else f"{name}-multi-table"
+
+    def is_chosen(self, sheet):
+        return not self.tables or self.JSON_TABLES[sheet] in self.tables
+
     def fill(self):
         # the tool calculates in its macros; our copy has none, so Excel works out the totals as amounts change
         self.excel.wb.calculation.calcMode = "auto"
         for sheet, codes in self.TABLE_SHEETS.items():
-            self._fill_table(self.excel.wb[sheet], codes)
+            ws = self.excel.wb[sheet]
+            if self.is_chosen(sheet):
+                self._fill_table(ws, codes)
+            else:
+                # a chosen table's total can add up rows of one left out: 5N takes 4N
+                self.read_cells(ws, codes)
 
         self._fill_formula_totals()
 
         for sheet, key in self.HSN_SHEETS.items():
+            if not self.is_chosen(sheet):
+                continue
+
             items = self.books.get(key) or []
             self.render(sheet, lambda labels, sheet=sheet, items=items: self.rows_for(sheet, labels, items))
 
@@ -282,9 +331,7 @@ class GSTR9Exporter(GovReturnExporter):
     def typed_rows(self, ws, codes):
         """Each row books fill, as (sheet row, our row, {column: (field, amount)}), with only the amounts a user
         of the tool may type: it locks totals and the taxes a row cannot carry."""
-        columns, rows = self.read_table(ws, codes)
-        self.cells.update({key: (ws, row, columns) for row, key in rows})
-
+        columns, rows = self.read_cells(ws, codes)
         for row, key in rows:
             amounts = {
                 column: (field, value)
@@ -295,11 +342,23 @@ class GSTR9Exporter(GovReturnExporter):
             if amounts:
                 yield row, key, amounts
 
+    def read_cells(self, ws, codes):
+        """read_table, keeping where each row's amounts are for the formula totals."""
+        columns, rows = self.read_table(ws, codes)
+        self.cells.update({key: (ws, row, columns) for row, key in rows})
+        return columns, rows
+
     def _fill_formula_totals(self):
         for key, parts in FORMULA_TOTALS.items():
             ws, row, columns = self.cells[key]
+            if not self.is_chosen(ws.title):
+                continue
+
             fields = [field for field in columns if self._amount(key, field) is not None]
             self._set_formula(ws, row, {field: columns[field] for field in fields}, parts)
+
+        if not self.is_chosen(TURNOVER_SHEET):
+            return
 
         # the turnover row has no code: it is found by its description
         ws = self.excel.wb[TURNOVER_SHEET]
@@ -376,19 +435,6 @@ class GSTR9Exporter(GovReturnExporter):
 class UploadJSON(GSTR9Exporter):
     """The JSON the offline tool writes from the GSTR-9 Report (Export_JSON), for upload on the portal."""
 
-    # sheet -> the JSON's table
-    JSON_TABLES: ClassVar[dict] = {
-        "4 Outward": "table4",
-        "5 Outward": "table5",
-        "6 ITC availed": "table6",
-        "7 ITC Rev": "table7",
-        "8 Other ITC": "table8",
-        "10 to 13 PY trans in current FY": "table10",
-        "16 Comp DS & Goods sent on appr": "table16",
-        "17 HSN Outward": "table17",
-        "18 HSN Inward": "table18",
-    }
-
     # our row -> its key in the table (Write_Table4 to Write_Table16); totals are not in the JSON
     JSON_KEYS: ClassVar[dict] = {
         "4A": "b2c",
@@ -453,6 +499,9 @@ class UploadJSON(GSTR9Exporter):
         payload = {"gstin": self.gstin, "fp": f"03{self.year[:2]}{self.year[-2:]}"}
 
         for sheet, codes in self.TABLE_SHEETS.items():
+            if not self.is_chosen(sheet):
+                continue
+
             table = {}
             for _row, key, amounts in self.typed_rows(self.excel.wb[sheet], codes):
                 self._add_entry(table, key, dict(amounts.values()))
@@ -461,7 +510,7 @@ class UploadJSON(GSTR9Exporter):
                 payload[self.JSON_TABLES[sheet]] = table
 
         for sheet, key in self.HSN_SHEETS.items():
-            if items := self.books.get(key):
+            if self.is_chosen(sheet) and (items := self.books.get(key)):
                 payload[self.JSON_TABLES[sheet]] = {"items": [self._hsn_item(item) for item in items]}
 
         return payload
@@ -641,11 +690,12 @@ class DetailsExcel:
 
 @frappe.whitelist()
 @validate_gstin_permission(doctype=RETURN_LOG)
-def download_offline_tool_excel(company_gstin: str, year: str):
+def download_offline_tool_excel(company_gstin: str, year: str, tables: str | list[str] | None = None):
     frappe.has_permission(DOCTYPE, "export", throw=True)
 
-    file_name, content = GSTR9Exporter(company_gstin, year).build()
-    provide_binary_file(file_name.removesuffix(".xlsx"), "xlsx", content)
+    exporter = GSTR9Exporter(company_gstin, year, tables)
+    _file_name, content = exporter.build()
+    provide_binary_file(exporter.file_name, "xlsx", content)
 
 
 @frappe.whitelist()
@@ -657,10 +707,18 @@ def download_details_excel(company_gstin: str, year: str):
 
 @frappe.whitelist()
 @validate_gstin_permission(doctype=RETURN_LOG)
-def get_upload_json(company_gstin: str, year: str):
+def get_upload_json(company_gstin: str, year: str, tables: str | list[str] | None = None):
     frappe.has_permission(DOCTYPE, "export", throw=True)
 
-    return {
-        "data": UploadJSON(company_gstin, year).get_json(),
-        "filename": f"GSTR-9-{company_gstin}-{year}.json",
-    }
+    exporter = UploadJSON(company_gstin, year, tables)
+    return {"data": exporter.get_json(), "filename": f"{exporter.file_name}.json"}
+
+
+@frappe.whitelist(methods=["POST"])
+def set_table_preference(tables: str | list[str] | None = None):
+    """Remember the tables the user downloads, as GSTR-1 remembers its sections."""
+    frappe.has_permission(DOCTYPE, "export", throw=True)
+    if isinstance(tables, str):
+        tables = frappe.parse_json(tables)
+
+    frappe.defaults.set_user_default(TABLES_DEFAULT_KEY, frappe.as_json(tables or []))
