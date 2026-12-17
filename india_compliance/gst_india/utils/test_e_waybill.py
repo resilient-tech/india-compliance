@@ -28,6 +28,7 @@ from india_compliance.gst_india.utils.e_waybill import (
     fetch_e_waybill_data,
     generate_e_waybill,
     get_e_waybills_to_extend,
+    mark_e_waybill_as_generated,
     schedule_ewaybill_for_extension,
     update_transporter,
     update_vehicle_info,
@@ -289,6 +290,34 @@ class TestEWaybill(FrappeTestCase):
                 "e-Waybill Log",
                 {"reference_name": si.name, "is_cancelled": 1},
             )
+        )
+
+    def test_mark_e_waybill_as_generated(self):
+        """e-Waybill numbers can be 12 or 14 digits; spaces are removed"""
+        si = self.create_sales_invoice_for("goods_item_with_ewaybill")
+        values = {
+            "e_waybill_date": "2026-06-05 13:17:16",
+            "valid_upto": "2026-06-07 13:17:16",
+        }
+
+        self.assertRaisesRegex(
+            frappe.ValidationError,
+            "should be 12 or 14 digits long",
+            mark_e_waybill_as_generated,
+            si.doctype,
+            si.name,
+            values={**values, "ewaybill": "3510027212341"},
+        )
+
+        mark_e_waybill_as_generated(
+            si.doctype, si.name, values={**values, "ewaybill": "3510 0272 1234 12"}
+        )
+        self.assertEqual(
+            frappe.db.get_value("Sales Invoice", si.name, "ewaybill"), "35100272123412"
+        )
+        self.assertEqual(
+            frappe.db.get_value("Sales Invoice", si.name, "e_waybill_status"),
+            "Manually Generated",
         )
 
     @responses.activate
