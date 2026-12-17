@@ -8,6 +8,7 @@
  "field_order": [
   "irn",
   "sales_invoice",
+  "purchase_invoice",
   "is_generated_in_sandbox_mode",
   "column_break_1",
   "acknowledgement_number",
@@ -81,6 +82,13 @@
    "read_only": 1
   },
   {
+   "fieldname": "purchase_invoice",
+   "fieldtype": "Link",
+   "label": "Purchase Invoice",
+   "options": "Purchase Invoice",
+   "read_only": 1
+  },
+  {
    "fieldname": "column_break_1",
    "fieldtype": "Column Break"
   },
@@ -127,9 +135,13 @@
   {
    "link_doctype": "Sales Invoice",
    "link_fieldname": "irn"
+  },
+  {
+   "link_doctype": "Purchase Invoice",
+   "link_fieldname": "irn"
   }
  ],
- "modified": "2023-07-27 15:04:26.931722",
+ "modified": "2026-12-17 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "GST India",
  "name": "e-Invoice Log",

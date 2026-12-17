@@ -928,14 +928,17 @@ def disable_item_tax_template_notification():
     frappe.defaults.clear_user_default("needs_item_tax_template_notification")
 
 
-def validate_invoice_number(doc):
+def validate_invoice_number(doc, throw=None):
     """Validate GST invoice number requirements."""
+
+    if throw is None:
+        throw = doc.doctype == "Sales Invoice"
 
     is_valid_length = len(doc.name) <= 16
     is_valid_format = GST_INVOICE_NUMBER_FORMAT.match(doc.name)
 
     if is_valid_length and is_valid_format:
-        return
+        return True
 
     title = _("Invalid GST Transaction Name")
 
@@ -949,14 +952,15 @@ def validate_invoice_number(doc):
             " only contain alphanumeric characters, dash (-) and slash (/) to meet GST requirements"
         )
 
-    if doc.doctype == "Sales Invoice":
+    if throw:
         frappe.throw(message, title=title)
 
     frappe.msgprint(message, title=title)
 
 
 def handle_server_errors(settings, doc, document_type, error):
-    if not doc.doctype == "Sales Invoice":
+    # e-Waybills of other doctypes have no status field
+    if doc.doctype != "Sales Invoice" and document_type != "e-Invoice":
         return
 
     error_message = "Government services are currently slow/down. We apologize for the inconvenience caused."
@@ -972,8 +976,11 @@ def handle_server_errors(settings, doc, document_type, error):
 
     document_status = "Failed"
 
-    if settings.enable_retry_einv_ewb_generation and (
-        not settings.sandbox_mode or frappe.flags.in_test
+    # the retry job scans Sales Invoice only
+    if (
+        doc.doctype == "Sales Invoice"
+        and settings.enable_retry_einv_ewb_generation
+        and (not settings.sandbox_mode or frappe.flags.in_test)
     ):
         document_status = "Auto-Retry"
         settings.db_set(
