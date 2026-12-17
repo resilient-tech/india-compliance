@@ -43,7 +43,7 @@ Object.assign(india_compliance, {
                                 message: __("OTP has been resent."),
                                 indicator: "green",
                             });
-                            prompt.get_secondary_btn().addClass("disabled");
+                            prompt.get_secondary_btn().prop("disabled", true);
                         },
                     });
                 },
