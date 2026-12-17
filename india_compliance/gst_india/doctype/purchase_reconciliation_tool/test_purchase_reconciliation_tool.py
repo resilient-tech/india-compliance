@@ -680,6 +680,65 @@ class TestPurchaseReconciliationTool(IntegrationTestCase):
             result = get_date_range_and_check_missing_documents("Last Month", company, gstin)
         self.assertTrue(result["has_missing_2b_documents"])
 
+    def test_uploaded_2b_is_saved_under_the_month_in_the_file(self):
+        gstin = "24AAQCA8719H1ZC"
+        bill = {
+            "inum": "BILL-UPLOAD-2B",
+            "typ": "R",
+            "dt": "05-11-2031",
+            "val": 118,
+            "txval": 100,
+            "pos": "24",
+        }
+        supplier = {"ctin": "24AABCR6898M1ZN", "trdnm": "_Test Registered Supplier", "inv": [bill]}
+        portal_data = {"gstin": gstin, "gendt": "14-12-2031", "docdata": {"b2b": [supplier]}}
+
+        tool = frappe.get_doc("Purchase Reconciliation Tool")
+        tool.update({"company": "_Test Indian Registered Company", "company_gstin": gstin})
+
+        # attach
+        file_url = self.attach_json({"data": {**portal_data, "rtnprd": "112031"}})
+        file_without_period = self.attach_json({"data": portal_data})
+
+        period = tool.get_return_period_from_file("GSTR2b", file_url)
+        self.assertEqual(period, "112031")
+        self.assertIsNone(tool.get_return_period_from_file("GSTR2b", file_without_period))
+
+        # refuse any other period
+        for wrong_period, path in (
+            ("Last Month", file_url),
+            ("102031", file_url),
+            ("112031", file_without_period),
+        ):
+            with self.subTest(wrong_period=wrong_period, path=path):
+                self.assertRaisesRegex(
+                    frappe.ValidationError,
+                    "is not the one in the file",
+                    tool.upload_gstr,
+                    "GSTR2b",
+                    wrong_period,
+                    path,
+                )
+        self.assertFalse(frappe.db.exists("GST Inward Supply", {"bill_no": bill["inum"]}))
+
+        # upload
+        tool.upload_gstr("GSTR2b", period, file_url)
+        self.assertEqual(
+            frappe.db.get_value("GST Inward Supply", {"bill_no": bill["inum"]}, "return_period_2b"), "112031"
+        )
+
+    def attach_json(self, content):
+        file = frappe.get_doc(
+            {
+                "doctype": "File",
+                "file_name": "returns_2b.json",
+                "is_private": 1,
+                "content": json.dumps(content),
+            }
+        ).insert()
+        self.addCleanup(file.delete)
+        return file.file_url
+
     def test_itc_claim_period_deferred_on_rejected_ims(self):
         """
         Test ITC Claim Period is set to 'Deferred' when matched inward supply
