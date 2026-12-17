@@ -26,6 +26,10 @@ class GSTInwardSupply(Document):
             update_docs_for_amendment(self)
 
     def on_trash(self):
+        # an original links to its amendment, which keeps the purchase match
+        if self.link_doctype == "GST Inward Supply":
+            return
+
         if self.link_doctype and self.link_name:
             frappe.db.set_value(
                 self.link_doctype,

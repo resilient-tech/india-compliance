@@ -778,6 +778,39 @@ class TestGSTR2b(TestGSTRMixin, IntegrationTestCase):
         )
         self.assertEqual(download("10-03-2020"), {date(2019, 3, 10): "", date(2020, 3, 10): period})
 
+    def test_rejecting_an_amended_invoice_keeps_its_amendment(self):
+        supplier = self.test_data["data"]["docdata"]["b2b"][0]
+        amended_supplier = self.test_data["data"]["docdata"]["b2ba"][0]
+        invoice = {**supplier["inv"][0], "inum": "AMENDED-NO-1"}
+        amendment = {**amended_supplier["inv"][0], "oinum": "AMENDED-NO-1", "inum": "AMENDED-NO-1"}
+
+        def download(period, docdata, rejected=None):
+            save_gstr_2b(
+                self.gstin,
+                period,
+                frappe._dict(
+                    data=frappe._dict(
+                        gstin=self.gstin,
+                        gendt=self.test_data["data"]["gendt"],
+                        docdata=docdata,
+                        docRejdata=rejected,
+                    )
+                ),
+            )
+
+        # file and amend
+        download("062021", {"b2b": [{**supplier, "inv": [invoice]}]})
+        download("072021", {"b2ba": [{**amended_supplier, "inv": [amendment]}]})
+        original = self.get_doc(GSTRCategory.B2B, bill_no="AMENDED-NO-1")
+        amended = self.get_doc(GSTRCategory.B2BA, bill_no="AMENDED-NO-1")
+        self.assertEqual((original.link_doctype, original.link_name), (self.doctype, amended.name))
+
+        # reject in IMS
+        download("062021", {}, {"b2b": [{**supplier, "inv": [invoice]}]})
+
+        self.assertFalse(frappe.db.exists(self.doctype, original.name))
+        self.assertTrue(frappe.db.exists(self.doctype, amended.name))
+
 
 class TestEmptyPeriodProgress(IntegrationTestCase):
     def test_month_with_nothing_to_save_still_reports_done(self):
