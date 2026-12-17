@@ -83,6 +83,9 @@ JSON_AMOUNTS = {
 JSON_ITC_TYPES = {"IN": "ip", "CG": "cg", "IS": "is"}
 NON_NEGATIVE_TABLES = ("7", "16")
 
+# the tables a user last chose for the upload JSON, as GSTR-1 keeps its sections (gstr1_download_sections)
+TABLES_DEFAULT_KEY = "gstr9_download_tables"
+
 # in the order of the GSTR-9 form, as on the page
 AMOUNT_COLUMNS = {
     ItemField.TAXABLE_VALUE: "Taxable Value",
@@ -403,7 +406,7 @@ class GSTR9Exporter(GovReturnExporter):
 class UploadJSON(GSTR9Exporter):
     """The JSON the offline tool writes from the GSTR-9 Report (Export_JSON), for upload on the portal."""
 
-    # sheet -> the JSON's table
+    # sheet -> the JSON's table, as a user chooses what to download
     JSON_TABLES: ClassVar[dict] = {
         "4 Outward": "table4",
         "5 Outward": "table5",
@@ -475,11 +478,42 @@ class UploadJSON(GSTR9Exporter):
         "16C": "not_returned",
     }
 
+    def __init__(self, gstin, year, tables=None):
+        # None: every table
+        self.tables = frappe.parse_json(tables) if isinstance(tables, str) else tables
+        if self.tables is not None and not (
+            isinstance(self.tables, list)
+            and self.tables
+            and set(self.tables) <= set(self.JSON_TABLES.values())
+        ):
+            frappe.throw(
+                _("Choose one or more GSTR-9 tables to download: {0}").format(
+                    ", ".join(self.JSON_TABLES.values())
+                )
+            )
+
+        super().__init__(gstin, year)
+
+    @property
+    def file_name(self):
+        """GSTR-9-<gstin>-<year>, with the tables chosen when not all, as GSTR-1 names its sections."""
+        name = f"GSTR-9-{self.gstin}-{self.year}"
+        if self.tables:
+            name += f"-{self.tables[0]}" if len(self.tables) == 1 else "-multi-table"
+
+        return f"{name}.json"
+
+    def is_chosen(self, sheet):
+        return not self.tables or self.JSON_TABLES[sheet] in self.tables
+
     def get_json(self):
         # the tool's return period of an annual return: 03 and the year's two ends, 2024-25 -> 032025
         payload = {"gstin": self.gstin, "fp": f"03{self.year[:2]}{self.year[-2:]}"}
 
         for sheet, codes in self.TABLE_SHEETS.items():
+            if not self.is_chosen(sheet):
+                continue
+
             table = {}
             for _row, key, amounts in self.typed_rows(self.excel.wb[sheet], codes):
                 self._add_entry(table, key, dict(amounts.values()))
@@ -488,7 +522,7 @@ class UploadJSON(GSTR9Exporter):
                 payload[self.JSON_TABLES[sheet]] = table
 
         for sheet, key in self.HSN_SHEETS.items():
-            if items := self.books.get(key):
+            if self.is_chosen(sheet) and (items := self.books.get(key)):
                 payload[self.JSON_TABLES[sheet]] = {"items": [self._hsn_item(item) for item in items]}
 
         return payload
@@ -684,10 +718,18 @@ def download_details_excel(company_gstin: str, year: str):
 
 @frappe.whitelist()
 @validate_gstin_permission(doctype=RETURN_LOG)
-def get_upload_json(company_gstin: str, year: str):
+def get_upload_json(company_gstin: str, year: str, tables: str | list[str] | None = None):
     frappe.has_permission(DOCTYPE, "export", throw=True)
 
-    return {
-        "data": UploadJSON(company_gstin, year).get_json(),
-        "filename": f"GSTR-9-{company_gstin}-{year}.json",
-    }
+    exporter = UploadJSON(company_gstin, year, tables)
+    return {"data": exporter.get_json(), "filename": exporter.file_name}
+
+
+@frappe.whitelist(methods=["POST"])
+def set_table_preference(tables: str | list[str] | None = None):
+    """Remember the tables the user downloads, as GSTR-1 remembers its sections."""
+    frappe.has_permission(DOCTYPE, "export", throw=True)
+    if isinstance(tables, str):
+        tables = frappe.parse_json(tables)
+
+    frappe.defaults.set_user_default(TABLES_DEFAULT_KEY, frappe.as_json(tables or []))

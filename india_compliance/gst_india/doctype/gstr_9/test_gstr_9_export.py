@@ -17,11 +17,13 @@ from india_compliance.gst_india.doctype.gst_return_export.template_exporter impo
 from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import GSTReturnLog, get_file_doc
 from india_compliance.gst_india.doctype.gstr_9.gstr_9_export import (
     AMOUNT_COLUMNS,
+    TABLES_DEFAULT_KEY,
     GSTR9Exporter,
     UploadJSON,
     download_details_excel,
     download_offline_tool_excel,
     get_upload_json,
+    set_table_preference,
 )
 from india_compliance.gst_india.doctype.gstr_9.test_gstr_9 import LOG_NAME, remove_log_files
 from india_compliance.gst_india.utils import get_data_file_path
@@ -289,6 +291,27 @@ class TestGSTR9Export(IntegrationTestCase):
                 }
             ],
         )
+
+        # chosen tables, as the page posts them: only those are in the JSON
+        response = get_upload_json(COMPANY_GSTIN, YEAR, tables='["table5"]')
+        self.assertEqual(response["filename"], f"GSTR-9-{COMPANY_GSTIN}-{YEAR}-table5.json")
+        self.assertEqual(list(response["data"]), ["gstin", "fp", "table5"])
+
+        response = get_upload_json(COMPANY_GSTIN, YEAR, tables='["table5", "table17"]')
+        self.assertEqual(response["filename"], f"GSTR-9-{COMPANY_GSTIN}-{YEAR}-multi-table.json")
+        self.assertEqual(list(response["data"]), ["gstin", "fp", "table5", "table17"])
+
+        # no table, or one the form does not have, is refused
+        for tables in ([], ["table9"]):
+            with self.assertRaisesRegex(frappe.ValidationError, "Choose one or more GSTR-9 tables"):
+                get_upload_json(COMPANY_GSTIN, YEAR, tables=tables)
+
+        # the page opens with the tables last chosen
+        set_table_preference('["table5", "table17"]')
+        self.assertEqual(
+            frappe.parse_json(frappe.defaults.get_user_default(TABLES_DEFAULT_KEY)), ["table5", "table17"]
+        )
+        frappe.defaults.clear_user_default(TABLES_DEFAULT_KEY)
 
         # the tool refuses a negative amount in Tables 7 and 16
         self.make_purchase_invoice(
