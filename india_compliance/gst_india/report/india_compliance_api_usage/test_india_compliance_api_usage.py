@@ -5,6 +5,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import getdate
 
+from india_compliance.gst_india.api_classes.base import BASE_URL
 from india_compliance.gst_india.report.india_compliance_api_usage.india_compliance_api_usage import (
     execute,
 )
@@ -21,20 +22,33 @@ class TestIndiaComplianceAPIUsage(IntegrationTestCase):
         )
         return data
 
-    def test_api_usage_leaves_out_other_services(self):
-        report_bys = ("Endpoint", "Date", "Linked Document")
-        data_before = {report_by: self.run_report(report_by) for report_by in report_bys}
+    def test_api_usage_counts_only_india_compliance_requests(self):
+        # baseline
+        requests_before = sum(row["api_requests_count"] for row in self.run_report("Date"))
 
-        frappe.get_doc(
-            {
-                "doctype": "Integration Request",
-                "integration_request_service": "Other App",
-                "url": "https://api.example.com/payout",
-                "reference_doctype": "Sales Invoice",
-                "reference_docname": "OTHER-APP-INVOICE",
-            }
-        ).insert(ignore_permissions=True, ignore_links=True)
+        # insert
+        for service, url, docname in (
+            ("India Compliance API", f"{BASE_URL}/test/api-usage", "IC-USAGE-INVOICE"),
+            ("Other App", "https://api.example.com/payout", "OTHER-APP-INVOICE"),
+        ):
+            frappe.get_doc(
+                {
+                    "doctype": "Integration Request",
+                    "integration_request_service": service,
+                    "url": url,
+                    "reference_doctype": "Sales Invoice",
+                    "reference_docname": docname,
+                }
+            ).insert(ignore_permissions=True, ignore_links=True)
 
-        for report_by in report_bys:
-            with self.subTest(report_by=report_by):
-                self.assertCountEqual(self.run_report(report_by), data_before[report_by])
+        # check
+        endpoints = [row["endpoint"] for row in self.run_report("Endpoint")]
+        self.assertIn("/test/api-usage", endpoints)
+        self.assertNotIn("https://api.example.com/payout", endpoints)
+
+        documents = [row["reference_docname"] for row in self.run_report("Linked Document")]
+        self.assertIn("IC-USAGE-INVOICE", documents)
+        self.assertNotIn("OTHER-APP-INVOICE", documents)
+
+        requests_after = sum(row["api_requests_count"] for row in self.run_report("Date"))
+        self.assertEqual(requests_after, requests_before + 1)
