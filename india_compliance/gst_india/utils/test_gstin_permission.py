@@ -21,6 +21,7 @@ from india_compliance.gst_india.utils.tests import create_journal_entry, create_
 from india_compliance.patches.post_install.update_company_gstin import toggle_allow_on_submit
 from india_compliance.tests.erpnext_test_utils import create_fiscal_year
 
+PURCHASE_RECO = "india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_reconciliation_tool"
 OWN_GSTIN = "24AAQCA8719H1ZC"  # _Test Indian Registered Company (user is permitted)
 OTHER_GSTIN = "29AAQCA8719H1Z1"  # another company (user is not permitted)
 SECOND_OWN_GSTIN = "24AAQCA8719H3ZA"
@@ -188,6 +189,25 @@ class TestGstinPermission(IntegrationTestCase):
 
         api.return_value.request_otp.assert_called_once()
         api.return_value.autheticate_with_otp.assert_called_once_with("123456")
+
+    def test_2b_upload_checks_the_gstin_in_the_file(self):
+        tool = frappe.get_doc("Purchase Reconciliation Tool")
+        self.restrict_user_to_own_company(applicable_for="GST Inward Supply")
+
+        def upload(company, gstin, company_gstin):
+            tool.company = company
+            file = frappe._dict(data={"gstin": gstin, "rtnprd": "112031"})
+            with patch(f"{PURCHASE_RECO}.get_json_from_file", return_value=file):
+                tool.upload_gstr("GSTR2b", "112031", "file.json", company_gstin)
+
+        with patch(f"{PURCHASE_RECO}.save_gstr_2b") as save_gstr_2b, self.set_user(self.user):
+            for company_gstin in ("All", "", OTHER_GSTIN):
+                with self.assertRaises(frappe.PermissionError):
+                    upload(self.other_company, OTHER_GSTIN, company_gstin)
+            save_gstr_2b.assert_not_called()
+
+            upload("_Test Indian Registered Company", OWN_GSTIN, "All")
+            save_gstr_2b.assert_called_once()
 
     def test_gst_balance_follows_company_access(self):
         own_company = "_Test Indian Registered Company"
