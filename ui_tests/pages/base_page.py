@@ -8,6 +8,26 @@ DESK_SETTLED = """() => {
     return document.body.dataset.ajaxState !== "triggered";
 }"""
 
+# the desk fetches each sprite in app_include_icons into #all-symbols after the page loads
+ICON_SPRITES_LOADED = """() => {
+    const sprites = [...document.scripts].filter((script) => script.text.includes("all-symbols"));
+    return document.querySelectorAll("#all-symbols > svg").length >= sprites.length;
+}"""
+
+# frappe.utils.icon draws <use href="#id">, which is blank when no sprite holds that id
+MISSING_ICONS = """(names) => names.filter((name) => {
+    const href = $(frappe.utils.icon(name)).find("use").attr("href");
+    return !document.getElementById(href.slice(1));
+})"""
+
+# Frappe 16 ships no font-awesome, so an <i class="fa ..."> is blank too
+BLANK_ICONS = """(scope) => [
+    ...[...scope.querySelectorAll("use")]
+        .map((use) => use.getAttribute("href"))
+        .filter((href) => !document.getElementById(href.slice(1))),
+    ...[...scope.querySelectorAll(".fa")].map((icon) => icon.className),
+]"""
+
 TIMEOUT = 15_000
 SAVE_METHOD = "frappe.desk.form.save.savedocs"
 
@@ -41,3 +61,14 @@ class BasePage:
 
     def get_modals(self) -> Locator:
         return self.page.locator(".modal:visible")
+
+    def get_missing_icons(self, names: list[str]) -> list[str]:
+        self.wait_for_icons()
+        return self.page.evaluate(MISSING_ICONS, names)
+
+    def get_blank_icons(self, scope: Locator) -> list[str]:
+        self.wait_for_icons()
+        return scope.evaluate(BLANK_ICONS)
+
+    def wait_for_icons(self) -> None:
+        self.page.wait_for_function(ICON_SPRITES_LOADED, polling=100)
