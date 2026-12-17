@@ -212,7 +212,15 @@ class GSTR9Exporter(GovReturnExporter):
         if not self.books:
             frappe.throw(_("Generate GSTR-9 for {0} before downloading it").format(self.year))
 
+        # a Regenerate ending between the two reads leaves the summary of one run with the books of the next
+        if self.books.get("creation") != summary.get("creation"):
+            frappe.throw(
+                _("GSTR-9 for {0} was regenerated while downloading. Download it again.").format(self.year)
+            )
+
     def fill(self):
+        # the tool calculates in its macros; our copy has none, so Excel works out the totals as amounts change
+        self.excel.wb.calculation.calcMode = "auto"
         # our row -> (sheet, sheet row, its amount columns)
         self.cells = {}
         for sheet, codes in self.TABLE_SHEETS.items():

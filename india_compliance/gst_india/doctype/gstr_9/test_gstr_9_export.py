@@ -3,6 +3,7 @@
 
 import os
 from io import BytesIO
+from unittest.mock import patch
 
 import frappe
 import openpyxl
@@ -13,7 +14,7 @@ from india_compliance.gst_india.doctype.gst_return_export.template_exporter impo
     column_labels,
     header_extent,
 )
-from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import get_file_doc
+from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import GSTReturnLog, get_file_doc
 from india_compliance.gst_india.doctype.gstr_9.gstr_9_export import (
     GSTR9Exporter,
     download_offline_tool_excel,
@@ -67,6 +68,8 @@ class TestGSTR9Export(IntegrationTestCase):
         download_offline_tool_excel(COMPANY_GSTIN, YEAR)
         self.assertEqual(frappe.response["filename"], f"GSTR-9-{COMPANY_GSTIN}-{YEAR}.xlsx")
         workbook = openpyxl.load_workbook(BytesIO(frappe.response["filecontent"]))
+        # totals follow the amounts a user edits: the template calculates manually, as the tool's macros do
+        self.assertEqual(workbook.calculation.calcMode, "auto")
 
         # every sheet of the tool, opening on Home, where the tool reads the GSTIN and the year
         self.assertEqual(len(workbook.sheetnames), 17)
@@ -110,6 +113,21 @@ class TestGSTR9Export(IntegrationTestCase):
         self.assertEqual((service[1], service[2], service[3], service[-1]), (None, None, 200, "Add"))
         goods = next(item for code, item in items.items() if code != "999900")
         self.assertEqual((goods[1], goods[2], goods[3], goods[-1]), ("NOS-NUMBERS", 1, 100, "Add"))
+
+        # a Regenerate ending between reading the summary and the books is refused, not mixed into one file
+        get_json_for = GSTReturnLog.get_json_for
+
+        def regenerate_after_summary(log, file_field, *args, **kwargs):
+            data = get_json_for(log, file_field, *args, **kwargs)
+            if file_field == "books_summary":
+                gstr9.generate(COMPANY_GSTIN, YEAR, ITC_CLAIM_PERIOD, regenerate=True)
+            return data
+
+        with (
+            patch.object(GSTReturnLog, "get_json_for", regenerate_after_summary),
+            self.assertRaisesRegex(frappe.ValidationError, "regenerated while downloading"),
+        ):
+            download_offline_tool_excel(COMPANY_GSTIN, YEAR)
 
         # a year whose books file is gone, as after a restore without files, is not downloaded with empty HSN sheets
         os.remove(get_file_doc("GST Return Log", LOG_NAME, "books").get_full_path())
