@@ -1,8 +1,8 @@
+from urllib.parse import quote
+
 from playwright.sync_api import Locator, Page, expect
 
 from ui_tests.pages.base_page import BasePage
-
-QUICK_ENTRY_SAVE_METHOD = "frappe.client.save"
 
 
 class QuickEntryPage(BasePage):
@@ -36,14 +36,21 @@ class QuickEntryPage(BasePage):
         return self.control(self.dialog, fieldname, ":is(input, select)")
 
     def save(self) -> str:
+        # Frappe 16 saves through frappe.client.save, Frappe develop through the v2 document api
+        save_urls = ("frappe.client.save", f"/api/v2/document/{quote(self.doctype)}")
+
         with self.page.expect_response(
-            lambda response: QUICK_ENTRY_SAVE_METHOD in response.url and response.request.method == "POST"
+            lambda response: (
+                response.request.method == "POST" and any(url in response.url for url in save_urls)
+            )
         ) as saved:
             self.dialog.get_by_role("button", name="Save", exact=True).click()
 
-        assert saved.value.status == 200, f"{QUICK_ENTRY_SAVE_METHOD}: {saved.value.text()}"
+        assert saved.value.status == 200, f"{saved.value.url}: {saved.value.text()}"
 
         expect(self.dialog).to_be_hidden()
         self.wait_for_load()
 
-        return saved.value.json()["message"]["name"]
+        # the v2 api replies in data, frappe.client.save in message
+        reply = saved.value.json()
+        return (reply.get("data") or reply["message"])["name"]
