@@ -1,8 +1,0 @@
-/* shared bits live in public/scss/india_compliance.bundle.scss */
-
-div[data-page-route="GSTR-1"] [data-fieldname="tabs_html"] .reconcile-row {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-}
