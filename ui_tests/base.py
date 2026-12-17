@@ -2,7 +2,7 @@ import frappe
 import pytest
 from playwright.sync_api import Page, Response, expect
 
-from ui_tests.pages.base_page import SAVE_METHOD, TIMEOUT
+from ui_tests.pages.base_page import SAVE_METHOD, TIMEOUT, BasePage
 from ui_tests.pages.form_page import FormPage
 
 GSP_URL = "https://asp.resilient.tech/**"
@@ -37,6 +37,13 @@ class UITest:
 
     def open_form(self, doctype: str, name: str | None = None) -> FormPage:
         return FormPage(self.page, doctype, name).navigate()
+
+    def open_desk(self, route: str = "") -> BasePage:
+        desk = BasePage(self.page)
+        self.page.goto(f"/desk/{route}")
+        desk.wait_for_load()
+
+        return desk
 
     def _record_saved_docs(self, responses: list[Response]) -> None:
         cls = type(self)
