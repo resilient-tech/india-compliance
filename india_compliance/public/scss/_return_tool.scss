@@ -66,3 +66,34 @@
         margin-left: 8px;
     }
 }
+
+// the tabs india_compliance.ReturnTabs draws: only they have .tab-actions
+.gst-return-tabs:has(.tab-actions) {
+    .form-tabs-list {
+        margin-top: var(--margin-sm);
+    }
+
+    .form-tabs-list .custom-button-group > .btn {
+        padding: 5px 10px;
+    }
+
+    .tab-title-text {
+        font-size: 1.2rem;
+    }
+
+    .tab-subtitle-text {
+        font-size: 0.8rem;
+    }
+
+    .tab-actions {
+        display: flex;
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    [data-fieldtype="HTML"] {
+        margin-left: -11px;
+        margin-right: -15px;
+    }
+}
