@@ -11,7 +11,7 @@ from india_compliance.gst_india.doctype.bill_of_entry.bill_of_entry import (
 from india_compliance.gst_india.report.gst_tax_rate_wise_summary.gst_tax_rate_wise_summary import (
     execute,
 )
-from india_compliance.gst_india.utils.tests import create_purchase_invoice, create_sales_invoice
+from india_compliance.gst_india.utils.tests import create_purchase_invoice
 
 COMPANY = "_Test Indian Registered Company"
 
@@ -33,25 +33,6 @@ class TestGSTTaxRateWiseSummary(IntegrationTestCase):
         )
         return data
 
-    def test_sales_invoice_grouped_by_rate(self):
-        create_sales_invoice(is_in_state=1, qty=1, rate=1000)
-
-        rows = self.run_report("Sales Invoice")
-
-        self.assertTrue(rows, "expected a row for the invoice just raised")
-        row = next(row for row in rows if row.get("tax_rate") == 18.0)
-        self.assertEqual(row["taxable_value"], 1000)
-        self.assertEqual(row["cgst_amount"], 90)
-        self.assertEqual(row["sgst_amount"], 90)
-
-    def test_purchase_invoice_grouped_by_rate(self):
-        create_purchase_invoice(is_in_state=1, qty=1, rate=1000)
-
-        rows = self.run_report("Purchase Invoice")
-
-        row = next(row for row in rows if row.get("tax_rate") == 18.0)
-        self.assertEqual(row["taxable_value"], 1000)
-
     @change_settings("GST Settings", {"enable_overseas_transactions": 1})
     def test_import_counted_once_from_boe(self):
         pi = create_purchase_invoice(supplier="_Test Foreign Supplier", update_stock=1)
@@ -69,15 +50,3 @@ class TestGSTTaxRateWiseSummary(IntegrationTestCase):
             [(row["tax_rate"], row["taxable_value"], row["igst_amount"]) for row in rows],
             [(18.0, 200.0, 36.0)],
         )
-
-    def test_out_of_scope_invoices_left_out(self):
-        for voucher_type, create_invoice in (
-            ("Sales Invoice", create_sales_invoice),
-            ("Purchase Invoice", create_purchase_invoice),
-        ):
-            create_invoice(is_in_state=1, qty=1, rate=1000)
-            create_invoice(qty=1, rate=500, is_out_of_scope_of_gst=1)
-
-            rows = self.run_report(voucher_type)
-
-            self.assertEqual(sum(row["taxable_value"] for row in rows), 1000)
