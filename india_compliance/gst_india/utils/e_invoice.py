@@ -486,12 +486,42 @@ def _log_e_invoice(log_data):
     log.save(ignore_permissions=True)
 
 
+# Law: Rule 48(4) CGST Rules; Notfn 04/2026-CT dt 26.10.2026, w.e.f. 01.01.2027
+def is_rcm_self_invoice(doc):
+    return bool(
+        doc.doctype == "Purchase Invoice"
+        and doc.is_reverse_charge
+        and not doc.supplier_gstin
+        and doc.is_opening != "Yes"
+    )
+
+
+def get_party_address_field(doc):
+    # the supplier is the seller on a self-invoice
+    return "supplier_address" if is_rcm_self_invoice(doc) else "customer_address"
+
+
 def validate_e_invoice_applicability(doc, gst_settings=None, throw=True):
     def _throw(error):
         if throw:
             frappe.throw(error)
 
-    if doc.company_gstin == doc.billing_address_gstin:
+    if doc.doctype == "Purchase Invoice":
+        if not is_rcm_self_invoice(doc):
+            return _throw(
+                _(
+                    "e-Invoice is applicable only for reverse charge Purchase Invoices"
+                    " from unregistered suppliers or for import of services"
+                )
+            )
+
+        # NIC takes RCMIMP for import of services only (error 2333)
+        if doc.gst_category == "Overseas" and are_goods_supplied(doc):
+            return _throw(
+                _("e-Invoice is not applicable for reverse charge on import of goods")
+            )
+
+    elif doc.company_gstin == doc.billing_address_gstin:
         return _throw(
             _(
                 "e-Invoice is not applicable for invoices with same company and billing"
@@ -501,8 +531,8 @@ def validate_e_invoice_applicability(doc, gst_settings=None, throw=True):
 
     if doc.irn:
         return _throw(
-            _("e-Invoice has already been generated for Sales Invoice {0}").format(
-                frappe.bold(doc.name)
+            _("e-Invoice has already been generated for {0} {1}").format(
+                _(doc.doctype), frappe.bold(doc.name)
             )
         )
 
@@ -510,7 +540,9 @@ def validate_e_invoice_applicability(doc, gst_settings=None, throw=True):
         # e-Invoice not required for invoice wih all nill-rated/exempted items.
         return
 
-    if not (doc.place_of_supply == "96-Other Countries" or doc.billing_address_gstin):
+    if doc.doctype == "Sales Invoice" and not (
+        doc.place_of_supply == "96-Other Countries" or doc.billing_address_gstin
+    ):
         return _throw(_("e-Invoice is not applicable for B2C invoices"))
 
     if not gst_settings:
@@ -520,7 +552,7 @@ def validate_e_invoice_applicability(doc, gst_settings=None, throw=True):
         return _throw(_("e-Invoice is not enabled in GST Settings"))
 
     applicability_date = get_e_invoice_applicability_date(
-        doc.company, gst_settings, throw
+        doc.company, gst_settings, throw, doc.doctype
     )
 
     if not applicability_date:

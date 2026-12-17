@@ -13,6 +13,7 @@ from india_compliance.gst_india.constants.custom_fields import (
     E_WAYBILL_FIELDS,
     SALES_REVERSE_CHARGE_FIELDS,
 )
+from india_compliance.gst_india.constants.e_invoice import E_INVOICE_FROM_PI_START_DATE
 from india_compliance.gst_india.doctype.gstin.gstin import get_gstr_1_filed_upto
 from india_compliance.gst_india.page.india_compliance_account import (
     _disable_api_promo,
@@ -81,6 +82,12 @@ class GSTSettings(Document):
     def update_dependant_fields(self):
         if self.attach_e_waybill_print:
             self.fetch_e_waybill_data = 1
+
+        if self.enable_e_invoice and not self.e_invoice_from_pi_applicable_from:
+            self.e_invoice_from_pi_applicable_from = max(
+                getdate(E_INVOICE_FROM_PI_START_DATE),
+                getdate(self.e_invoice_applicable_from or E_INVOICE_FROM_PI_START_DATE),
+            )
 
     def on_update(self):
         self.update_custom_fields()
@@ -476,7 +483,9 @@ def update_e_invoice_status():
         update_not_applicable_status(e_invoice_applicability_date, company)
 
 
-def get_e_invoice_applicability_date(company, settings=None, throw=True):
+def get_e_invoice_applicability_date(
+    company, settings=None, throw=True, doctype="Sales Invoice"
+):
     if not settings:
         settings = frappe.get_cached_doc("GST Settings")
 
@@ -491,7 +500,17 @@ def get_e_invoice_applicability_date(company, settings=None, throw=True):
         else:
             return
 
-    return e_invoice_applicable_from
+    if doctype != "Purchase Invoice" or not e_invoice_applicable_from:
+        return e_invoice_applicable_from
+
+    if not settings.e_invoice_from_pi_applicable_from:
+        return
+
+    # self-invoices need both the company's e-Invoice date and the Purchase Invoice date to have passed
+    return max(
+        getdate(e_invoice_applicable_from),
+        getdate(settings.e_invoice_from_pi_applicable_from),
+    )
 
 
 def update_pending_status(e_invoice_applicability_date, company=None):
