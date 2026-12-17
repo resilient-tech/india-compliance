@@ -10,7 +10,6 @@ from frappe.model.document import Document
 from frappe.utils import (
     get_datetime,
     get_datetime_str,
-    get_last_day,
     get_link_to_form,
     get_quarter_ending,
     get_quarter_start,
@@ -23,6 +22,7 @@ from india_compliance.gst_india.doctype.gst_return_log.generate_gstr_1 import (
     FileGSTR1,
     GenerateGSTR1,
 )
+from india_compliance.gst_india.doctype.gstin.gstin import update_gstr_1_filed_upto
 from india_compliance.gst_india.utils import get_party_for_gstin, get_periods_between_dates, period_to_date
 
 DOCTYPE = "GST Return Log"
@@ -233,17 +233,6 @@ def process_gstr_1_returns_info(company, gstin, e_filed_list):
         )
     )
 
-    # update gstr-1 filed upto
-    if frappe.db.exists("GSTIN", gstin):
-        gstin_doc = frappe.get_doc("GSTIN", gstin)
-    else:
-        gstin_doc = frappe.new_doc("GSTIN", gstin=gstin, status="Active")
-
-    def _update_gstr_1_filed_upto(filing_date):
-        if not gstin_doc.gstr_1_filed_upto or filing_date > getdate(gstin_doc.gstr_1_filed_upto):
-            gstin_doc.gstr_1_filed_upto = filing_date
-            gstin_doc.save(ignore_permissions=True)
-
     # create or update filed logs
     for key, info in return_info.items():
         filing_details = {
@@ -253,12 +242,10 @@ def process_gstr_1_returns_info(company, gstin, e_filed_list):
             "filing_date": datetime.strptime(info["dof"], "%d-%m-%Y").date(),
         }
 
-        filed_upto = get_last_day(getdate(f"{info['ret_prd'][2:]}-{info['ret_prd'][0:2]}-01"))
-
         if key in gstr1_logs:
             if gstr1_logs[key] != info["arn"]:
                 frappe.db.set_value(DOCTYPE, key, filing_details)
-                _update_gstr_1_filed_upto(filed_upto)
+                update_gstr_1_filed_upto(gstin, info["ret_prd"])
 
             # No updates if status is same
             continue
@@ -272,7 +259,7 @@ def process_gstr_1_returns_info(company, gstin, e_filed_list):
                 **filing_details,
             }
         ).insert()
-        _update_gstr_1_filed_upto(filed_upto)
+        update_gstr_1_filed_upto(gstin, info["ret_prd"])
 
 
 def process_gstr_3b_returns_info(company, gstin, e_filed_list):
