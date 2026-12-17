@@ -4,6 +4,7 @@ from playwright.sync_api import Page, Response, expect
 
 from ui_tests.pages.base_page import SAVE_METHOD, TIMEOUT, BasePage
 from ui_tests.pages.form_page import FormPage
+from ui_tests.pages.report_page import ReportPage
 
 GSP_URL = "https://asp.resilient.tech/**"
 
@@ -44,6 +45,9 @@ class UITest:
         desk.wait_for_load()
 
         return desk
+
+    def open_report(self, name: str) -> ReportPage:
+        return ReportPage(self.page, name).navigate()
 
     def _record_saved_docs(self, responses: list[Response]) -> None:
         cls = type(self)
