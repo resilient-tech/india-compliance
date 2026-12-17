@@ -9,6 +9,7 @@ import frappe
 from frappe import _
 from frappe.desk.utils import provide_binary_file
 from frappe.utils import flt
+from openpyxl.utils import get_column_letter
 
 from india_compliance.gst_india.constants import SERVICE_HSN_PREFIX
 from india_compliance.gst_india.doctype.gst_return_export.template_exporter import (
@@ -23,7 +24,7 @@ from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
 from india_compliance.gst_india.doctype.gstr_9.gstr_9 import DOCTYPE, get_log_name
 from india_compliance.gst_india.utils import validate_gstin_permission
 from india_compliance.gst_returns.fields.gstr1 import DocField, ItemField
-from india_compliance.gst_returns.fields.gstr9 import HSN_INWARD_ROW, HSN_OUTWARD_ROW
+from india_compliance.gst_returns.fields.gstr9 import HSN_INWARD_ROW, HSN_OUTWARD_ROW, TOTALS
 
 # the tool's macros read the GSTIN and the year here (start_row_home, fixed_col_home)
 HOME_SHEET = "Home"
@@ -46,6 +47,12 @@ HSN_ADD = "Add"
 # and takes 1 to 30 characters (Validate_T7)
 DESCRIPTION_COLUMN = 3
 DESCRIPTIONS = {"7H": "Other reversals"}
+
+# totals the tool's macros work out, so our copy, which has no macros, gets them as formulas of the form's sums
+FORMULA_TOTALS = {key: TOTALS[key] for key in ("5N", "7J")}
+TURNOVER_SHEET = "10 to 13 PY trans in current FY"
+TURNOVER_LABEL = "total turnover"
+TURNOVER_PARTS = (("5N", "10"), ("11",))
 
 
 def goods_only(field):
@@ -206,8 +213,12 @@ class GSTR9Exporter(GovReturnExporter):
             frappe.throw(_("Generate GSTR-9 for {0} before downloading it").format(self.year))
 
     def fill(self):
+        # our row -> (sheet, sheet row, its amount columns)
+        self.cells = {}
         for sheet, codes in self.TABLE_SHEETS.items():
             self._fill_table(self.excel.wb[sheet], codes)
+
+        self._fill_formula_totals()
 
         for sheet, key in self.HSN_SHEETS.items():
             items = self.books.get(key) or []
@@ -217,6 +228,7 @@ class GSTR9Exporter(GovReturnExporter):
 
     def _fill_table(self, ws, codes):
         columns, rows = self.read_table(ws, codes)
+        self.cells.update({key: (ws, row, columns) for row, key in rows})
 
         # only where the tool lets a user type: it locks totals and the taxes a row cannot carry
         for row, key in rows:
@@ -228,6 +240,34 @@ class GSTR9Exporter(GovReturnExporter):
 
             if key in DESCRIPTIONS and any(value is not None for value in values.values()):
                 ws.cell(row, DESCRIPTION_COLUMN).value = DESCRIPTIONS[key]
+
+    def _fill_formula_totals(self):
+        for key, parts in FORMULA_TOTALS.items():
+            ws, row, columns = self.cells[key]
+            fields = [field for field in columns if self._amount(key, field) is not None]
+            self._set_formula(ws, row, {field: columns[field] for field in fields}, parts)
+
+        # the turnover row has no code: it is found by its description
+        ws = self.excel.wb[TURNOVER_SHEET]
+        row = next(
+            row
+            for row in range(1, ws.max_row + 1)
+            if normalize_label(ws.cell(row, DESCRIPTION_COLUMN).value).startswith(TURNOVER_LABEL)
+        )
+        self._set_formula(ws, row, self.cells["10"][2], TURNOVER_PARTS)
+
+    def _set_formula(self, ws, row, columns, parts):
+        added, subtracted = parts
+        for field, column in columns.items():
+            terms = [f"+{ref}" for key in added if (ref := self._cell_ref(key, field))]
+            terms += [f"-{ref}" for key in subtracted if (ref := self._cell_ref(key, field))]
+            if terms:
+                ws.cell(row, column).value = "=" + "".join(terms).removeprefix("+")
+
+    def _cell_ref(self, key, field):
+        ws, row, columns = self.cells[key]
+        if field in columns:
+            return f"'{ws.title}'!{get_column_letter(columns[field])}{row}"
 
     @classmethod
     def read_table(cls, ws, codes):

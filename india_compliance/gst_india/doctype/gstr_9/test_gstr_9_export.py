@@ -89,6 +89,18 @@ class TestGSTR9Export(IntegrationTestCase):
         self.assertEqual(workbook["7 ITC Rev"]["C16"].value, "Other reversals")
 
         # HSN: every row marked Add; a service leaves UQC and quantity blank
+        # totals the tool's macros fill are formulas of the form's sums: 5N, 7J and the turnover
+        self.assertEqual(
+            workbook["5 Outward"]["D21"].value,
+            "='4 Outward'!F21+'5 Outward'!D20-'4 Outward'!F13-'4 Outward'!F14",
+        )
+        self.assertEqual(workbook["7 ITC Rev"]["D18"].value, "='6 ITC availed'!E30-'7 ITC Rev'!D17")
+        turnover = workbook["10 to 13 PY trans in current FY"]
+        self.assertEqual(
+            turnover["D10"].value,
+            "='5 Outward'!D21+'10 to 13 PY trans in current FY'!D6-'10 to 13 PY trans in current FY'!D7",
+        )
+
         hsn = workbook["17 HSN Outward"]
         items = {
             hsn.cell(row, 2).value: [hsn.cell(row, column).value for column in range(3, 14)]
