@@ -6,7 +6,7 @@ from playwright.sync_api import expect
 
 import india_compliance
 from ui_tests.base import UITest
-from ui_tests.pages.base_page import BasePage
+from ui_tests.pages.account_page import AccountPage
 
 APP_PATH = Path(india_compliance.__file__).parent
 CLIENT_CODE = ("*.js", "*.vue", "*.html")
@@ -25,12 +25,6 @@ QUOTED_NAME = re.compile(r"""(["'`])([\w-]+)\1""")
 FONT_AWESOME = re.compile(r"\bfa-[\w$]")
 HAS_ERROR = re.compile(r"\bhas-error\b")
 
-# the account page opens its sign-up form only when these find no api secret or session saved
-SAVED_ACCOUNT_METHODS = (
-    "india_compliance.gst_india.page.india_compliance_account.get_api_secret",
-    "india_compliance.gst_india.page.india_compliance_account.get_auth_session",
-)
-
 
 class TestIcons(UITest):
     def test_every_icon_name_is_in_the_desk_icon_set(self):
@@ -47,12 +41,7 @@ class TestIcons(UITest):
         )
 
     def test_account_email_field_draws_its_state_icons(self):
-        for method in SAVED_ACCOUNT_METHODS:
-            self.page.route(f"**/api/method/{method}", lambda route: route.fulfill(json={"message": None}))
-
-        # the account page is a Vue app with no desk layout for open_desk() to wait on
-        self.page.goto("/desk/india-compliance-account")
-        desk = BasePage(self.page)
+        account = AccountPage(self.page).open_signed_out()
         email = self.page.get_by_placeholder("Email")
         email_field = self.page.locator(".frappe-control", has=email)
         state_icon = email_field.locator(".suffix-icon")
@@ -61,13 +50,13 @@ class TestIcons(UITest):
         email.fill("someone")
         expect(email_field).to_have_class(HAS_ERROR)
         expect(state_icon.locator("svg, .fa")).to_have_count(1)
-        blank = desk.get_blank_icons(state_icon)
+        blank = account.get_blank_icons(state_icon)
 
         # valid
         email.fill("someone@example.com")
         expect(email_field).not_to_have_class(HAS_ERROR)
         expect(state_icon.locator("svg, .fa")).to_have_count(1)
-        blank += desk.get_blank_icons(state_icon)
+        blank += account.get_blank_icons(state_icon)
 
         assert not blank, f"The email field on the account page draws blank icons: {blank}"
 
