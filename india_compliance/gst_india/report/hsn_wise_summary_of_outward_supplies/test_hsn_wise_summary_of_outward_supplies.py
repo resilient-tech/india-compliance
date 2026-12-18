@@ -1,6 +1,7 @@
 # Copyright (c) 2021, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
+import json
 import re
 
 import frappe
@@ -11,6 +12,7 @@ from india_compliance.gst_india.report.hsn_wise_summary_of_outward_supplies.hsn_
 )
 from india_compliance.gst_india.report.hsn_wise_summary_of_outward_supplies.hsn_wise_summary_of_outward_supplies import (
     get_hsn_wise_json_data,
+    get_json,
 )
 from india_compliance.gst_india.utils.tests import append_item, create_sales_invoice
 
@@ -69,6 +71,33 @@ class TestHSNWiseSummaryReport(IntegrationTestCase):
         self.assertEqual(hsn_row["quantity"], 2.0)
         self.assertEqual(hsn_row["total_taxable_value"], 200)
         self.assertEqual(hsn_row["document_value"], 236)  # 2 * 1.18 * 100
+
+    def test_hsn_filter_shows_only_that_hsn(self):
+        invoice = create_sales_invoice(do_not_save=1, is_in_state=True, gst_hsn_code="61149090")
+        append_item(invoice, frappe._dict(gst_hsn_code="999900", rate=50))
+        invoice.submit()
+
+        filters = frappe._dict(
+            company="_Test Indian Registered Company",
+            company_gstin=invoice.company_gstin,
+            from_date=invoice.posting_date,
+            to_date=invoice.posting_date,
+        )
+        _, all_rows = run_report(filters)
+        filters.gst_hsn_code = "61149090"
+        _, filtered_rows = run_report(filters)
+
+        self.assertEqual({row["hsn_code"] for row in all_rows}, {"61149090", "999900"})
+        self.assertEqual(filtered_rows, [row for row in all_rows if row["hsn_code"] == "61149090"])
+
+        self.assertRaisesRegex(
+            frappe.ValidationError,
+            "Clear the HSN/SAC filter",
+            get_json,
+            json.dumps(filters, default=str),
+            "HSN-wise-summary of outward supplies",
+            json.dumps(filtered_rows),
+        )
 
     @change_settings("GST Settings", {"validate_hsn_code": 0})
     def test_json_upload_for_missing_hsn_code(self):
