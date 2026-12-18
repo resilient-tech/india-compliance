@@ -24,7 +24,9 @@ if (gst_settings.enable_sales_through_ecommerce_operators) {
 }
 
 frappe.query_reports["GST Sales Register"] = {
-    onload: set_sub_category_options,
+    onload(report) {
+        set_sub_category_options(report);
+    },
 
     filters: [
         {
@@ -33,12 +35,7 @@ frappe.query_reports["GST Sales Register"] = {
             fieldtype: "Link",
             options: "Company",
             default: frappe.defaults.get_user_default("Company"),
-            on_change: (report) => {
-                report.set_filter_value({
-                    company_gstin: "",
-                });
-                report.refresh();
-            },
+            on_change: (report) => india_compliance.set_filter_or_refresh(report, { company_gstin: "" }),
             get_query: function () {
                 return {
                     filters: {
@@ -78,8 +75,10 @@ frappe.query_reports["GST Sales Register"] = {
             label: __("Invoice Category"),
             options: Object.keys(INVOICE_TYPE),
             on_change: (report) => {
-                report.set_filter_value("invoice_sub_category", "");
-                set_sub_category_options(report);
+                const options = set_sub_category_options(report);
+                india_compliance.set_filter_or_refresh(report, {
+                    invoice_sub_category: options.length === 1 ? options[0] : "",
+                });
             },
             depends_on: 'eval:doc.summary_by=="Summary by HSN" || doc.summary_by=="Summary by Item"',
         },
@@ -112,12 +111,10 @@ frappe.query_reports["GST Sales Register"] = {
 };
 
 function set_sub_category_options(report) {
-    const invoice_category = frappe.query_report.get_filter_value("invoice_category");
-    report.get_filter("invoice_sub_category").set_data(INVOICE_TYPE[invoice_category] || []);
+    const options = INVOICE_TYPE[report.get_filter_value("invoice_category")] || [];
+    report.get_filter("invoice_sub_category").set_data(options);
 
-    if (invoice_category && INVOICE_TYPE[invoice_category].length === 1) {
-        report.set_filter_value("invoice_sub_category", INVOICE_TYPE[invoice_category][0]);
-    } else report.refresh();
+    return options;
 }
 
 const SUPECOM_CATEGORY = "Supplies made through E-commerce Operators";
