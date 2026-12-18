@@ -8,8 +8,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt, getdate
 
-from india_compliance.gst_india.constants import SERVICE_HSN_PREFIX
-from india_compliance.gst_india.utils import get_company_gstin_number
+from india_compliance.gst_india.utils import get_company_gstin_number, uom_to_gov
 from india_compliance.gst_india.utils.gstr_1 import (
     SubCategory,
     truncate_hsn_description,
@@ -167,7 +166,7 @@ def process_hsn_data(invoices):
     return [
         {
             **row,
-            "uom": map_uom(row["uom"], row),
+            "uom": uom_to_gov(row["uom"], row.get("hsn_code")),
             "invoice_type": row["document_type"].split("-")[-1].strip(),
             **{field: flt(row[field], 2) for field in precision_fields},
         }
@@ -253,15 +252,3 @@ def get_hsn_wise_json_data(report_data, filters):
         }
 
     return {"data": hsn_data}
-
-
-def map_uom(uom, data=None):
-    uom = uom.upper()
-
-    if "-" in uom:
-        if data and (hsn_code := data.get("hsn_code") or "") and hsn_code.startswith(SERVICE_HSN_PREFIX):
-            return "NA"
-
-        return uom.split("-")[0]
-
-    return uom
