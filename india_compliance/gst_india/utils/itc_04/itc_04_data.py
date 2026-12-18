@@ -97,6 +97,7 @@ class ITC04Query:
             .where(IfNull(self.se.bill_to_gstin, "") != self.se.bill_from_gstin)
             .where(self.se.purpose == "Send to Subcontractor")
         )
+        query = self.exclude_customer_provided_items(query, self.se_item)
 
         if self.filters.company_gstin:
             query = query.where(self.se.bill_from_gstin == self.filters.company_gstin)
@@ -120,6 +121,7 @@ class ITC04Query:
             .where(IfNull(self.sr.supplier_gstin, "") != self.sr.company_gstin)
             .where(self.sr.is_return == 1)
         )
+        query = self.exclude_inward_job_work(query)
 
         if self.filters.company_gstin:
             query = query.where(self.sr.company_gstin == self.filters.company_gstin)
@@ -176,6 +178,7 @@ class ITC04Query:
             .where(self.se.is_return == 1)
             .where(self.se.purpose == "Material Transfer")
         )
+        query = self.exclude_customer_provided_items(query, self.se_item)
 
         if self.filters.company_gstin:
             query = query.where(self.se.bill_from_gstin == self.filters.company_gstin)
@@ -201,11 +204,35 @@ class ITC04Query:
             .where(IfNull(self.sr.supplier_gstin, "") != self.sr.company_gstin)
             .where(self.sr.is_return == 0)
         )
+        query = self.exclude_inward_job_work(query)
 
         if self.filters.company_gstin:
             query = query.where(self.sr.company_gstin == self.filters.company_gstin)
 
         return query
+
+    def exclude_customer_provided_items(self, query, doc_item):
+        """The customer owns these items and reports them in its own ITC-04."""
+        item = frappe.qb.DocType("Item")
+        customer_provided_items = (
+            frappe.qb.from_(item).select(item.name).where(item.is_customer_provided_item == 1)
+        )
+
+        return query.where(doc_item.item_code.notin(customer_provided_items))
+
+    def exclude_inward_job_work(self, query):
+        """Goods made for a Subcontracting Inward Order belong to the customer."""
+        job_card = frappe.qb.DocType("Job Card")
+        work_order = frappe.qb.DocType("Work Order")
+        inward_job_cards = (
+            frappe.qb.from_(job_card)
+            .inner_join(work_order)
+            .on(job_card.work_order == work_order.name)
+            .select(job_card.name)
+            .where(IfNull(work_order.subcontracting_inward_order, "") != "")
+        )
+
+        return query.where(IfNull(self.sr_item.job_card, "").notin(inward_job_cards))
 
     def get_query_with_common_filters(self, query, doc):
         """Apply common filters to the query."""
