@@ -243,30 +243,29 @@ class ITC04Query:
         and the (Subcontracting Order, item) pairs of the customer's goods sent for them.
 
         A step makes the customer's goods when any of its inputs is customer-provided
-        or made by an earlier step from the customer's goods.
+        or made by an earlier step from the customer's goods. The last step always does:
+        it makes the inward order's finished good.
         """
         job_cards = self.get_inward_job_cards()
         if not job_cards:
             return frappe._dict(job_cards=[], goods_sent=set())
 
-        work_orders = {row.work_order for row in job_cards}
-        customer_goods, customer_steps = self.get_customer_goods(work_orders)
-
+        customer_inputs, customer_steps = self.get_customer_steps(
+            {row.work_order: row.production_item for row in job_cards}
+        )
+        step_of = {row.name: (row.work_order, row.operation_row_id) for row in job_cards}
         orders = frappe.get_all(
             "Subcontracting Order Item",
-            filters={"job_card": ("in", [row.name for row in job_cards])},
+            filters={"job_card": ("in", list(step_of))},
             fields=["parent", "job_card"],
         )
-        work_order_of = {row.name: row.work_order for row in job_cards}
 
         return frappe._dict(
-            job_cards=[
-                row.name for row in job_cards if (row.work_order, row.operation_row_id) in customer_steps
-            ],
+            job_cards=[name for name, step in step_of.items() if step in customer_steps],
             goods_sent={
                 (row.parent, item_code)
                 for row in orders
-                for item_code in customer_goods[work_order_of[row.job_card]]
+                for item_code in customer_inputs.get(step_of[row.job_card], ())
             },
         )
 
@@ -278,7 +277,12 @@ class ITC04Query:
             frappe.qb.from_(job_card)
             .inner_join(work_order)
             .on(job_card.work_order == work_order.name)
-            .select(job_card.name, job_card.work_order, job_card.operation_row_id)
+            .select(
+                job_card.name,
+                job_card.work_order,
+                job_card.operation_row_id,
+                work_order.production_item,
+            )
             .where(job_card.is_subcontracted == 1)
             .where(IfNull(work_order.subcontracting_inward_order, "") != "")
         )
@@ -287,33 +291,38 @@ class ITC04Query:
 
         return query.run(as_dict=True)
 
-    def get_customer_goods(self, work_orders):
-        """The customer's goods per Work Order, and the (Work Order, step) pairs that make them."""
-        filters = {"parent": ("in", list(work_orders))}
+    def get_customer_steps(self, production_items):
+        """The customer's goods each (Work Order, step) uses, and the steps that make the customer's goods."""
+        filters = {"parent": ("in", list(production_items))}
         inputs = defaultdict(list)
         for row in frappe.get_all(
             "Work Order Item",
             filters=filters,
-            fields=["parent", "item_code", "operation_row_id", "is_customer_provided_item"],
+            fields=["parent", "item_code", "operation", "operation_row_id", "is_customer_provided_item"],
         ):
-            inputs[(row.parent, row.operation_row_id)].append(row)
+            # like the Job Card, a row without a step ID belongs to the steps with its operation
+            inputs[(row.parent, row.operation_row_id or row.operation)].append(row)
 
         customer_goods = defaultdict(set)
-        customer_steps = set()
+        customer_inputs, customer_steps = {}, set()
         for step in frappe.get_all(
             "Work Order Operation",
             filters=filters,
-            fields=["parent", "idx", "finished_good"],
+            fields=["parent", "idx", "operation", "finished_good"],
             order_by="parent, idx",
         ):
-            step_inputs = inputs[(step.parent, step.idx)]
+            key = (step.parent, step.idx)
+            step_inputs = inputs[key] + inputs[(step.parent, step.operation)]
             goods = customer_goods[step.parent]
             goods.update(row.item_code for row in step_inputs if row.is_customer_provided_item)
-            if any(row.item_code in goods for row in step_inputs):
-                customer_steps.add((step.parent, step.idx))
-                goods.add(step.finished_good)
+            customer_inputs[key] = {row.item_code for row in step_inputs if row.item_code in goods}
 
-        return customer_goods, customer_steps
+            if customer_inputs[key] or step.finished_good == production_items[step.parent]:
+                customer_steps.add(key)
+                if step.finished_good:
+                    goods.add(step.finished_good)
+
+        return customer_inputs, customer_steps
 
     def get_query_with_common_filters(self, query, doc):
         """Apply common filters to the query."""
