@@ -1,4 +1,4 @@
-from playwright.sync_api import Locator, Page
+from playwright.sync_api import Locator, Page, expect
 
 DESK_SETTLED = """() => {
     const f = window.frappe;
@@ -58,6 +58,38 @@ class BasePage:
         self.click_button("Actions")
         self.page.locator('.es-menu [role="menuitem"]', has_text=name).first.click()
         self.wait_for_load()
+
+    def set_field(self, scope, fieldname: str, value) -> None:
+        control = scope.locator(f'[data-fieldname="{fieldname}"][data-fieldtype]:not(.search)')
+        fieldtype = control.first.get_attribute("data-fieldtype")
+
+        if fieldtype in ("Link", "Dynamic Link"):
+            self.set_link(scope, fieldname, str(value))
+        elif fieldtype == "Select":
+            self.control(scope, fieldname, "select").select_option(str(value))
+        elif fieldtype == "Check":
+            checkbox = self.control(scope, fieldname, "input")
+            if bool(value) != checkbox.is_checked():
+                checkbox.set_checked(bool(value))
+        else:
+            input_ = self.control(scope, fieldname, "input")
+            input_.fill(str(value))
+            input_.blur()
+
+    def set_link(self, scope, fieldname: str, value: str) -> None:
+        input_ = self.control(scope, fieldname, "input")
+        dropdown = input_.locator("xpath=..").get_by_role("listbox")
+
+        input_.clear()
+        input_.click()
+        input_.press_sequentially(value, delay=50)
+        dropdown.get_by_role("option").filter(has_text=value).first.wait_for()
+        input_.press("Enter")
+        input_.blur()
+        expect(input_).to_have_value(value)
+
+    def control(self, scope, fieldname: str, tag: str) -> Locator:
+        return scope.locator(f'[data-fieldname="{fieldname}"]:not(.search) {tag}:visible').first
 
     def get_modals(self) -> Locator:
         return self.page.locator(".modal:visible")

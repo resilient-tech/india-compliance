@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 from erpnext.subcontracting.doctype.subcontracting_order.subcontracting_order import (
     make_subcontracting_receipt,
 )
@@ -33,7 +35,7 @@ response = {
                 "jw_stcd": "24",
                 "items": [
                     {
-                        "o_chnum": "MAT-STE-00001",
+                        "o_chnum": None,
                         "o_chdt": "10-01-2025",
                         "jw2_chdt": "10-01-2025",
                         "nat_jw": "Job Work",
@@ -50,7 +52,7 @@ response = {
                 "jw_stcd": "24",
                 "itms": [
                     {
-                        "uqc": "NOS",
+                        "uqc": "MTR",
                         "qty": 10.0,
                         "desc": "Subcontracted SRM Item 1",
                         "txval": 200.0,
@@ -61,7 +63,7 @@ response = {
                         "tx_cs": 0.0,
                     },
                 ],
-                "chnum": "MAT-STE-00001",
+                "chnum": None,
                 "chdt": "10-01-2025",
                 "flag": "N",
             }
@@ -94,6 +96,8 @@ class TestITC04Export(IntegrationTestCase):
         rm_items = get_rm_items(sco.supplied_items)
         cls.se = make_stock_transfer_entry(sco_no=sco.name, rm_items=rm_items, do_not_submit=1)
         cls.se.posting_date = "2025-01-10"
+        # a unit outside the GST list, reported through the GST UOM Map like GSTR-1
+        cls.se.items[0].uom = "Meter"
         cls.se.set_posting_time = 1
         cls.se.save()
         cls.se.submit()
@@ -117,7 +121,10 @@ class TestITC04Export(IntegrationTestCase):
                 "to_date": "2025-02-20",
             }
         )
-        self.assertDictEqual(response, data)
+        expected = deepcopy(response)
+        expected["data"]["table5A"][0]["items"][0]["o_chnum"] = self.se.name
+        expected["data"]["m2jw"][0]["chnum"] = self.se.name
+        self.assertDictEqual(expected, data)
 
         data = download_itc_04_json(
             {
