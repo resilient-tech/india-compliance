@@ -34,6 +34,7 @@ on:
       - "**.png"
       - "india_compliance/public/**/*.html"
       - "**.csv"
+      - "ui_tests/**"
 
   workflow_dispatch:
     inputs:
@@ -93,6 +94,7 @@ jobs:
               - '!**/*.png'
               - '!india_compliance/public/**/*.html'
               - '!**/*.csv'
+              - '!ui_tests/**'
 
   tests:
     runs-on: ubuntu-latest
