@@ -264,6 +264,12 @@ class TestITCClaim(IntegrationTestCase):
         result = _calculate_itc_claim_period(doc, ims_action="Accepted", ims_period="122024")
         self.assertEqual(result, "122024")
 
+    def test_calc_ims_no_action(self):
+        """IMS No Action → ims_period, as the portal deems it accepted."""
+        doc = self._make_doc(itc_claim_period=ITC_CLAIM_PERIOD_DEFERRED)
+        result = _calculate_itc_claim_period(doc, ims_action="No Action", ims_period="122024")
+        self.assertEqual(result, "122024")
+
     def test_calc_inward_supply_rejected(self):
         """Matched inward supply with ims_action Rejected → Deferred."""
         doc = self._make_doc()

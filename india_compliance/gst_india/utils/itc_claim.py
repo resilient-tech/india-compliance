@@ -86,9 +86,6 @@ def set_itc_claim_period_on_ims_action(
     if not invoice_names:
         return
 
-    if action not in ("Accepted", "Rejected", "Pending"):
-        return
-
     linked = _fetch_inward_supply_data(invoice_names, only_linked=True)
     if not linked:
         return
@@ -286,7 +283,8 @@ def _calculate_itc_claim_period(
     if ims_action in ("Rejected", "Pending"):
         return ITC_CLAIM_PERIOD_DEFERRED  # defer to next period
 
-    if ims_action == "Accepted" and ims_period:
+    # the portal deems No Action accepted when it generates GSTR-2B
+    if ims_action in ("Accepted", "No Action") and ims_period:
         return ims_period
 
     # NEXT PREFERENCE: MATCH FOUND
