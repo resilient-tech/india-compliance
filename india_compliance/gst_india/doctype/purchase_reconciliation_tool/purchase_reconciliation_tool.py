@@ -46,6 +46,7 @@ from india_compliance.gst_india.utils import (
     get_party_for_gstin,
     get_timespan_date_range,
     is_api_enabled,
+    validate_company_gstin_access,
     validate_gstin_permission,
 )
 from india_compliance.gst_india.utils.exporter import COLOR_PALLATE, ExcelExporter
@@ -121,16 +122,54 @@ class PurchaseReconciliationTool(Document):
             _Reconciler.reconcile(row["original"], row["amended"])
 
     @frappe.whitelist()
-    def upload_gstr(self, return_type: str, period: str, file_path: str):
+    def upload_gstr(self, return_type: str, period: str, file_path: str, company_gstin: str | None = None):
         frappe.has_permission("Purchase Reconciliation Tool", "write", throw=True)
+
+        if period != self.get_return_period_from_file(return_type, file_path):
+            frappe.throw(
+                _("Return period {0} is not the one in the file. Please attach the file again.").format(
+                    period
+                ),
+                title=_("Invalid Return Period"),
+            )
 
         return_type = ReturnType(return_type)
         json_data = get_json_from_file(file_path)
+        return_data = json_data if return_type == ReturnType.GSTR2A else json_data.data
+        gstin = return_data.get("gstin")
+        self.validate_gstin_in_file(gstin, company_gstin)
+
         if return_type == ReturnType.GSTR2A:
-            return save_gstr_2a(self.company_gstin, period, json_data)
+            return save_gstr_2a(gstin, period, json_data)
 
         if return_type == ReturnType.GSTR2B:
-            return save_gstr_2b(self.company_gstin, period, json_data)
+            return save_gstr_2b(gstin, period, json_data)
+
+    def validate_gstin_in_file(self, gstin, selected_gstin):
+        title = _("Invalid GSTIN")
+        if not gstin:
+            frappe.throw(
+                _("Could not fetch GSTIN from file, make sure you have selected the correct file!"),
+                title=title,
+            )
+
+        if selected_gstin and selected_gstin not in ("All", gstin):
+            frappe.throw(
+                _("The file is for GSTIN {0}, but Company GSTIN is {1}. Please select {0} or All.").format(
+                    gstin, selected_gstin
+                ),
+                title=title,
+            )
+
+        if gstin not in get_gstin_list(self.company, exclude_isd=True):
+            frappe.throw(
+                _("The file is for GSTIN {0}, which is not in the Company GSTIN list of {1}.").format(
+                    gstin, self.company
+                ),
+                title=title,
+            )
+
+        validate_company_gstin_access(gstin)
 
     @frappe.whitelist()
     @validate_gstin_permission
