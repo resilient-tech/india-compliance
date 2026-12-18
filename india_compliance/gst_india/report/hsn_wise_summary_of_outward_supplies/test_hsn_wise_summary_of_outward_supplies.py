@@ -104,34 +104,41 @@ class TestHSNWiseSummaryReport(TestCase):
             json.dumps(filtered_rows),
         )
 
-    def test_unticked_bifurcate_box_splits_by_period(self):
+    def test_json_matches_report_for_bifurcate_box(self):
         invoice = create_sales_invoice(is_in_state=True, gst_hsn_code="61149090")
         create_sales_invoice(
             customer="_Test Unregistered Customer", is_in_state=True, gst_hsn_code="61149090"
         )
 
-        # the desk sends no bifurcate_hsn while the box is unticked
-        filters = frappe._dict(
-            company="_Test Indian Registered Company",
-            company_gstin=invoice.company_gstin,
-            from_date=invoice.posting_date,
-            to_date=invoice.posting_date,
+        cases = (
+            # the desk sends no bifurcate_hsn while the box is unticked
+            ({}, ["HSN Summary"], {"data": ["61149090"]}),
+            ({"bifurcate_hsn": 1}, ["B2B", "B2C"], {"hsn_b2b": ["61149090"], "hsn_b2c": ["61149090"]}),
         )
-        sent_filters = json.dumps(filters, default=str)
+        for box, invoice_types, json_sections in cases:
+            with self.subTest(box=box):
+                filters = frappe._dict(
+                    company="_Test Indian Registered Company",
+                    company_gstin=invoice.company_gstin,
+                    from_date=invoice.posting_date,
+                    to_date=invoice.posting_date,
+                    **box,
+                )
+                sent_filters = json.dumps(filters, default=str)
 
-        columns, data = run_report(filters)
-        invoice_type = next(column for column in columns if column["fieldname"] == "invoice_type")
-        self.assertFalse(invoice_type["hidden"])
-        self.assertEqual({row["invoice_type"] for row in data}, {"B2B", "B2C"})
+                columns, data = run_report(filters)
+                invoice_type = next(column for column in columns if column["fieldname"] == "invoice_type")
+                self.assertEqual(invoice_type["hidden"], not box)
+                self.assertEqual(sorted(row["invoice_type"] for row in data), invoice_types)
 
-        hsn_json = get_json(sent_filters, "HSN-wise-summary of outward supplies", json.dumps(data))["data"][
-            "hsn"
-        ]
-
-        self.assertEqual(
-            {section: [row["hsn_sc"] for row in rows] for section, rows in hsn_json.items()},
-            {"hsn_b2b": ["61149090"], "hsn_b2c": ["61149090"]},
-        )
+                hsn_json = get_json(sent_filters, "HSN-wise-summary of outward supplies", json.dumps(data))
+                self.assertEqual(
+                    {
+                        section: [row["hsn_sc"] for row in rows]
+                        for section, rows in hsn_json["data"]["hsn"].items()
+                    },
+                    json_sections,
+                )
 
     @change_settings("GST Settings", {"validate_hsn_code": 0})
     def test_json_upload_for_missing_hsn_code(self):
