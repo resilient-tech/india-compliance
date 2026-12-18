@@ -868,7 +868,7 @@ class TestGSTInvoiceManagementSystem(IntegrationTestCase):
 
         Logic:
         - Rejected/Pending → 'Deferred'
-        - Accepted → ims_period (period from GST IMS)
+        - Accepted/No Action → ims_period (period from GST IMS)
         """
         ims_period = "122024"
 
@@ -893,6 +893,11 @@ class TestGSTInvoiceManagementSystem(IntegrationTestCase):
         self.gst_ims.update_action((self.invoice_name_1,), "Pending")
         itc_claim_period = frappe.db.get_value("Purchase Invoice", self.pinv.name, "itc_claim_period")
         self.assertEqual(itc_claim_period, ITC_CLAIM_PERIOD_DEFERRED)
+
+        # Test No Action after Pending → ims_period
+        self.gst_ims.update_action((self.invoice_name_1,), "No Action")
+        itc_claim_period = frappe.db.get_value("Purchase Invoice", self.pinv.name, "itc_claim_period")
+        self.assertEqual(itc_claim_period, ims_period)
 
     def test_itc_claim_period_no_change_when_filed(self):
         """
