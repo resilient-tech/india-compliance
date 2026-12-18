@@ -1,4 +1,5 @@
 import frappe
+import pytest
 
 from ui_tests.base import UITest
 from ui_tests.utils import dismiss_modals
@@ -53,3 +54,37 @@ class TestPurchaseInvoice(UITest):
         form.submit()
 
         assert form.get_status() == "Unpaid"
+
+    @pytest.fixture
+    def reverse_charge_supplier_abroad(self):
+        supplier = "_Test Foreign Supplier"
+        overseas = frappe.db.get_single_value("GST Settings", "enable_overseas_transactions")
+        reverse_charge = frappe.db.get_value("Supplier", supplier, "is_reverse_charge_applicable")
+
+        frappe.db.set_single_value("GST Settings", "enable_overseas_transactions", 1)
+        frappe.db.set_value("Supplier", supplier, "is_reverse_charge_applicable", 1)
+        frappe.db.commit()  # nosemgrep
+
+        yield supplier
+
+        frappe.db.set_single_value("GST Settings", "enable_overseas_transactions", overseas)
+        frappe.db.set_value("Supplier", supplier, "is_reverse_charge_applicable", reverse_charge)
+        frappe.db.commit()  # nosemgrep
+
+    def test_goods_from_supplier_abroad_untick_reverse_charge(self, reverse_charge_supplier_abroad):
+        form = self.open_form("Purchase Invoice")
+        form.fill_fields(
+            {
+                "company": self.company.name,
+                "supplier": reverse_charge_supplier_abroad,
+                "bill_no": "UI-TEST-002",
+            }
+        )
+        verify_autofilled_values(form, {"is_reverse_charge": 1})
+
+        fill_items_table(form, [{"item_code": self.item.name, "qty": 1, "rate": 100}])
+        verify_autofilled_values(form, {"is_reverse_charge": 0})
+
+        form.save()
+
+        assert form.get_status() == "Draft"
