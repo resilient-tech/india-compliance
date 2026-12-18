@@ -250,7 +250,7 @@ class ITC04Query:
         if not job_cards:
             return frappe._dict(job_cards=[], goods_sent=set())
 
-        customer_inputs, customer_steps = self.get_customer_steps(
+        customer_goods_at, customer_steps = self.get_customer_steps(
             {row.work_order: row.production_item for row in job_cards}
         )
         step_of = {row.name: (row.work_order, row.operation_row_id) for row in job_cards}
@@ -265,7 +265,7 @@ class ITC04Query:
             goods_sent={
                 (row.parent, item_code)
                 for row in orders
-                for item_code in customer_inputs.get(step_of[row.job_card], ())
+                for item_code in customer_goods_at.get(step_of[row.job_card], ())
             },
         )
 
@@ -292,9 +292,13 @@ class ITC04Query:
         return query.run(as_dict=True)
 
     def get_customer_steps(self, production_items):
-        """The customer's goods each (Work Order, step) uses, and the steps that make the customer's goods."""
+        """
+        The customer's goods known at each (Work Order, step), and the steps that make the customer's goods.
+        Customer-provided items are the customer's from the start; a step's output, once that step is done.
+        """
         filters = {"parent": ("in", list(production_items))}
         inputs = defaultdict(list)
+        customer_goods = defaultdict(set)
         for row in frappe.get_all(
             "Work Order Item",
             filters=filters,
@@ -302,9 +306,10 @@ class ITC04Query:
         ):
             # like the Job Card, a row without a step ID belongs to the steps with its operation
             inputs[(row.parent, row.operation_row_id or row.operation)].append(row)
+            if row.is_customer_provided_item:
+                customer_goods[row.parent].add(row.item_code)
 
-        customer_goods = defaultdict(set)
-        customer_inputs, customer_steps = {}, set()
+        customer_goods_at, customer_steps = {}, set()
         for step in frappe.get_all(
             "Work Order Operation",
             filters=filters,
@@ -312,17 +317,20 @@ class ITC04Query:
             order_by="parent, idx",
         ):
             key = (step.parent, step.idx)
-            step_inputs = inputs[key] + inputs[(step.parent, step.operation)]
             goods = customer_goods[step.parent]
-            goods.update(row.item_code for row in step_inputs if row.is_customer_provided_item)
-            customer_inputs[key] = {row.item_code for row in step_inputs if row.item_code in goods}
+            # all of them: a phantom kit's materials are sent with the step but belong to no step
+            customer_goods_at[key] = set(goods)
 
-            if customer_inputs[key] or step.finished_good == production_items[step.parent]:
+            step_inputs = inputs[key] + inputs[(step.parent, step.operation)]
+            if (
+                any(row.item_code in goods for row in step_inputs)
+                or step.finished_good == production_items[step.parent]
+            ):
                 customer_steps.add(key)
                 if step.finished_good:
                     goods.add(step.finished_good)
 
-        return customer_inputs, customer_steps
+        return customer_goods_at, customer_steps
 
     def get_query_with_common_filters(self, query, doc):
         """Apply common filters to the query."""
