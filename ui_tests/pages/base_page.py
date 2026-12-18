@@ -59,6 +59,10 @@ class BasePage:
         self.page.locator('.es-menu [role="menuitem"]', has_text=name).first.click()
         self.wait_for_load()
 
+    def open_menu(self, label: str) -> Locator:
+        self.click_button(label)
+        return self.page.get_by_role("menu")
+
     def set_field(self, scope, fieldname: str, value) -> None:
         control = scope.locator(f'[data-fieldname="{fieldname}"][data-fieldtype]:not(.search)')
         fieldtype = control.first.get_attribute("data-fieldtype")
@@ -93,6 +97,9 @@ class BasePage:
 
     def get_modals(self) -> Locator:
         return self.page.locator(".modal:visible")
+
+    def get_dialog(self, title: str) -> Locator:
+        return self.get_modals().filter(has=self.page.locator(".modal-title", has_text=title))
 
     def get_missing_icons(self, names: list[str]) -> list[str]:
         self.wait_for_icons()
