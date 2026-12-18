@@ -40,18 +40,17 @@ class TestHSNWiseSummaryOfInwardSupplies(FrappeTestCase):
         boe.bill_of_entry_date = today()
         boe.submit()
 
-        _, data = execute(
-            frappe._dict(
-                company=COMPANY,
-                company_gstin=invoice.company_gstin,
-                from_date=invoice.posting_date,
-                to_date=invoice.posting_date,
-                filter_by="Posting Date",
-            )
+        filters = frappe._dict(
+            company=COMPANY,
+            company_gstin=invoice.company_gstin,
+            from_date=invoice.posting_date,
+            to_date=invoice.posting_date,
+            filter_by="Posting Date",
         )
+        _, data = execute(filters)
 
-        self.assertDictEqual(
-            {
+        def get_hsn_totals(data):
+            return {
                 row["hsn_code"]: (
                     row["quantity"],
                     row["total_taxable_value"],
@@ -59,10 +58,16 @@ class TestHSNWiseSummaryOfInwardSupplies(FrappeTestCase):
                     row["total_igst_amount"],
                 )
                 for row in data
-            },
+            }
+
+        self.assertDictEqual(
+            get_hsn_totals(data),
             {
                 "999900": (1, 100, 9, 0),
                 # one from the invoice, one from the bill of entry
                 "61149090": (2, 300, 9, 36),
             },
         )
+
+        _, data = execute({**filters, "gst_hsn_code": "61149090"})
+        self.assertDictEqual(get_hsn_totals(data), {"61149090": (2, 300, 9, 36)})

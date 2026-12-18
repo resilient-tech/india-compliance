@@ -23,13 +23,14 @@ def execute(filters=None):
 
 def get_data(filters):
     inward_invoices = GSTR3BInwardInvoices(filters)
+    hsn_code = filters.get("gst_hsn_code")
     invoices = []
 
     for doctype in ("Purchase Invoice", "Bill of Entry"):
         invoices.extend(
             invoice
             for invoice in inward_invoices.get_data(doctype)
-            if invoice.invoice_category != ITC_REVERSED
+            if invoice.invoice_category != ITC_REVERSED and (not hsn_code or invoice.gst_hsn_code == hsn_code)
         )
 
     return process_hsn_data(invoices)
