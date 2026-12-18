@@ -1,9 +1,6 @@
 # Copyright (c) 2024, Resilient Tech and contributors
 # For license information, please see license.txt
 
-from collections import defaultdict
-from datetime import date
-
 import frappe
 from frappe.query_builder import Case
 from frappe.query_builder.functions import Concat, Date, IfNull
@@ -252,9 +249,9 @@ class ITC04Query:
     def keep_one_original_challan(self, rows):
         """A row comes back once per original challan of its document; keep one, so its qty counts once."""
         # ponytail: an item sent under several challans goes whole to the earliest, split it by qty sent if the portal asks
-        rows_by_item = defaultdict(list)
+        rows_by_item = {}
         for row in rows:
-            rows_by_item[(row.invoice_type, row.item_row)].append(row)
+            rows_by_item.setdefault((row.invoice_type, row.item_row), []).append(row)
 
         challans = {
             row.original_challan_no
@@ -269,7 +266,8 @@ class ITC04Query:
             # the challan that sent this item first, then the earliest
             return (
                 (row.original_challan_no, row.item_code) not in items_sent,
-                row.original_challan_date or date.max,
+                row.original_challan_date is None,
+                row.original_challan_date,
                 row.original_challan_no,
             )
 
