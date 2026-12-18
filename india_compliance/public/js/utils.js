@@ -156,6 +156,18 @@ Object.assign(india_compliance, {
         return message || [];
     },
 
+    // for a filter's on_change: frappe leaves the run to it, and runs the report itself after filters from the url
+    set_filter_or_refresh(report, values) {
+        // the desk runs the report only when a value changes
+        let changed = false;
+        for (const [fieldname, value] of Object.entries(values)) {
+            if (!frappe.utils.deep_equal(report.get_filter_value(fieldname), value)) changed = true;
+        }
+
+        if (changed) report.set_filter_value(values);
+        else if (!report._no_refresh) report.refresh();
+    },
+
     async set_gstin_filter_options(report, exclude_isd = false, refresh = true) {
         const company = report.get_filter_value("company");
         const options = company
