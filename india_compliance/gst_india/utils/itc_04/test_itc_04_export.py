@@ -1,14 +1,11 @@
 from copy import deepcopy
 
-<<<<<<< HEAD
+import frappe
 from erpnext.accounts.doctype.payment_reconciliation.test_payment_reconciliation import (
     create_fiscal_year,
 )
-from erpnext.controllers.tests.test_subcontracting_controller import get_rm_items
-=======
-import frappe
 from erpnext.controllers.subcontracting_controller import get_materials_from_supplier
->>>>>>> d1c51ca (fix(itc-04): list raw material returned by the job worker in Table 5A)
+from erpnext.controllers.tests.test_subcontracting_controller import get_rm_items
 from erpnext.subcontracting.doctype.subcontracting_order.subcontracting_order import (
     make_subcontracting_receipt,
 )
@@ -167,16 +164,7 @@ class TestITC04Export(FrappeTestCase):
         sent.submit()
 
         # return
-        frappe.flags.args = frappe._dict(
-            subcontract_order=sco.name,
-            rm_details=[row.name for row in sco.supplied_items],
-            order_doctype=sco.doctype,
-        )
-        try:
-            returned = get_materials_from_supplier(sco.name)
-        finally:
-            frappe.flags.args = None
-
+        returned = get_materials_from_supplier(sco.name, [row.name for row in sco.supplied_items])
         returned.update({"posting_date": "2025-03-12", "set_posting_time": 1})
         returned.append("doc_references", {"link_doctype": "Stock Entry", "link_name": sent.name})
         returned.save()
