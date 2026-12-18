@@ -1,7 +1,12 @@
+<<<<<<< HEAD
 from erpnext.accounts.doctype.payment_reconciliation.test_payment_reconciliation import (
     create_fiscal_year,
 )
 from erpnext.controllers.tests.test_subcontracting_controller import get_rm_items
+=======
+from copy import deepcopy
+
+>>>>>>> 07af688 (test(itc-04): compare with the created Stock Entry's name)
 from erpnext.subcontracting.doctype.subcontracting_order.subcontracting_order import (
     make_subcontracting_receipt,
 )
@@ -35,7 +40,7 @@ response = {
                 "jw_stcd": "24",
                 "items": [
                     {
-                        "o_chnum": "MAT-STE-00001",
+                        "o_chnum": None,
                         "o_chdt": "10-01-2025",
                         "jw2_chdt": "10-01-2025",
                         "nat_jw": "Job Work",
@@ -63,7 +68,7 @@ response = {
                         "tx_cs": 0.0,
                     },
                 ],
-                "chnum": "MAT-STE-00001",
+                "chnum": None,
                 "chdt": "10-01-2025",
                 "flag": "N",
             }
@@ -121,7 +126,10 @@ class TestITC04Export(FrappeTestCase):
                 "to_date": "2025-02-20",
             }
         )
-        self.assertDictEqual(response, data)
+        expected = deepcopy(response)
+        expected["data"]["table5A"][0]["items"][0]["o_chnum"] = self.se.name
+        expected["data"]["m2jw"][0]["chnum"] = self.se.name
+        self.assertDictEqual(expected, data)
 
         data = download_itc_04_json(
             {
