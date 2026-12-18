@@ -102,9 +102,11 @@ class TestHSNWiseSummaryReport(IntegrationTestCase):
             json.dumps(filtered_rows),
         )
 
-    def test_json_split_matches_report_when_bifurcate_box_unticked(self):
-        invoice = create_sales_invoice(is_in_state=True)
-        create_sales_invoice(customer="_Test Unregistered Customer", is_in_state=True)
+    def test_unticked_bifurcate_box_splits_by_period(self):
+        invoice = create_sales_invoice(is_in_state=True, gst_hsn_code="61149090")
+        create_sales_invoice(
+            customer="_Test Unregistered Customer", is_in_state=True, gst_hsn_code="61149090"
+        )
 
         # the desk sends no bifurcate_hsn while the box is unticked
         filters = frappe._dict(
@@ -113,10 +115,16 @@ class TestHSNWiseSummaryReport(IntegrationTestCase):
             from_date=invoice.posting_date,
             to_date=invoice.posting_date,
         )
-        _, data = run_report(filters)
-        hsn_json = get_json(
-            json.dumps(filters, default=str), "HSN-wise-summary of outward supplies", json.dumps(data)
-        )["data"]["hsn"]
+        sent_filters = json.dumps(filters, default=str)
+
+        columns, data = run_report(filters)
+        invoice_type = next(column for column in columns if column["fieldname"] == "invoice_type")
+        self.assertFalse(invoice_type["hidden"])
+        self.assertEqual({row["invoice_type"] for row in data}, {"B2B", "B2C"})
+
+        hsn_json = get_json(sent_filters, "HSN-wise-summary of outward supplies", json.dumps(data))["data"][
+            "hsn"
+        ]
 
         self.assertEqual(
             {section: [row["hsn_sc"] for row in rows] for section, rows in hsn_json.items()},

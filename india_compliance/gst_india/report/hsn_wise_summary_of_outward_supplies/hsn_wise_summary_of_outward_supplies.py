@@ -22,6 +22,7 @@ def execute(filters=None):
         filters = {}
 
     validate_filters(filters)
+    set_bifurcate_hsn(filters)
 
     columns = get_columns(filters)
     data = get_hsn_data(filters)
@@ -38,6 +39,12 @@ def validate_filters(filters):
     filters["company_gstin"] = get_company_gstin_number(
         filters["company"], gstin=filters.get("company_gstin")
     )
+
+
+def set_bifurcate_hsn(filters):
+    # the desk does not send an unticked box; split by period then, as GSTR-1 does
+    if filters.get("bifurcate_hsn") is None:
+        filters["bifurcate_hsn"] = GSTR1Invoices(filters).is_hsn_bifurcation_needed()
 
 
 def get_columns(filters):
@@ -188,9 +195,7 @@ def get_json(filters: str, report_name: str, data: str):
     if filters.get("gst_hsn_code"):
         frappe.throw(_("Clear the HSN/SAC filter to generate JSON. GSTR-1 needs the summary of every HSN."))
 
-    # an unticked box is not sent, so the report split the rows by period; the file must match them
-    if filters.get("bifurcate_hsn") is None:
-        filters["bifurcate_hsn"] = GSTR1Invoices(filters).is_hsn_bifurcation_needed()
+    set_bifurcate_hsn(filters)
 
     date = getdate(filters["to_date"])
     fp = f"{date.month:02d}{date.year}"
