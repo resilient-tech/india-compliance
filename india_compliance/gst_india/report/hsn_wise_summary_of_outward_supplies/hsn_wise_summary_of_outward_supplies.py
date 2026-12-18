@@ -186,9 +186,6 @@ def get_json(filters: str, report_name: str, data: str):
     if not filters.get("from_date") or not filters.get("to_date"):
         frappe.throw(_("Please enter From Date and To Date to generate JSON"))
 
-    if filters.get("gst_hsn_code"):
-        frappe.throw(_("Clear the HSN/SAC filter to generate JSON. GSTR-1 needs the summary of every HSN."))
-
     date = getdate(filters["to_date"])
     fp = f"{date.month:02d}{date.year}"
 

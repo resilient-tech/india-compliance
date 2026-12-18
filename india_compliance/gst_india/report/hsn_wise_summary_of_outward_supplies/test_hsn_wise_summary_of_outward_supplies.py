@@ -93,14 +93,12 @@ class TestHSNWiseSummaryReport(IntegrationTestCase):
         self.assertEqual({row["hsn_code"] for row in all_rows}, {"61149090", "999900"})
         self.assertEqual(filtered_rows, [row for row in all_rows if row["hsn_code"] == "61149090"])
 
-        self.assertRaisesRegex(
-            frappe.ValidationError,
-            "Clear the HSN/SAC filter",
-            get_json,
+        hsn_json = get_json(
             json.dumps(filters, default=str),
             "HSN-wise-summary of outward supplies",
             json.dumps(filtered_rows),
         )
+        self.assertEqual([row["hsn_sc"] for row in hsn_json["data"]["hsn"]["data"]], ["61149090"])
 
     def test_json_matches_report_for_bifurcate_box(self):
         invoice = create_sales_invoice(is_in_state=True, gst_hsn_code="61149090")
