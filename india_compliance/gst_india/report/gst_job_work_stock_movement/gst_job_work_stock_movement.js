@@ -9,12 +9,7 @@ frappe.query_reports["GST Job Work Stock Movement"] = {
             fieldtype: "Link",
             options: "Company",
             default: frappe.defaults.get_user_default("Company"),
-            on_change: (report) => {
-                report.set_filter_value({
-                    company_gstin: "",
-                });
-                report.refresh();
-            },
+            on_change: (report) => india_compliance.set_filter_or_refresh(report, { company_gstin: "" }),
             get_query: function () {
                 return {
                     filters: {
