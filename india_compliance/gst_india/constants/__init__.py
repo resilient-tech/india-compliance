@@ -82,6 +82,11 @@ TAXABLE_GST_TREATMENTS = ("Taxable", "Zero-Rated")
 IMPORT_GST_CATEGORIES = ("Overseas", "SEZ")
 ISD_GST_CATEGORY = "Input Service Distributor"
 
+OUT_OF_SCOPE_OPENING_ENTRY = "Opening Entry"
+OUT_OF_SCOPE_SAME_GSTIN = "Same GSTIN"
+OUT_OF_SCOPE_MARKED_BY_USER = "Marked by User"
+OUT_OF_SCOPE_REASONS_SET_BY_IC = (OUT_OF_SCOPE_OPENING_ENTRY, OUT_OF_SCOPE_SAME_GSTIN)
+
 
 STATE_NUMBERS = {
     "Andaman and Nicobar Islands": "35",
@@ -1463,9 +1468,9 @@ GSTIN_FORMATS = {
 PAN_NUMBER = re.compile(r"^[A-Z]{5}[0-9]{4}[A-Z]{1}$")
 PINCODE_FORMAT = re.compile(r"^[1-9][0-9]{5}$")
 
-# Maximum length must be 16 characters. First character must be alphanumeric.
-# Subsequent characters can be alphanumeric, hyphens or slashes.
-GST_INVOICE_NUMBER_FORMAT = re.compile(r"^[^\W_][A-Za-z0-9\-\/]{0,15}$")
+# First character must be alphanumeric, the rest alphanumeric, hyphens or slashes.
+# Characters only: the 16 character limit is checked on its own.
+GST_INVOICE_NUMBER_FORMAT = re.compile(r"^[^\W_][A-Za-z0-9\-\/]*$")
 
 # used to extract Distance (whole number) from string
 DISTANCE_REGEX = re.compile(r"\d+")

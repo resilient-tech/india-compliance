@@ -1014,6 +1014,31 @@ def get_gst_uom(uom, settings=None):
     return next((k for k, v in UOM_MAP.items() if v == uom), "OTH")
 
 
+def uom_from_gov(uom):
+    """ "BOX" -> "BOX-BOX". Unknown units report as other."""
+    return _uom(uom)
+
+
+def uom_to_gov(uom, hsn_code=None):
+    """ "BOX-BOX" -> "BOX". Services have no unit."""
+    if "-" in uom.upper() and hsn_code and hsn_code.startswith(SERVICE_HSN_PREFIX):
+        return "NA"
+
+    return _uom(uom)
+
+
+def _uom(uom):
+    uom = uom.upper()
+
+    if "-" in uom:
+        return uom.split("-")[0]
+
+    if uom in UOM_MAP:
+        return f"{uom}-{UOM_MAP[uom]}"
+
+    return f"OTH-{UOM_MAP.get('OTH')}"
+
+
 def get_place_of_supply_options(*, as_list=False):
     options = []
 
@@ -1194,29 +1219,36 @@ def disable_new_gst_category_notification():
     frappe.defaults.clear_user_default("needs_new_gst_category_notification")
 
 
-def validate_invoice_number(doc, throw=True):
-    """Validate GST invoice number requirements."""
+def is_valid_invoice_number(doc, fieldname="name"):
+    invoice_number = doc.get(fieldname) or ""
+    return len(invoice_number) <= 16 and bool(GST_INVOICE_NUMBER_FORMAT.match(invoice_number))
 
-    is_valid_length = len(doc.name) <= 16
-    is_valid_format = GST_INVOICE_NUMBER_FORMAT.match(doc.name)
 
-    if not throw:
-        return is_valid_length and is_valid_format
+def validate_invoice_number(doc, throw=True, fieldname="name"):
+    """Validate GST invoice number requirements: stop with throw, else only warn."""
 
-    if is_valid_length and is_valid_format:
+    if is_valid_invoice_number(doc, fieldname):
         return
 
     title = _("Invalid GST Transaction Name")
+    label = _("Transaction Name") if fieldname == "name" else _(doc.meta.get_label(fieldname))
+    invoice_number = doc.get(fieldname) or ""
+    messages = []
 
-    if not is_valid_length:
-        message = _("Transaction Name must be 16 characters or fewer to meet GST requirements")
-    else:
-        message = _(
-            "Transaction Name should start with an alphanumeric character and can"
-            " only contain alphanumeric characters, dash (-) and slash (/) to meet GST requirements"
+    if len(invoice_number) > 16:
+        messages.append(_("{0} must be 16 characters or fewer to meet GST requirements").format(label))
+
+    if not GST_INVOICE_NUMBER_FORMAT.match(invoice_number):
+        messages.append(
+            _(
+                "{0} should start with an alphanumeric character and can"
+                " only contain alphanumeric characters, dash (-) and slash (/) to meet GST requirements"
+            ).format(label)
         )
 
-    if doc.doctype == "Sales Invoice":
+    message = "<br>".join(messages)
+
+    if throw:
         frappe.throw(message, title=title)
 
     frappe.msgprint(message, title=title)

@@ -134,6 +134,10 @@ class GSTSettings(Document):
         if self.attach_e_waybill_print:
             self.fetch_e_waybill_data = 1
 
+        # the 02:00 download needs a live login
+        if self.enable_auto_reconciliation:
+            self.keep_gst_login_till_api_access_ends = 1
+
         if self.enable_e_invoice and not self.e_invoice_from_pi_applicable_from:
             self.e_invoice_from_pi_applicable_from = max(
                 getdate(E_INVOICE_FROM_PI_START_DATE),
@@ -154,19 +158,6 @@ class GSTSettings(Document):
             {"method": "india_compliance.gst_india.utils.e_invoice.retry_e_invoice_e_waybill_generation"},
             "stopped",
             not self.enable_retry_einv_ewb_generation,
-        )
-
-    def update_auto_refresh_authtoken_scheduled_job(self):
-        if not self.has_value_changed("enable_auto_reconciliation"):
-            return
-
-        frappe.db.set_value(
-            "Scheduled Job Type",
-            {
-                "method": "india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_reconciliation_tool.auto_refresh_authtoken"
-            },
-            "stopped",
-            not self.enable_auto_reconciliation,
         )
 
     def get_gstin_with_credentials(self, service=None):
@@ -591,15 +582,13 @@ def update_pending_status(e_invoice_applicability_date=None, company=None, docty
         .where(IfNull(invoice.irn, "") == "")
         .where(invoice.docstatus == 1)
         .where(IfNull(invoice.company_gstin, "") != "")
-        .where(invoice.is_opening != "Yes")
+        .where(invoice.is_out_of_scope_of_gst == 0)
     )
 
     if doctype == "Purchase Invoice":
         query = query.where(invoice.is_reverse_charge == 1).where(IfNull(invoice.supplier_gstin, "") == "")
     else:
         query = query.where(
-            IfNull(invoice.billing_address_gstin, "") != IfNull(invoice.company_gstin, "")
-        ).where(
             (IfNull(invoice.place_of_supply, "") == "96-Other Countries")
             | (IfNull(invoice.billing_address_gstin, "") != "")
         )

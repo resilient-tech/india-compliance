@@ -76,20 +76,19 @@ async function get_missing_gst_accounts(frm) {
     if (missing_accounts.length) return missing_accounts;
 }
 
-async function get_gst_accounts(frm) {
+function get_gst_accounts(frm) {
     const company = frm.doc.company;
+    frm._company_gst_accounts ??= {};
 
-    // cache company gst accounts
-    if (!frm._company_gst_accounts?.[company]) {
-        frm._company_gst_accounts = frm._company_gst_accounts || {};
-        const { message } = await frappe.call({
-            method: "india_compliance.gst_india.overrides.item_tax_template.get_valid_gst_accounts",
-            args: { company: company },
+    // cache the request, so rows asking at the same time share one call
+    frm._company_gst_accounts[company] ??= frappe
+        .xcall("india_compliance.gst_india.overrides.item_tax_template.get_valid_gst_accounts", {
+            company,
+        })
+        .catch((error) => {
+            delete frm._company_gst_accounts[company];
+            throw error;
         });
 
-        frm._company_gst_accounts[company] = message;
-    }
-
-    if (!frm._company_gst_accounts[company]) return;
     return frm._company_gst_accounts[company];
 }

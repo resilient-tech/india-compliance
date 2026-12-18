@@ -21,7 +21,7 @@ from india_compliance.gst_india.utils import (
     get_company_gstin_number,
     get_escaped_name,
     get_gst_accounts_by_type,
-    validate_invoice_number,
+    is_valid_invoice_number,
 )
 from india_compliance.gst_india.utils.exporter import ExcelExporter
 from india_compliance.gst_india.utils.gstr_1 import get_b2c_limit
@@ -304,6 +304,7 @@ class Gstr1Report:
             from `tab{self.doctype}` si
             where docstatus = 1 {conditions}
             and is_opening = 'No'
+            and is_out_of_scope_of_gst = 0
             order by posting_date desc
             """,
             self.filters,
@@ -563,6 +564,7 @@ class Gstr1Report:
                 .as_("ecommerce_supply_type"),
             )
             .where(si.is_opening == "No")
+            .where(si.is_out_of_scope_of_gst == 0)
             .where(si.docstatus == 1)
             .where(IfNull(si.ecommerce_gstin, "") != "")
             .where(IfNull(si.billing_address_gstin, "") != si.company_gstin)
@@ -1342,6 +1344,7 @@ class GSTR1DocumentIssuedSummary:
             self.sales_invoice.is_return,
             self.sales_invoice.is_debit_note,
             self.sales_invoice.is_opening,
+            self.sales_invoice.is_out_of_scope_of_gst,
         ]
 
         query = self.build_query(
@@ -1362,6 +1365,7 @@ class GSTR1DocumentIssuedSummary:
     def get_query_for_purchase_invoice(self):
         additional_selects = [
             self.purchase_invoice.is_opening,
+            self.purchase_invoice.is_out_of_scope_of_gst,
         ]
 
         additional_conditions = [
@@ -1495,6 +1499,7 @@ class GSTR1DocumentIssuedSummary:
             "Excluded from Report (Invalid Invoice Number)": [],
             "Excluded from Report (Same GSTIN Billing)": [],
             "Excluded from Report (Is Opening Entry)": [],
+            "Excluded from Report (Out of Scope of GST)": [],
             "Excluded from Report (Has Non GST Item)": [],
             "Invoices for outward supply": [],
             "Debit Note": [],
@@ -1504,13 +1509,15 @@ class GSTR1DocumentIssuedSummary:
         }
 
         for doc in data:
-            if not validate_invoice_number(doc, throw=False):
+            if not is_valid_invoice_number(doc):
                 nature_of_document["Excluded from Report (Invalid Invoice Number)"].append(doc)
 
             elif doc.is_opening == "Yes":
                 nature_of_document["Excluded from Report (Is Opening Entry)"].append(doc)
             elif doc.same_gstin_billing:
                 nature_of_document["Excluded from Report (Same GSTIN Billing)"].append(doc)
+            elif doc.get("is_out_of_scope_of_gst"):
+                nature_of_document["Excluded from Report (Out of Scope of GST)"].append(doc)
             elif doc.gst_treatment == "Non-GST":
                 nature_of_document["Excluded from Report (Has Non GST Item)"].append(doc)
             elif doctype == "Purchase Invoice":

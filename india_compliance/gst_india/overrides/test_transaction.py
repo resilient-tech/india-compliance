@@ -7,12 +7,17 @@ from erpnext.accounts.doctype.purchase_invoice.purchase_invoice import (
 )
 from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
 from erpnext.accounts.party import _get_party_details, get_regional_address_details
+from erpnext.buying.doctype.purchase_order.purchase_order import make_purchase_receipt
+from erpnext.buying.doctype.supplier_quotation.supplier_quotation import (
+    make_purchase_order as make_purchase_order_from_supplier_quotation,
+)
 from erpnext.controllers.accounts_controller import (
     update_child_qty_rate,
     update_gl_dict_with_regional_fields,
 )
 from erpnext.controllers.sales_and_purchase_return import make_return_doc
 from erpnext.controllers.taxes_and_totals import get_regional_round_off_accounts
+from erpnext.selling.doctype.quotation.quotation import make_sales_order as make_sales_order_from_quotation
 from erpnext.selling.doctype.sales_order.sales_order import (
     make_delivery_note,
     make_purchase_order,
@@ -22,6 +27,7 @@ from erpnext.selling.doctype.sales_order.sales_order import (
 )
 from erpnext.stock.doctype.delivery_note.delivery_note import make_sales_invoice
 from erpnext.stock.doctype.purchase_receipt.purchase_receipt import (
+    make_purchase_invoice,
     update_regional_gl_entries,
 )
 from frappe.desk.form.load import run_onload
@@ -40,6 +46,7 @@ from india_compliance.gst_india.overrides.transaction import (
     DOCTYPES_WITH_GST_DETAIL,
     ItemGSTDetails,
     _is_multicurrency_doc,
+    get_gst_details,
     sync_address_dependent_fields_after_submit,
     sync_gst_details_from_address,
     validate_gst_refund_accounts,
@@ -49,6 +56,8 @@ from india_compliance.gst_india.utils.e_waybill import (
     mark_e_waybill_as_cancelled,
     mark_e_waybill_as_generated,
 )
+from india_compliance.gst_india.utils.gstr3b.gstr3b_inward_data import GSTR3BInwardQuery
+from india_compliance.gst_india.utils.gstr_1.gstr_1_data import GSTR1Query
 from india_compliance.gst_india.utils.jinja import get_gst_breakup
 from india_compliance.gst_india.utils.tests import (
     THREE_DECIMAL_NUMBER_FORMAT,
@@ -59,6 +68,7 @@ from india_compliance.gst_india.utils.tests import (
     create_sales_invoice,
     create_transaction,
 )
+from india_compliance.patches.v16 import set_out_of_scope_of_gst
 
 
 @parameterized_class(
@@ -140,6 +150,326 @@ class TestTransaction(FrappeTestCase):
         doc = create_transaction(**self.transaction_details, do_not_submit=True)
         append_item(doc, frappe._dict(item_code="_Test Non GST Item"))
         self.assertRaisesRegex(frappe.exceptions.ValidationError, error_message, doc.save)
+
+    def test_out_of_scope_of_gst(self):
+        doc = create_transaction(**self.transaction_details, is_in_state=True, do_not_submit=True)
+
+        # form toggle
+        ticks = [field for field in ("is_reverse_charge", "is_export_with_gst") if doc.meta.has_field(field)]
+        party_details = doc.as_dict()
+        out_of_scope = get_gst_details(
+            {**party_details, "is_out_of_scope_of_gst": 1, **dict.fromkeys(ticks, 1)},
+            self.doctype,
+            doc.company,
+        )
+        self.assertEqual((out_of_scope.taxes_and_charges, out_of_scope.taxes), ("", []))
+        self.assertEqual({field: out_of_scope.get(field) for field in ticks}, dict.fromkeys(ticks, 0))
+
+        in_scope = get_gst_details({**party_details, "is_out_of_scope_of_gst": 0}, self.doctype, doc.company)
+        self.assertTrue(in_scope.taxes_and_charges)
+        self.assertTrue(in_scope.taxes)
+
+        # GST refused
+        doc.is_out_of_scope_of_gst = 1
+        self.assertRaisesRegex(
+            frappe.exceptions.ValidationError,
+            re.compile(r"since the transaction is Out of Scope of GST \(Marked by User\)"),
+            doc.save,
+        )
+
+        # tick on form
+        doc.reload()
+        doc.is_out_of_scope_of_gst = 1
+        doc.update(get_gst_details(doc.as_dict(), self.doctype, doc.company))
+        doc.submit()
+
+        # usual checks ran
+        self.assertDocumentEqual(
+            {
+                "is_out_of_scope_of_gst": 1,
+                "out_of_scope_reason": "Marked by User",
+                "place_of_supply": "24-Gujarat",
+            },
+            doc,
+        )
+        self.assertDocumentEqual(
+            {"gst_treatment": "Out of Scope", "taxable_value": 100, "cgst_amount": 0, "sgst_amount": 0},
+            doc.items[0],
+        )
+
+        if self.doctype == "Sales Invoice":
+            self.assertDocumentEqual(
+                {"einvoice_status": "Not Applicable", "e_waybill_status": "Not Applicable"}, doc
+            )
+
+        if self.doctype == "Purchase Invoice":
+            # no ITC
+            self.assertDocumentEqual(
+                {
+                    "itc_classification": "",
+                    "ineligibility_reason": "",
+                    "is_boe_applicable": 0,
+                    "is_isd_applicable": 0,
+                    "reconciliation_status": "Not Applicable",
+                },
+                doc,
+            )
+            self.assertFalse(doc.itc_claim_period)
+
+        # next document
+        next_doc = self._make_next_document(doc)
+        next_doc.save()
+        self.assertDocumentEqual(
+            {"is_out_of_scope_of_gst": 1, "out_of_scope_reason": "Marked by User", "taxes": []}, next_doc
+        )
+        self.assertDocumentEqual({"gst_treatment": "Out of Scope"}, next_doc.items[0])
+
+        # last tick carries
+        if self.doctype not in ("Sales Invoice", "Purchase Invoice"):
+            combined = self._make_next_document(
+                create_transaction(**self.transaction_details, is_in_state=True)
+            )
+            combined = self._make_next_document(doc, combined)
+            self.assertDocumentEqual(
+                {"is_out_of_scope_of_gst": 1, "out_of_scope_reason": "Marked by User", "taxes": []}, combined
+            )
+
+        # returns follow original
+        if doc.meta.has_field("return_against"):
+            for original, tick in (
+                (doc, 0),
+                (create_transaction(**self.transaction_details, is_in_state=True), 1),
+            ):
+                return_doc = make_return_doc(self.doctype, original.name)
+                return_doc.is_out_of_scope_of_gst = tick
+                return_doc.save()
+                self.assertEqual(return_doc.is_out_of_scope_of_gst, original.is_out_of_scope_of_gst)
+
+        # save drops ticks
+        ticked = create_transaction(
+            **self.transaction_details, is_out_of_scope_of_gst=1, **dict.fromkeys(ticks, 1)
+        )
+        self.assertEqual({field: ticked.get(field) for field in ticks}, dict.fromkeys(ticks, 0))
+
+        # other charges kept
+        doc = create_transaction(**self.transaction_details, is_out_of_scope_of_gst=1, do_not_save=True)
+        _append_taxes(doc, ("CGST", "SGST"), rate=0)
+        charge = {"account_head": "Freight and Forwarding Charges - _TIRC", "cost_center": "Main - _TIRC"}
+        doc.append("taxes", {**charge, "charge_type": "Actual", "description": "Freight", "tax_amount": 10})
+        doc.append("taxes", {**charge, "charge_type": "On Net Total", "description": "Insurance", "rate": 10})
+        doc.submit()
+
+        next_doc = self._make_next_document(doc)
+        self.assertEqual(
+            [(row.idx, row.description, abs(row.tax_amount)) for row in next_doc.taxes],
+            [(1, "Freight", 10), (2, "Insurance", 10)],
+        )
+
+        # untick
+        draft = create_transaction(
+            **self.transaction_details,
+            item_code="_Test Non GST Item",
+            item_tax_template="Non-GST - _TIRC",
+            is_out_of_scope_of_gst=1,
+            do_not_submit=True,
+        )
+        draft.is_out_of_scope_of_gst = 0
+        draft.save()
+        self.assertDocumentEqual({"is_out_of_scope_of_gst": 0, "out_of_scope_reason": ""}, draft)
+        self.assertEqual([item.gst_treatment for item in draft.items], ["Non-GST"])
+
+        # resave in scope
+        with change_settings("Accounts Settings", {"add_taxes_from_taxes_and_charges_template": 1}):
+            resaved = create_transaction(
+                **self.transaction_details, is_out_of_scope_of_gst=1, do_not_submit=True
+            )
+            resaved.update({"is_out_of_scope_of_gst": 0, "taxes_and_charges": in_scope.taxes_and_charges})
+            resaved.save()
+            self.assertTrue(resaved.taxes)
+
+    def _make_next_document(self, doc, target_doc=None):
+        if doc.doctype in ("Sales Invoice", "Purchase Invoice"):
+            return make_return_doc(doc.doctype, doc.name)
+
+        next_doc = {
+            "Quotation": make_sales_order_from_quotation,
+            "Sales Order": make_delivery_note,
+            "Delivery Note": make_sales_invoice,
+            "Supplier Quotation": make_purchase_order_from_supplier_quotation,
+            "Purchase Order": make_purchase_receipt,
+            "Purchase Receipt": make_purchase_invoice,
+        }[doc.doctype](doc.name, target_doc)
+
+        next_doc.update(
+            {
+                "delivery_date": getdate(),
+                "schedule_date": getdate(),
+                "bill_no": frappe.generate_hash(length=5),
+            }
+        )
+        return next_doc
+
+    def test_out_of_scope_of_gst_set_by_ic(self):
+        if self.doctype not in ("Sales Invoice", "Purchase Invoice"):
+            return
+
+        party_gstin_field = "billing_address_gstin" if self.is_sales_doctype else "supplier_gstin"
+        in_scope = create_transaction(**self.transaction_details, is_in_state=True)
+
+        # opening keeps GST
+        opening = create_transaction(
+            **self.transaction_details, is_in_state=True, is_opening="Yes", do_not_submit=True
+        )
+        self.assertDocumentEqual(
+            {"is_out_of_scope_of_gst": 1, "out_of_scope_reason": "Opening Entry"}, opening
+        )
+        self.assertTrue(get_gst_details(opening.as_dict(), self.doctype, opening.company).taxes)
+
+        # and reverse charge
+        rcm_opening = create_transaction(
+            **self.transaction_details, is_opening="Yes", is_reverse_charge=1, do_not_submit=True
+        )
+        self.assertEqual(rcm_opening.is_reverse_charge, 1)
+
+        # same GSTIN
+        same_gstin = create_transaction(**self.transaction_details, do_not_save=True)
+        same_gstin.company_gstin = "24AAQCA8719H1ZC"
+        same_gstin.set(party_gstin_field, same_gstin.company_gstin)
+        same_gstin.submit()
+        self.assertDocumentEqual(
+            {"is_out_of_scope_of_gst": 1, "out_of_scope_reason": "Same GSTIN"}, same_gstin
+        )
+
+        # GSTINs from address
+        own_party = (
+            {"customer": "_Test Own GSTIN Customer"}
+            if self.is_sales_doctype
+            else {"supplier": "_Test Own GSTIN Supplier"}
+        )
+        own_gstin = create_transaction(**self.transaction_details, **own_party, do_not_submit=True)
+        self.assertDocumentEqual(
+            {"is_out_of_scope_of_gst": 1, "out_of_scope_reason": "Same GSTIN"}, own_gstin
+        )
+
+        # reason on mapping
+        source = {"doctype": "Delivery Note" if self.is_sales_doctype else "Purchase Receipt", **own_party}
+        invoice = self._make_next_document(create_transaction(**source))
+        self.assertDocumentEqual({"is_out_of_scope_of_gst": 1, "out_of_scope_reason": "Same GSTIN"}, invoice)
+
+        # stale IC tick
+        stale = {**in_scope.as_dict(), "is_out_of_scope_of_gst": 1, "out_of_scope_reason": "Same GSTIN"}
+        self.assertTrue(get_gst_details(stale, self.doctype, in_scope.company).taxes)
+
+        filters = {
+            "company": in_scope.company,
+            "company_gstin": in_scope.company_gstin,
+            "from_date": in_scope.posting_date,
+            "to_date": in_scope.posting_date,
+        }
+        if self.is_sales_doctype:
+            rows = GSTR1Query(filters).get_base_query().run(as_dict=True)
+            invoices = {row.invoice_no for row in rows}
+        else:
+            rows = GSTR3BInwardQuery(filters).get_base_purchase_query().run(as_dict=True)
+            invoices = {row.voucher_no for row in rows}
+
+        self.assertIn(in_scope.name, invoices)
+        self.assertNotIn(same_gstin.name, invoices)
+
+        # after submit
+        same_gstin.reload()
+        if self.is_sales_doctype:
+            same_gstin.customer_address = "_Test Registered Customer-Billing-3"
+        else:
+            same_gstin.supplier_address = "_Test Registered Supplier-Billing-3"
+
+        self.assertRaisesRegex(
+            frappe.exceptions.ValidationError,
+            re.compile(r"move the document into or out of the scope of GST"),
+            same_gstin.save,
+        )
+
+        if self.is_sales_doctype:
+            # onto same GSTIN
+            in_scope.reload()
+            in_scope.customer_address = "_Test Same GSTIN Customer-Billing"
+            self.assertRaisesRegex(
+                frappe.exceptions.ValidationError,
+                re.compile(r"move the document into or out of the scope of GST"),
+                in_scope.save,
+            )
+
+            # still same GSTIN
+            same_gstin.reload()
+            same_gstin.customer_address = "_Test Same GSTIN Customer-Billing"
+            same_gstin.save()
+            self.assertEqual(same_gstin.is_out_of_scope_of_gst, 1)
+
+        # patch
+        frappe.db.set_value(
+            self.doctype, same_gstin.name, {"is_out_of_scope_of_gst": 0, "out_of_scope_reason": ""}
+        )
+        set_out_of_scope_of_gst.execute()
+        self.assertEqual(
+            frappe.db.get_value(
+                self.doctype, same_gstin.name, ["is_out_of_scope_of_gst", "out_of_scope_reason"]
+            ),
+            (1, "Same GSTIN"),
+        )
+
+        # no longer opening
+        opening.is_opening = "No"
+        opening.save()
+        self.assertDocumentEqual({"is_out_of_scope_of_gst": 0, "out_of_scope_reason": ""}, opening)
+
+    @change_settings(
+        "GST Settings",
+        {"enable_overseas_transactions": 1, "enable_rcm_for_unregistered_supplier": 1, "rcm_threshold": 0},
+    )
+    def test_out_of_scope_of_gst_exceptions(self):
+        if self.doctype not in ("Sales Invoice", "Purchase Invoice"):
+            return
+
+        filters = {"company": "_Test Indian Registered Company", "company_gstin": "24AAQCA8719H1ZC"}
+
+        # item tax templates
+        with change_settings("Accounts Settings", {"add_taxes_from_item_tax_template": 1}):
+            doc = create_transaction(**self.transaction_details, is_out_of_scope_of_gst=1, do_not_save=True)
+            doc.items[0].item_tax_template = "GST 18% - _TIRC"
+            doc.save()
+            self.assertDocumentEqual({"taxes": []}, doc)
+
+        if self.is_sales_doctype:
+            # not an export
+            doc = create_transaction(
+                **self.transaction_details, customer="_Test Foreign Customer", is_out_of_scope_of_gst=1
+            )
+            self.assertDocumentEqual(
+                {"place_of_supply": "96-Other Countries", "e_waybill_status": "Not Applicable"}, doc
+            )
+            self.assertDocumentEqual({"gst_treatment": "Out of Scope"}, doc.items[0])
+
+            filters.update(from_date=doc.posting_date, to_date=doc.posting_date)
+            rows = GSTR1Query(filters).get_base_query().run(as_dict=True)
+            self.assertNotIn(doc.name, {row.invoice_no for row in rows})
+            return
+
+        # not an import
+        doc = create_transaction(
+            **self.transaction_details, supplier="_Test Foreign Supplier", is_out_of_scope_of_gst=1
+        )
+        self.assertDocumentEqual({"itc_classification": "", "is_boe_applicable": 0}, doc)
+        self.assertEqual(doc.items[0].pending_boe_qty, 0)
+
+        # no RCM
+        rcm = create_transaction(
+            **self.transaction_details, supplier="_Test Unregistered Supplier", is_out_of_scope_of_gst=1
+        )
+        self.assertDocumentEqual({"is_reverse_charge": 0, "taxes": []}, rcm)
+
+        filters.update(from_date=doc.posting_date, to_date=doc.posting_date)
+        rows = GSTR3BInwardQuery(filters).get_base_purchase_query().run(as_dict=True)
+        self.assertFalse({doc.name, rcm.name} & {row.voucher_no for row in rows})
 
     @change_settings(
         "GST Settings",
@@ -1878,6 +2208,28 @@ class TestSpecificTransactions(FrappeTestCase):
     def tearDown(cls):
         frappe.db.rollback()
 
+    @change_settings("GST Settings", {"validate_gstin_status": 1, "sandbox_mode": 1})
+    def test_saved_gstin_status_is_validated(self):
+        # setup
+        doc = create_transaction(doctype="Sales Invoice", do_not_save=True)
+        party_gstin = frappe.db.get_value("Customer", doc.customer, "gstin")
+        frappe.db.delete("GSTIN", party_gstin)
+        gstin = frappe.get_doc(
+            doctype="GSTIN",
+            gstin=party_gstin,
+            status="Cancelled",
+            registration_date="2017-07-01",
+            cancelled_date=add_days(today(), -1),
+        ).insert()
+
+        # cancelled
+        self.assertRaisesRegex(frappe.ValidationError, re.compile(r"is cancelled on"), doc.save)
+
+        # active
+        gstin.db_set("status", "Active")
+        doc.save()
+        self.assertTrue(doc.name)
+
     @change_settings(
         "GST Settings",
         {"enable_overseas_transactions": 1, "round_off_gst_values": 1},
@@ -2052,6 +2404,13 @@ class TestSpecificTransactions(FrappeTestCase):
 
         self.assertEqual(frappe.db.get_value("GST Return Log", log.name, "is_latest_data"), 0)
 
+        frappe.db.set_value("GST Return Log", log.name, "is_latest_data", 1)
+        si.reload()
+        si.shipping_bill_number = "7896542"
+        si.save()
+
+        self.assertEqual(frappe.db.get_value("GST Return Log", log.name, "is_latest_data"), 0)
+
     @change_settings("GST Settings", {"restrict_changes_after_gstr_1": 1})
     def test_block_post_submit_edit_after_gstr1_filed(self):
         """Post-submit SI edits are blocked once that period's GSTR-1 is filed."""
@@ -2071,6 +2430,15 @@ class TestSpecificTransactions(FrappeTestCase):
 
         si.reload()
         si.place_of_supply = "27-Maharashtra"  # tax-neutral, so the edit reaches the GSTR-1 check
+        with self.set_user(test_user.name):
+            self.assertRaisesRegex(
+                frappe.exceptions.ValidationError,
+                re.compile(r"You are not allowed to update Sales Invoice"),
+                si.save,
+            )
+
+        si.reload()
+        si.shipping_bill_number = "7896542"
         with self.set_user(test_user.name):
             self.assertRaisesRegex(
                 frappe.exceptions.ValidationError,

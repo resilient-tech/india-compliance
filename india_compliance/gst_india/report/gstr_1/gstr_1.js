@@ -73,12 +73,9 @@ frappe.query_reports["GSTR-1"] = {
                 let { from_date } = report.get_values();
                 from_date = frappe.datetime.str_to_obj(from_date);
 
-                report.set_filter_value(
-                    "bifurcate_hsn",
-                    india_compliance.HSN_BIFURCATION_FROM <= from_date ? 1 : 0,
-                );
-
-                report.refresh();
+                india_compliance.set_filter_or_refresh(report, {
+                    bifurcate_hsn: india_compliance.HSN_BIFURCATION_FROM <= from_date ? 1 : 0,
+                });
             },
         },
         {

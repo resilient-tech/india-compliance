@@ -77,7 +77,7 @@ def get_invoices(voucher_type, party_type, filters):
         ["posting_date", "between", [filters.get("from_date"), filters.get("to_date")]],
         ["einvoice_status", "is", "set"],
         ["docstatus", "!=", 0],
-        ["is_opening", "!=", "Yes"],
+        ["is_out_of_scope_of_gst", "=", 0],
     ]
 
     if filters.get("company"):

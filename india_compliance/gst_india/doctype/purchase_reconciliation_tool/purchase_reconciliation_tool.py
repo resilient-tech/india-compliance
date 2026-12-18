@@ -248,20 +248,6 @@ class PurchaseReconciliationTool(Document):
         return get_timespan_date_range(period.lower(), self.company)
 
     @frappe.whitelist()
-    def get_date_range_and_check_missing_documents(self, period: str):
-        date_range = self.get_date_range(period)
-
-        if not date_range:
-            return
-
-        self.set_onload(
-            "has_missing_2b_documents",
-            has_missing_2b_documents(date_range, ReturnType.GSTR2B, self.company_gstin, self.company),
-        )
-
-        return date_range
-
-    @frappe.whitelist()
     def get_invoice_details(self, purchase_name: str | None, inward_supply_name: str | None):
         frappe.has_permission("Purchase Reconciliation Tool", "write", throw=True)
 
@@ -553,6 +539,34 @@ def get_import_history(
     )
 
 
+@frappe.whitelist()
+@validate_gstin_permission
+def get_date_range_and_check_missing_documents(
+    period: str,
+    company: str | None = None,
+    company_gstin: str | None = None,
+    from_date: str | None = None,
+    to_date: str | None = None,
+):
+    # a module method: a form method sends the form back and can undo newer date edits
+    frappe.has_permission("Purchase Reconciliation Tool", "read", throw=True)
+
+    if period == "Custom":
+        date_range = [from_date, to_date]
+    else:
+        date_range = get_timespan_date_range(period.lower(), company)
+
+    if not (date_range and all(date_range)):
+        return
+
+    return {
+        "date_range": date_range,
+        "has_missing_2b_documents": has_missing_2b_documents(
+            date_range, ReturnType.GSTR2B, company_gstin, company
+        ),
+    }
+
+
 def has_missing_2b_documents(date_range, return_type: ReturnType, company_gstin, company):
     company_gstins = get_gstin_list(company) if company_gstin == "All" else [company_gstin]
 
@@ -622,28 +636,6 @@ def parse_params(fun):
         return fun(*args, **kwargs)
 
     return wrapper
-
-
-def auto_refresh_authtoken():
-    enable_auto_reconciliation = frappe.get_cached_value(
-        "GST Settings", "GST Settings", "enable_auto_reconciliation"
-    )
-
-    if not enable_auto_reconciliation:
-        return
-
-    for credential in frappe.get_all(
-        "GST Credential",
-        filters={
-            "service": "Returns",
-            "session_expiry": (">=", now_datetime()),
-        },
-        fields=["session_key", "session_expiry", "gstin", "auth_token"],
-    ):
-        if credential.session_key and credential.session_expiry < add_to_date(now_datetime(), minutes=10):
-            api = TaxpayerBaseAPI(credential.gstin)
-            response = api.refresh_auth_token()
-            api.process_response(response)
 
 
 class AutoReconcile:

@@ -5,7 +5,7 @@ from typing import ClassVar
 
 import frappe
 from frappe import _, unscrub
-from frappe.utils import flt, sbool
+from frappe.utils import cstr, flt, sbool
 from frappe.utils.data import getdate
 
 from india_compliance.gst_india.api_classes.taxpayer_returns import GSTR1API
@@ -32,6 +32,7 @@ from india_compliance.gst_india.utils.gstr_1.gstr_1_json_map import (
     convert_to_internal_data_format,
     summarize_retsum_data,
 )
+from india_compliance.gst_india.utils.gstr_1.sections import exports
 from india_compliance.gst_india.utils.gstr_utils import (
     publish_action_status_notification,
 )
@@ -235,6 +236,7 @@ class SummarizeGSTR1:
             "Excluded from Report (Invalid Invoice Number)",
             "Excluded from Report (Same GSTIN Billing)",
             "Excluded from Report (Is Opening Entry)",
+            "Excluded from Report (Out of Scope of GST)",
         ):
             return
 
@@ -295,6 +297,12 @@ class ReconcileGSTR1:
             is_list = self.is_list(books_subdata, gov_subdata)
 
             self.sanitize_books_data(books_subdata, is_list)
+
+            if subcategory in exports.SUBCATEGORIES:
+                # the portal leaves out a blank shipping bill, so its row may lack these keys
+                for gov_row in gov_subdata.values():
+                    for key in exports.SHIPPING:
+                        gov_row.setdefault(key, None)
 
             reconcile_subdata = {}
 
@@ -421,6 +429,9 @@ class ReconcileGSTR1:
 
             elif key in ("customer_gstin", "place_of_supply"):
                 has_different_value = books_row.get(key) != gov_row.get(key)
+
+            elif key in exports.SHIPPING:
+                has_different_value = cstr(books_row.get(key)) != cstr(gov_row.get(key))
 
             else:
                 continue

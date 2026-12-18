@@ -35,6 +35,11 @@ ITC_CLAIM_PERIOD_DEFERRED = "Deferred"
 def set_or_validate_itc_claim_period(doc) -> None:
     """Set ITC claim period if empty, then validate it."""
 
+    # no ITC
+    if doc.get("is_out_of_scope_of_gst"):
+        doc.itc_claim_period = None
+        return
+
     if not doc.get("itc_claim_period"):
         doc.itc_claim_period = _calculate_itc_claim_period(doc)
 
@@ -77,9 +82,6 @@ def set_itc_claim_period_on_ims_action(
     ims_period: str | None = None,
 ) -> None:
     if not invoice_names:
-        return
-
-    if action not in ("Accepted", "Rejected", "Pending"):
         return
 
     linked = _fetch_inward_supply_data(invoice_names, only_linked=True)
@@ -279,7 +281,8 @@ def _calculate_itc_claim_period(
     if ims_action in ("Rejected", "Pending"):
         return ITC_CLAIM_PERIOD_DEFERRED  # defer to next period
 
-    if ims_action == "Accepted" and ims_period:
+    # the portal deems No Action accepted when it generates GSTR-2B
+    if ims_action in ("Accepted", "No Action") and ims_period:
         return ims_period
 
     # NEXT PREFERENCE: MATCH FOUND

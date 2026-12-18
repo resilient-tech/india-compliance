@@ -286,9 +286,8 @@ class GSTR3BInwardQuery:
                     + self.PI_ITEM.cess_non_advol_amount
                 ).as_("total_amount"),
             )
-            .where(self.PI.is_opening == "No")
-            .where(self.PI.company_gstin != IfNull(self.PI.supplier_gstin, ""))
             .where(self.PI.is_boe_applicable == 0)
+            .where(self.PI.is_out_of_scope_of_gst == 0)
         )
 
         return self.get_query_with_common_filters(query, self.PI)
