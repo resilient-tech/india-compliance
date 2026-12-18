@@ -14,8 +14,6 @@ frappe.ui.form.on("ISD Recipient Invoice", {
     },
 
     refresh(frm) {
-        india_compliance.set_itc_claim_period_status(frm);
-
         india_compliance.set_reconciliation_status(
             frm,
             frm.doc.isd_distribution_invoice_reference
