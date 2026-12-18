@@ -1,8 +1,10 @@
 from copy import deepcopy
 
+import frappe
 from erpnext.accounts.doctype.payment_reconciliation.test_payment_reconciliation import (
     create_fiscal_year,
 )
+from erpnext.controllers.subcontracting_controller import get_materials_from_supplier
 from erpnext.controllers.tests.test_subcontracting_controller import get_rm_items
 from erpnext.subcontracting.doctype.subcontracting_order.subcontracting_order import (
     make_subcontracting_receipt,
@@ -17,6 +19,7 @@ from india_compliance.gst_india.overrides.test_subcontracting_transaction import
     create_subcontracting_data,
     make_stock_transfer_entry,
 )
+from india_compliance.gst_india.utils.itc_04.itc_04_data import ITC04Query
 from india_compliance.gst_india.utils.itc_04.itc_04_export import download_itc_04_json
 
 SERVICE_ITEM = {
@@ -139,3 +142,56 @@ class TestITC04Export(FrappeTestCase):
 
         self.assertEqual(data["data"]["fp"], "192024")
         self.assertEqual(data["filename"], "ITC-04-Gov-24AAQCA8719H1ZC-192024.json")
+
+    def test_table_5a_lists_raw_material_returned_by_job_worker(self):
+        # dated after the export test's range, so the two tests do not see each other's documents
+        po = create_purchase_order(
+            **SERVICE_ITEM,
+            supplier_warehouse="Finished Goods - _TIRC",
+            transaction_date="2025-03-03",
+            do_no_submit=1,
+        )
+        po.schedule_date = "2025-03-10"
+        po.save()
+        po.submit()
+
+        sco = create_subcontracting_order(po_name=po.name)
+        sent = make_stock_transfer_entry(
+            sco_no=sco.name, rm_items=get_rm_items(sco.supplied_items), do_not_submit=1
+        )
+        sent.update({"posting_date": "2025-03-10", "set_posting_time": 1})
+        sent.save()
+        sent.submit()
+
+        # return
+        returned = get_materials_from_supplier(sco.name, [row.name for row in sco.supplied_items])
+        returned.update({"posting_date": "2025-03-12", "set_posting_time": 1})
+        returned.append("doc_references", {"link_doctype": "Stock Entry", "link_name": sent.name})
+        returned.save()
+        returned.submit()
+
+        # report
+        filters = frappe._dict(
+            company=sco.company,
+            company_gstin=sco.company_gstin,
+            from_date="2025-03-01",
+            to_date="2025-03-31",
+        )
+        rows = ITC04Query(filters).get_query_table_5A_se().run(as_dict=True)
+        self.assertEqual(
+            [(row.invoice_no, row.supplier_gstin, row.company_gstin, row.qty) for row in rows],
+            [(returned.name, sco.supplier_gstin, sco.company_gstin, returned.items[0].qty)],
+        )
+
+        # export
+        table_5a = download_itc_04_json(filters)["data"]["table5A"]
+        self.assertEqual([row["ctin"] for row in table_5a], [sco.supplier_gstin])
+
+        # unregistered job worker
+        for no_gstin in (None, ""):
+            frappe.db.set_value("Stock Entry", returned.name, "bill_from_gstin", no_gstin)
+
+            for company_gstin in (sco.company_gstin, None):
+                query = ITC04Query(frappe._dict(filters, company_gstin=company_gstin))
+                rows = query.get_query_table_5A_se().run(as_dict=True)
+                self.assertEqual([row.invoice_no for row in rows], [returned.name])
