@@ -132,6 +132,11 @@ def get_columns(filters):
 def get_hsn_data(filters):
     gstr1_invoices = GSTR1Invoices(filters)
     invoices = gstr1_invoices.get_invoices_for_item_wise_summary()
+
+    # filtered after rounding, which is shared across an invoice's items, so totals match the full report
+    if hsn_code := filters.get("gst_hsn_code"):
+        invoices = [invoice for invoice in invoices if invoice.gst_hsn_code == hsn_code]
+
     gstr1_invoices.process_invoices(invoices, filters.get("bifurcate_hsn"))
 
     return process_hsn_data(invoices)
@@ -179,6 +184,9 @@ def get_json(filters: str, report_name: str, data: str):
 
     if not filters.get("from_date") or not filters.get("to_date"):
         frappe.throw(_("Please enter From Date and To Date to generate JSON"))
+
+    if filters.get("gst_hsn_code"):
+        frappe.throw(_("Clear the HSN/SAC filter to generate JSON. GSTR-1 needs the summary of every HSN."))
 
     date = getdate(filters["to_date"])
     fp = f"{date.month:02d}{date.year}"
