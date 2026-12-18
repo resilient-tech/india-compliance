@@ -46,12 +46,13 @@
 			<td class="right">{{ flt(data.sup_details.osup_zero.csamt, 2) }}</td>
 		</tr>
 		<tr>
-			<td>(b) {{__("Other outward supplies(Nil rated,Exempted)")}}</td>
+			<td>(c) {{__("Other outward supplies(Nil rated,Exempted)")}}</td>
 			<td class="right">{{ data.sup_details.osup_nil_exmp.txval }}</td>
 			<td class="disabled"></td>
 			<td class="disabled"></td>
 			<td class="disabled"></td>
 			<td class="disabled"></td>
+		</tr>
 		<tr>
 			<td>(d) {{__("Inward Supplies(liable to reverse charge)")}}</td>
 			<td class="right">{{ flt(data.sup_details.isup_rev.txval, 2) }}</td>
