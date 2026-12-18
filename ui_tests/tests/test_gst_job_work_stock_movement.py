@@ -1,4 +1,5 @@
 from datetime import date, datetime, time
+from typing import ClassVar
 from zoneinfo import ZoneInfo
 
 import frappe
@@ -7,6 +8,7 @@ from frappe.utils import get_system_timezone
 
 from ui_tests.base import UITest
 from ui_tests.conftest import USER
+from ui_tests.utils.report import CompanyFilterTests
 
 REPORT = "GST Job Work Stock Movement"
 
@@ -22,7 +24,10 @@ LAST_HALF_YEAR = [
 ]
 
 
-class TestGSTJobWorkStockMovement(UITest):
+class TestGSTJobWorkStockMovement(CompanyFilterTests, UITest):
+    REPORT = REPORT
+    FILTERS: ClassVar[dict] = {"category": "Sent for Job Work (Table 4)"}
+
     @classmethod
     def setup_class(cls):
         # frappe.datetime.now_date() reads today in the user's time zone, else the system's
