@@ -78,9 +78,8 @@ function set_e_waybill_status_options(frm) {
 function is_gst_invoice(frm) {
     const gst_invoice_conditions =
         !frm.is_dirty() &&
-        frm.doc.is_opening != "Yes" &&
+        !frm.doc.is_out_of_scope_of_gst &&
         frm.doc.company_gstin &&
-        frm.doc.company_gstin != frm.doc.billing_address_gstin &&
         frm.doc.items.some((item) => ["Taxable", "Zero-Rated"].includes(item.gst_treatment));
 
     if (frm.doc.items.length > 0 && frm.doc.items[0].gst_treatment === "Zero-Rated")

@@ -1,0 +1,6 @@
+---
+engines:
+  bandit:
+    exclude_paths:
+      # bandit's B101 flags every assert; pytest tests are built on them
+      - "ui_tests/**"

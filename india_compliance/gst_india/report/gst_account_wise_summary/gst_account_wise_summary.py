@@ -6,7 +6,7 @@ from collections import defaultdict
 import frappe
 from frappe import _
 from frappe.query_builder import Case
-from frappe.query_builder.functions import IfNull, Sum
+from frappe.query_builder.functions import Sum
 
 from india_compliance.gst_india.constants import GST_TAX_TYPES, TAX_TYPES
 
@@ -155,7 +155,7 @@ class AccountWiseSummary:
             _append_charges(tax)
 
     def get_ineligible_itc_from_je(self):
-        if self.filters.voucher_type == "Purchase":
+        if self.filters.voucher_type != "Purchase":
             return
 
         filters = frappe._dict({**self.filters, "doctype": "Journal Entry"})
@@ -325,7 +325,7 @@ class AccountWiseSummary:
         )
 
         if filters.get("doctype") not in ["Journal Entry", "Bill of Entry"]:
-            query = query.where(doc.company_gstin != IfNull(doc[filters.gstin_field], ""))
+            query = query.where(doc.is_out_of_scope_of_gst == 0)
 
         if filters.get("doctype") != "Bill of Entry":
             query = query.where(doc.is_opening == "No")

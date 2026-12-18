@@ -17,7 +17,7 @@ from india_compliance.gst_india.constants import (
 from india_compliance.gst_india.utils import (
     get_escaped_name,
     get_full_gst_uom,
-    validate_invoice_number,
+    is_valid_invoice_number,
 )
 from india_compliance.gst_india.utils.gstr_1 import (
     CATEGORY_SUB_CATEGORY_MAPPING,
@@ -137,8 +137,7 @@ class GSTR1Query:
                 ).as_("total_amount"),
             )
             .where(self.si.docstatus == 1)
-            .where(self.si.is_opening != "Yes")
-            .where(IfNull(self.si.billing_address_gstin, "") != self.si.company_gstin)
+            .where(self.si.is_out_of_scope_of_gst == 0)
             .orderby(
                 self.si.posting_date,
                 self.si.name,
@@ -426,11 +425,12 @@ class GSTR1Subcategory(GSTR1CategoryConditions):
         if not bifurcate_hsn:
             invoice.hsn_sub_category = SubCategory.HSN.value
 
-        elif invoice.gst_category in ("Unregistered", "Overseas"):
-            invoice.hsn_sub_category = SubCategory.HSN_B2C.value
+        # same buyer rule as the B2B and B2C sections, so their totals tie with HSN
+        elif self.has_gstin_and_is_not_export(invoice):
+            invoice.hsn_sub_category = SubCategory.HSN_B2B.value
 
         else:
-            invoice.hsn_sub_category = SubCategory.HSN_B2B.value
+            invoice.hsn_sub_category = SubCategory.HSN_B2C.value
 
 
 class GSTR1Invoices(GSTR1Query, GSTR1Subcategory):
@@ -795,6 +795,7 @@ class GSTR1DocumentIssuedSummary:
             self.sales_invoice.is_return,
             self.sales_invoice.is_debit_note,
             self.sales_invoice.is_opening,
+            self.sales_invoice.is_out_of_scope_of_gst,
         ]
 
         query = self.build_query(
@@ -815,6 +816,7 @@ class GSTR1DocumentIssuedSummary:
     def get_query_for_purchase_invoice(self):
         additional_selects = [
             self.purchase_invoice.is_opening,
+            self.purchase_invoice.is_out_of_scope_of_gst,
         ]
 
         additional_conditions = [
@@ -951,6 +953,7 @@ class GSTR1DocumentIssuedSummary:
             "Excluded from Report (Invalid Invoice Number)": [],
             "Excluded from Report (Same GSTIN Billing)": [],
             "Excluded from Report (Is Opening Entry)": [],
+            "Excluded from Report (Out of Scope of GST)": [],
             "Invoices for outward supply": [],
             "Debit Note": [],
             "Credit Note": [],
@@ -959,13 +962,15 @@ class GSTR1DocumentIssuedSummary:
         }
 
         for doc in data:
-            if not validate_invoice_number(doc, throw=False):
+            if not is_valid_invoice_number(doc):
                 nature_of_document["Excluded from Report (Invalid Invoice Number)"].append(doc)
 
             elif doc.is_opening == "Yes":
                 nature_of_document["Excluded from Report (Is Opening Entry)"].append(doc)
             elif doc.same_gstin_billing:
                 nature_of_document["Excluded from Report (Same GSTIN Billing)"].append(doc)
+            elif doc.get("is_out_of_scope_of_gst"):
+                nature_of_document["Excluded from Report (Out of Scope of GST)"].append(doc)
             elif doctype == "Purchase Invoice":
                 nature_of_document["Invoices for inward supply from unregistered person"].append(doc)
             elif doctype == "Stock Entry" or doctype == "Subcontracting Receipt":

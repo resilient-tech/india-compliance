@@ -168,17 +168,18 @@ class ITC04Query:
             .select(
                 IfNull(self.se.name, "").as_("invoice_no"),
                 self.se_item.uom,
-                self.se.bill_to_gstin.as_("supplier_gstin"),
-                self.se.bill_from_gstin.as_("company_gstin"),
+                # on a return the job worker bills from and the company bills to
+                self.se.bill_from_gstin.as_("supplier_gstin"),
+                self.se.bill_to_gstin.as_("company_gstin"),
                 self.se_doctype.as_("invoice_type"),
             )
-            .where(IfNull(self.se.bill_to_gstin, "") != self.se.bill_from_gstin)
+            .where(IfNull(self.se.bill_from_gstin, "") != IfNull(self.se.bill_to_gstin, ""))
             .where(self.se.is_return == 1)
             .where(self.se.purpose == "Material Transfer")
         )
 
         if self.filters.company_gstin:
-            query = query.where(self.se.bill_from_gstin == self.filters.company_gstin)
+            query = query.where(self.se.bill_to_gstin == self.filters.company_gstin)
 
         return query
 

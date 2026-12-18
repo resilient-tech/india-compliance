@@ -22,12 +22,17 @@ frappe.ui.form.on(DOCTYPE, {
         india_compliance.setup_itc_claim_period_query(frm);
     },
 
-    onload(frm) {
+    gst_category(frm) {
+        validate_gst_hsn_code(frm);
         toggle_reverse_charge(frm);
     },
 
-    gst_category(frm) {
-        validate_gst_hsn_code(frm);
+    is_out_of_scope_of_gst(frm) {
+        toggle_reverse_charge(frm);
+    },
+
+    // the supplier's default can land after its GST Category
+    is_reverse_charge(frm) {
         toggle_reverse_charge(frm);
     },
 
@@ -54,6 +59,8 @@ frappe.ui.form.on(DOCTYPE, {
     },
 
     refresh(frm) {
+        // a save may tick Out of Scope
+        toggle_reverse_charge(frm);
         india_compliance.set_reconciliation_status(frm, "bill_no");
         if (
             (gst_settings.enable_e_waybill && gst_settings.enable_e_waybill_from_pi) ||
@@ -126,6 +133,8 @@ frappe.ui.form.on("Purchase Invoice Item", {
 
     gst_hsn_code(frm) {
         validate_gst_hsn_code(frm);
+        // the HSN code arrives after item_code, and decides goods or services
+        toggle_reverse_charge(frm);
     },
 });
 
@@ -133,7 +142,14 @@ function toggle_reverse_charge(frm) {
     let is_read_only = 0;
     if (!is_import_gst_category(frm.doc.gst_category)) is_read_only = 0;
     // has_goods_item
-    else if (has_goods_items(frm)) is_read_only = 1;
+    else if (has_goods_items(frm)) {
+        is_read_only = 1;
+        // the server refuses reverse charge on Import of Goods
+        if (frm.doc.is_reverse_charge && frm.doc.docstatus === 0) frm.set_value("is_reverse_charge", 0);
+    }
+
+    // as NO_GST_TO_PAY
+    if (frm.doc.is_out_of_scope_of_gst && frm.doc.out_of_scope_reason !== "Opening Entry") is_read_only = 1;
 
     frm.set_df_property("is_reverse_charge", "read_only", is_read_only);
 }

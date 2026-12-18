@@ -215,7 +215,34 @@ def download_gstr_2b(gstin, return_periods):
             queued_message = True
             continue
 
+        # sent now, so the form sees it before a later month reaches 100%
+        if response.error_type == "requested_before_cutoff_date":
+            frappe.publish_realtime(
+                "gstr_2a_2b_download_message",
+                {
+                    "title": _("GSTR-2B Not Available Yet"),
+                    "message": _(
+                        "GSTR-2B for return period {0} is not available on the GST Portal yet."
+                        " Please download it again later."
+                    ).format(return_period),
+                    "indicator": "orange",
+                },
+                user=frappe.session.user,
+            )
+            continue
+
         if response.error_type:
+            frappe.publish_realtime(
+                "gstr_2a_2b_download_message",
+                {
+                    "title": _("GSTR-2B Download Failed"),
+                    "message": _(
+                        "Could not download GSTR-2B for GSTIN {0} and return period {1} from the GST Portal: {2}"
+                    ).format(gstin, return_period, response.error.message),
+                    "indicator": "red",
+                },
+                user=frappe.session.user,
+            )
             continue
 
         has_data = True
