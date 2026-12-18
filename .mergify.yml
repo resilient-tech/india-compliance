@@ -22,6 +22,8 @@ pull_request_rules:
       - label!=dont-merge
       - label!=squash
       - "#approved-reviews-by>=1"
+      # Backports merge only through their own rule, which also waits for resolved threads.
+      - "-head~=^mergify/bp/"
     actions:
       merge:
         method: merge
@@ -31,6 +33,8 @@ pull_request_rules:
       - label!=dont-merge
       - label=squash
       - "#approved-reviews-by>=1"
+      # Backports merge only through their own rule, which also waits for resolved threads.
+      - "-head~=^mergify/bp/"
     actions:
       merge:
         method: squash
@@ -83,6 +87,8 @@ pull_request_rules:
       - base~=^version-
       - head~=^mergify/bp/
       - label!=conflicts
+      # A bot approves clean backports, so review comments are the last human check before merge.
+      - "#review-threads-unresolved=0"
     actions:
       merge:
         method: merge
