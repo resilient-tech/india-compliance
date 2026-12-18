@@ -52,7 +52,7 @@ response = {
                 "jw_stcd": "24",
                 "itms": [
                     {
-                        "uqc": "NOS",
+                        "uqc": "MTR",
                         "qty": 10.0,
                         "desc": "Subcontracted SRM Item 1",
                         "txval": 200.0,
@@ -96,6 +96,8 @@ class TestITC04Export(FrappeTestCase):
         rm_items = get_rm_items(sco.supplied_items)
         cls.se = make_stock_transfer_entry(sco_no=sco.name, rm_items=rm_items, do_not_submit=1)
         cls.se.posting_date = "2025-01-10"
+        # a unit outside the GST list, reported through the GST UOM Map like GSTR-1
+        cls.se.items[0].uom = "Meter"
         cls.se.set_posting_time = 1
         cls.se.save()
         cls.se.submit()
