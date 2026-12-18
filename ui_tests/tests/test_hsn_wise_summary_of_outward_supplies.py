@@ -39,7 +39,7 @@ class TestHSNWiseSummaryOfOutwardSupplies(UITest):
 
         assert report.get_filter_value("bifurcate_hsn") == bifurcate_hsn
 
-    def test_bifurcate_box_follows_the_from_date(self):
+    def test_from_date_sets_the_box_and_runs_the_report(self):
         report = self.open_report(
             REPORT,
             {
@@ -51,7 +51,12 @@ class TestHSNWiseSummaryOfOutwardSupplies(UITest):
         )
         assert report.get_filter_value("bifurcate_hsn") == 1
 
+        # set_filters fails unless the report runs again, also when the box keeps its value
         report.set_filters({"from_date": "2026-10-01"})
+        assert report.get_filter_value("bifurcate_hsn") == 1
+
+        # the load has no run left in flight by now
+        report.set_filters({"from_date": "2026-09-01"})
         assert report.get_filter_value("bifurcate_hsn") == 1
 
         report.set_filters({"from_date": "2025-04-01"})
