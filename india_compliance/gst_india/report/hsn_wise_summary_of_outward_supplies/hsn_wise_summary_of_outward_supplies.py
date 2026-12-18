@@ -188,6 +188,10 @@ def get_json(filters: str, report_name: str, data: str):
     if filters.get("gst_hsn_code"):
         frappe.throw(_("Clear the HSN/SAC filter to generate JSON. GSTR-1 needs the summary of every HSN."))
 
+    # an unticked box is not sent, so the report split the rows by period; the file must match them
+    if filters.get("bifurcate_hsn") is None:
+        filters["bifurcate_hsn"] = GSTR1Invoices(filters).is_hsn_bifurcation_needed()
+
     date = getdate(filters["to_date"])
     fp = f"{date.month:02d}{date.year}"
 

@@ -104,6 +104,27 @@ class TestHSNWiseSummaryReport(TestCase):
             json.dumps(filtered_rows),
         )
 
+    def test_json_split_matches_report_when_bifurcate_box_unticked(self):
+        invoice = create_sales_invoice(is_in_state=True)
+        create_sales_invoice(customer="_Test Unregistered Customer", is_in_state=True)
+
+        # the desk sends no bifurcate_hsn while the box is unticked
+        filters = frappe._dict(
+            company="_Test Indian Registered Company",
+            company_gstin=invoice.company_gstin,
+            from_date=invoice.posting_date,
+            to_date=invoice.posting_date,
+        )
+        _, data = run_report(filters)
+        hsn_json = get_json(
+            json.dumps(filters, default=str), "HSN-wise-summary of outward supplies", json.dumps(data)
+        )["data"]["hsn"]
+
+        self.assertEqual(
+            {section: [row["hsn_sc"] for row in rows] for section, rows in hsn_json.items()},
+            {"hsn_b2b": ["61149090"], "hsn_b2c": ["61149090"]},
+        )
+
     @change_settings("GST Settings", {"validate_hsn_code": 0})
     def test_json_upload_for_missing_hsn_code(self):
         frappe.db.set_value(
