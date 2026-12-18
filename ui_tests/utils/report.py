@@ -6,6 +6,25 @@ COMPANY = "_Test Indian Registered Company"
 OTHER_COMPANY = "_Test Indian Unregistered Company"
 
 
+class SubSectionFilterTests:
+    """Tests shared by the reports whose Sub Section filter clears Invoice Sub Category."""
+
+    REPORT: str
+
+    def test_sub_section_runs_the_report(self):
+        report = self.open_report(self.REPORT, {"company": COMPANY, "company_gstin": get_company_gstin()})
+
+        # set_filters fails unless the report runs again, also with no sub category to clear
+        report.set_filters({"sub_section": "5"})
+
+        # the load has no run left in flight by now
+        report.set_filters({"sub_section": "4"})
+
+        report.set_filters({"invoice_sub_category": ["Nil-Rated"]})
+        report.set_filters({"sub_section": "5"})
+        assert report.get_filter_value("invoice_sub_category") == []
+
+
 class CompanyFilterTests:
     """Tests shared by the reports whose Company filter clears Company GSTIN."""
 
