@@ -1035,6 +1035,31 @@ def get_gst_uom(uom, settings=None):
     return next((k for k, v in UOM_MAP.items() if v == uom), "OTH")
 
 
+def uom_from_gov(uom):
+    """ "BOX" -> "BOX-BOX". Unknown units report as other."""
+    return _uom(uom)
+
+
+def uom_to_gov(uom, hsn_code=None):
+    """ "BOX-BOX" -> "BOX". Services have no unit."""
+    if "-" in uom.upper() and hsn_code and hsn_code.startswith(SERVICE_HSN_PREFIX):
+        return "NA"
+
+    return _uom(uom)
+
+
+def _uom(uom):
+    uom = uom.upper()
+
+    if "-" in uom:
+        return uom.split("-")[0]
+
+    if uom in UOM_MAP:
+        return f"{uom}-{UOM_MAP[uom]}"
+
+    return f"OTH-{UOM_MAP.get('OTH')}"
+
+
 def get_place_of_supply_options(*, as_list=False):
     options = []
 
