@@ -82,7 +82,7 @@ class TestITC04CustomerJobWork(IntegrationTestCase):
 
     def test_company_goods_sent_for_customer_job_are_reported(self):
         """The company's own brackets, coated by the job worker for a customer's job, stay in its ITC-04."""
-        bracket = make_item("ITC-04 Bracket", {"is_stock_item": 1, "valuation_rate": 10}).name
+        bracket = make_company_item("ITC-04 Bracket")
         coated_bracket = make_item(
             "ITC-04 Coated Bracket", {"is_stock_item": 1, "is_sub_contracted_item": 1}
         ).name
@@ -95,7 +95,6 @@ class TestITC04CustomerJobWork(IntegrationTestCase):
                 "is_active": 1,
             }
         ).insert()
-        make_stock_entry(item_code=bracket, target=STORES, qty=10, basic_rate=10, company=COMPANY)
         make_inward_bom(
             [
                 make_step("Coating", coated_bracket, is_subcontracted=1),
@@ -107,6 +106,35 @@ class TestITC04CustomerJobWork(IntegrationTestCase):
 
         self.assertIn(sent.name, get_goods_sent())
         self.assertIn(received.name, get_goods_received())
+
+    def test_customer_material_assigned_by_operation_is_skipped(self):
+        """Customer material linked to its step by operation name, not step ID, is the customer's."""
+        lubricant = make_company_item("ITC-04 Lubricant")
+        make_inward_bom(
+            [make_step("Straightening", SUBCONTRACTING_INWARD_TEST_FG_ITEM, is_final=1, is_subcontracted=1)],
+            [(lubricant, 1), (SUBCONTRACTING_INWARD_TEST_RM_ITEM, "Straightening")],
+        )
+        sent, _ = subcontract_step(make_inward_work_order(), "Straightening")
+
+        self.assertEqual(get_items_sent(sent.name), [lubricant])
+
+    def test_company_goods_sent_for_skipped_semi_finished_goods_are_reported(self):
+        """With semi-finished goods skipped, the company's cartons stay in and the customer's goods don't."""
+        carton = make_company_item("ITC-04 Carton")
+        make_inward_bom(
+            [
+                make_step("Rolling", None),
+                make_step("Packing", SUBCONTRACTING_INWARD_TEST_FG_ITEM, is_final=1, is_subcontracted=1),
+            ],
+            [(SUBCONTRACTING_INWARD_TEST_RM_ITEM, 1), (carton, 2)],
+            skip_semi_finished_goods=1,
+        )
+        work_order = make_inward_work_order()
+        finish_step(work_order, "Rolling")
+        sent, received = subcontract_step(work_order, "Packing")
+
+        self.assertEqual(get_items_sent(sent.name), [carton])
+        self.assertNotIn(received.name, get_goods_received())
 
 
 def make_step(operation, finished_good, is_final=0, is_subcontracted=0):
@@ -128,8 +156,14 @@ def make_step(operation, finished_good, is_final=0, is_subcontracted=0):
     }
 
 
-def make_inward_bom(steps, items):
-    """A semi-finished goods BOM for the inward finished good; items are (item_code, step number)."""
+def make_company_item(item_code):
+    item_code = make_item(item_code, {"is_stock_item": 1, "valuation_rate": 10}).name
+    make_stock_entry(item_code=item_code, target=STORES, qty=10, basic_rate=10, company=COMPANY)
+    return item_code
+
+
+def make_inward_bom(steps, items, skip_semi_finished_goods=0):
+    """A semi-finished goods BOM for the inward finished good; items are (item_code, step number or operation)."""
     bom = frappe.new_doc("BOM")
     bom.update(
         {
@@ -138,14 +172,16 @@ def make_inward_bom(steps, items):
             "quantity": 1,
             "with_operations": 1,
             "track_semi_finished_goods": 1,
+            "skip_semi_finished_goods": skip_semi_finished_goods,
             "is_default": 1,
             "currency": "INR",
         }
     )
     for idx, step in enumerate(steps, start=1):
         bom.append("operations", {**step, "sequence_id": idx})
-    for item_code, step_no in items:
-        bom.append("items", {"item_code": item_code, "qty": 1, "operation_row_id": step_no})
+    for item_code, step in items:
+        step = {"operation": f"ITC-04 {step}"} if isinstance(step, str) else {"operation_row_id": step}
+        bom.append("items", {"item_code": item_code, "qty": 1, **step})
     bom.insert()
     bom.submit()
 
@@ -226,6 +262,11 @@ def get_itc04_query():
 
 def get_goods_sent():
     return {row.invoice_no for row in get_itc04_query().get_query_table_4_se().run(as_dict=True)}
+
+
+def get_items_sent(stock_entry):
+    rows = get_itc04_query().get_query_table_4_se().run(as_dict=True)
+    return [row.item_code for row in rows if row.invoice_no == stock_entry]
 
 
 def get_goods_received():
