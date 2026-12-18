@@ -9,6 +9,7 @@ from frappe.query_builder import Case
 from frappe.query_builder.functions import Date, IfNull
 from frappe.utils import getdate
 from pypika import Order
+from pypika.functions import NullIf
 from pypika.terms import Tuple, ValueWrapper
 
 
@@ -228,7 +229,7 @@ class ITC04Query:
             return query
 
         finished_good_row = self.sr_item.as_("finished_good_row")
-        job_card = IfNull(self.sr_item.job_card, finished_good_row.job_card)
+        job_card = IfNull(NullIf(self.sr_item.job_card, ""), finished_good_row.job_card)
 
         return (
             query.left_join(finished_good_row)
