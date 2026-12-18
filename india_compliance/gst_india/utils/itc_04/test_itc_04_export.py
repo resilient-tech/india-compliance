@@ -14,6 +14,7 @@ from india_compliance.gst_india.overrides.test_subcontracting_transaction import
 )
 from india_compliance.gst_india.utils.itc_04.itc_04_data import ITC04Query
 from india_compliance.gst_india.utils.itc_04.itc_04_export import download_itc_04_json
+from india_compliance.gst_india.utils.tests import SUBCONTRACTING_TEST_FINISHED_ITEM
 from india_compliance.tests.erpnext_test_utils import (
     create_fiscal_year,
     create_subcontracting_order,
@@ -144,7 +145,7 @@ class TestITC04Export(IntegrationTestCase):
     def test_table_5a_lists_raw_material_returned_by_job_worker(self):
         # dated after the export test's range, so the two tests do not see each other's documents
         po = create_purchase_order(
-            **SERVICE_ITEM,
+            **{**SERVICE_ITEM, "fg_item": SUBCONTRACTING_TEST_FINISHED_ITEM},
             supplier_warehouse="Finished Goods - _TIRC",
             transaction_date="2025-03-03",
             do_no_submit=1,
@@ -154,14 +155,17 @@ class TestITC04Export(IntegrationTestCase):
         po.submit()
 
         sco = create_subcontracting_order(po_name=po.name)
-        sent = make_stock_transfer_entry(
-            sco_no=sco.name, rm_items=get_rm_items(sco.supplied_items), do_not_submit=1
-        )
-        sent.update({"posting_date": "2025-03-10", "set_posting_time": 1})
-        sent.save()
-        sent.submit()
 
-        # return
+        # each raw material on its own challan, a day apart
+        challans = {}
+        for day, rm_item in enumerate(get_rm_items(sco.supplied_items), start=10):
+            challan = make_stock_transfer_entry(sco_no=sco.name, rm_items=[rm_item], do_not_submit=1)
+            challan.update({"posting_date": f"2025-03-{day}", "set_posting_time": 1})
+            challan.save()
+            challan.submit()
+            challans[rm_item["item_code"]] = challan.name
+
+        # return, citing both challans
         frappe.flags.args = frappe._dict(
             subcontract_order=sco.name,
             rm_details=[row.name for row in sco.supplied_items],
@@ -173,26 +177,49 @@ class TestITC04Export(IntegrationTestCase):
             frappe.flags.args = None
 
         returned.update({"posting_date": "2025-03-12", "set_posting_time": 1})
-        returned.append("doc_references", {"link_doctype": "Stock Entry", "link_name": sent.name})
+        for challan in challans.values():
+            returned.append("doc_references", {"link_doctype": "Stock Entry", "link_name": challan})
         returned.save()
         returned.submit()
 
-        # report
+        # report: each item once, under the challan that sent it
         filters = frappe._dict(
             company=sco.company,
             company_gstin=sco.company_gstin,
             from_date="2025-03-01",
             to_date="2025-03-31",
         )
-        rows = ITC04Query(filters).get_query_table_5A_se().run(as_dict=True)
+        rows = ITC04Query(filters).get_table_5A_data()
         self.assertEqual(
-            [(row.invoice_no, row.supplier_gstin, row.company_gstin, row.qty) for row in rows],
-            [(returned.name, sco.supplier_gstin, sco.company_gstin, returned.items[0].qty)],
+            sorted((row.invoice_no, row.item_code, row.original_challan_no, row.qty) for row in rows),
+            sorted(
+                (returned.name, item.item_code, challans[item.item_code], item.qty) for item in returned.items
+            ),
+        )
+        self.assertEqual(
+            {(row.supplier_gstin, row.company_gstin, row.job_worker_state) for row in rows},
+            {(sco.supplier_gstin, sco.company_gstin, "24-Gujarat")},
         )
 
         # export
         table_5a = download_itc_04_json(filters)["data"]["table5A"]
-        self.assertEqual([row["ctin"] for row in table_5a], [sco.supplier_gstin])
+        self.assertEqual(
+            [(row["ctin"], row["jw_stcd"], len(row["items"])) for row in table_5a],
+            [(sco.supplier_gstin, "24", 1)] * len(challans),
+        )
+
+        # job worker in another state
+        karnataka = "_Test Registered Supplier-Billing-3"
+        frappe.db.set_value(
+            "Stock Entry",
+            returned.name,
+            {
+                "bill_from_address": karnataka,
+                "bill_from_gstin": frappe.db.get_value("Address", karnataka, "gstin"),
+            },
+        )
+        table_5a = download_itc_04_json(filters)["data"]["table5A"]
+        self.assertEqual({row["jw_stcd"] for row in table_5a}, {"29"})
 
         # unregistered job worker
         for no_gstin in (None, ""):
@@ -200,5 +227,8 @@ class TestITC04Export(IntegrationTestCase):
 
             for company_gstin in (sco.company_gstin, None):
                 query = ITC04Query(frappe._dict(filters, company_gstin=company_gstin))
-                rows = query.get_query_table_5A_se().run(as_dict=True)
-                self.assertEqual([row.invoice_no for row in rows], [returned.name])
+                rows = query.get_table_5A_data()
+                self.assertEqual(
+                    {(row.invoice_no, row.job_worker_state) for row in rows},
+                    {(returned.name, "29-Karnataka")},
+                )
