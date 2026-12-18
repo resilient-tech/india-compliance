@@ -27,6 +27,9 @@ class TestHSNWiseSummaryReport(TestCase):
     def tearDownClass(cls):
         frappe.db.rollback()
 
+    def setUp(self):
+        frappe.db.delete("Sales Invoice", filters={"company": "_Test Indian Registered Company"})
+
     def test_gstin_not_belonging_to_company_throws(self):
         filters = {
             "company": "_Test Indian Registered Company",
