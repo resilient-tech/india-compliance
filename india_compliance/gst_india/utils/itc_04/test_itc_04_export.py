@@ -1,12 +1,9 @@
-<<<<<<< HEAD
+from copy import deepcopy
+
 from erpnext.accounts.doctype.payment_reconciliation.test_payment_reconciliation import (
     create_fiscal_year,
 )
 from erpnext.controllers.tests.test_subcontracting_controller import get_rm_items
-=======
-from copy import deepcopy
-
->>>>>>> 07af688 (test(itc-04): compare with the created Stock Entry's name)
 from erpnext.subcontracting.doctype.subcontracting_order.subcontracting_order import (
     make_subcontracting_receipt,
 )
