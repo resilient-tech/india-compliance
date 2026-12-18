@@ -14,7 +14,7 @@ from india_compliance.gst_india.api_classes.taxpayer_base import (
     otp_handler,
 )
 from india_compliance.gst_india.api_classes.taxpayer_returns import IMSAPI
-from india_compliance.gst_india.constants import STATUS_CODE_MAP
+from india_compliance.gst_india.constants import ACTION_MAP, STATUS_CODE_MAP
 from india_compliance.gst_india.doctype.gst_invoice_management_system import (
     IMSReconciler,
     InwardSupply,
@@ -157,6 +157,9 @@ class GSTInvoiceManagementSystem(Document):
         self, invoice_names: str | list, action: str, declared_overrides: str | dict | None = None
     ):
         frappe.has_permission("GST Invoice Management System", "write", throw=True)
+
+        if action not in ACTION_MAP.values():
+            frappe.throw(_("{0} is not an IMS action.").format(frappe.bold(action)))
 
         invoice_names = frappe.parse_json(invoice_names)
 

@@ -86,9 +86,6 @@ def set_itc_claim_period_on_ims_action(
     if not invoice_names:
         return
 
-    if action not in ("Accepted", "No Action", "Rejected", "Pending"):
-        return
-
     linked = _fetch_inward_supply_data(invoice_names, only_linked=True)
     if not linked:
         return
