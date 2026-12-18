@@ -134,6 +134,15 @@ class TestGSTInvoiceManagementSystem(FrappeTestCase):
         self.assertEqual(action, "Pending")
         self.assertEqual(previous_action, "Pending")
 
+        # a reconciliation action is not an IMS action
+        self.assertRaisesRegex(
+            frappe.ValidationError,
+            "is not an IMS action",
+            self.gst_ims.update_action,
+            (self.invoice_name_2,),
+            "Ignore",
+        )
+
     def test_data_for_upload(self):
         # Empty data
         upload_data = get_data_for_upload("24AAQCA8719H1ZC", "save")
