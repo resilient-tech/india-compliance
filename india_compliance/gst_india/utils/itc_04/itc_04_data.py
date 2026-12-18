@@ -1,12 +1,16 @@
 # Copyright (c) 2024, Resilient Tech and contributors
 # For license information, please see license.txt
 
+from collections import defaultdict
+from functools import cached_property
+
 import frappe
 from frappe.query_builder import Case
 from frappe.query_builder.functions import Date, IfNull
 from frappe.utils import getdate
 from pypika import Order
-from pypika.terms import ValueWrapper
+from pypika.functions import NullIf
+from pypika.terms import Tuple, ValueWrapper
 
 
 class ITC04Query:
@@ -97,6 +101,7 @@ class ITC04Query:
             .where(IfNull(self.se.bill_to_gstin, "") != self.se.bill_from_gstin)
             .where(self.se.purpose == "Send to Subcontractor")
         )
+        query = self.exclude_customer_goods_sent(query)
 
         if self.filters.company_gstin:
             query = query.where(self.se.bill_from_gstin == self.filters.company_gstin)
@@ -120,6 +125,7 @@ class ITC04Query:
             .where(IfNull(self.sr.supplier_gstin, "") != self.sr.company_gstin)
             .where(self.sr.is_return == 1)
         )
+        query = self.exclude_customer_goods_received(query)
 
         if self.filters.company_gstin:
             query = query.where(self.sr.company_gstin == self.filters.company_gstin)
@@ -176,6 +182,7 @@ class ITC04Query:
             .where(self.se.is_return == 1)
             .where(self.se.purpose == "Material Transfer")
         )
+        query = self.exclude_customer_goods_sent(query)
 
         if self.filters.company_gstin:
             query = query.where(self.se.bill_from_gstin == self.filters.company_gstin)
@@ -201,11 +208,130 @@ class ITC04Query:
             .where(IfNull(self.sr.supplier_gstin, "") != self.sr.company_gstin)
             .where(self.sr.is_return == 0)
         )
+        query = self.exclude_customer_goods_received(query)
 
         if self.filters.company_gstin:
             query = query.where(self.sr.company_gstin == self.filters.company_gstin)
 
         return query
+
+    def exclude_customer_goods_sent(self, query):
+        """Skip the customer's goods sent to a job worker for a Subcontracting Inward Order."""
+        if not self.customer_job_work.goods_sent:
+            return query
+
+        sent = Tuple(IfNull(self.se.subcontracting_order, ""), self.se_item.item_code)
+        return query.where(sent.notin([Tuple(*row) for row in self.customer_job_work.goods_sent]))
+
+    def exclude_customer_goods_received(self, query):
+        """Skip the customer's goods received back, with their scrap, for a Subcontracting Inward Order."""
+        if not self.customer_job_work.job_cards:
+            return query
+
+        finished_good_row = self.sr_item.as_("finished_good_row")
+        job_card = IfNull(NullIf(self.sr_item.job_card, ""), finished_good_row.job_card)
+
+        return (
+            query.left_join(finished_good_row)
+            .on(finished_good_row.name == self.sr_item.reference_name)
+            .where(IfNull(job_card, "").notin(self.customer_job_work.job_cards))
+        )
+
+    @cached_property
+    def customer_job_work(self):
+        """
+        Subcontracted Job Cards of Subcontracting Inward Work Orders that make the customer's goods,
+        and the (Subcontracting Order, item) pairs of the customer's goods sent for them.
+
+        A step makes the customer's goods when any of its inputs is customer-provided
+        or made by an earlier step from the customer's goods. The last step always does:
+        it makes the inward order's finished good.
+        """
+        job_cards = self.get_inward_job_cards()
+        if not job_cards:
+            return frappe._dict(job_cards=[], goods_sent=set())
+
+        customer_goods_at, customer_steps = self.get_customer_steps(
+            {row.work_order: row.production_item for row in job_cards}
+        )
+        step_of = {row.name: (row.work_order, row.operation_row_id) for row in job_cards}
+        orders = frappe.get_all(
+            "Subcontracting Order Item",
+            filters={"job_card": ("in", list(step_of))},
+            fields=["parent", "job_card"],
+        )
+
+        return frappe._dict(
+            job_cards=[name for name, step in step_of.items() if step in customer_steps],
+            goods_sent={
+                (row.parent, item_code)
+                for row in orders
+                for item_code in customer_goods_at.get(step_of[row.job_card], ())
+            },
+        )
+
+    def get_inward_job_cards(self):
+        job_card = frappe.qb.DocType("Job Card")
+        work_order = frappe.qb.DocType("Work Order")
+
+        query = (
+            frappe.qb.from_(job_card)
+            .inner_join(work_order)
+            .on(job_card.work_order == work_order.name)
+            .select(
+                job_card.name,
+                job_card.work_order,
+                job_card.operation_row_id,
+                work_order.production_item,
+            )
+            .where(job_card.is_subcontracted == 1)
+            .where(IfNull(work_order.subcontracting_inward_order, "") != "")
+        )
+        if self.filters.company:
+            query = query.where(work_order.company == self.filters.company)
+
+        return query.run(as_dict=True)
+
+    def get_customer_steps(self, production_items):
+        """
+        The customer's goods known at each (Work Order, step), and the steps that make the customer's goods.
+        Customer-provided items are the customer's from the start; a step's output, once that step is done.
+        """
+        filters = {"parent": ("in", list(production_items))}
+        inputs = defaultdict(list)
+        customer_goods = defaultdict(set)
+        for row in frappe.get_all(
+            "Work Order Item",
+            filters=filters,
+            fields=["parent", "item_code", "operation", "operation_row_id", "is_customer_provided_item"],
+        ):
+            # like the Job Card, a row without a step ID belongs to the steps with its operation
+            inputs[(row.parent, row.operation_row_id or row.operation)].append(row)
+            if row.is_customer_provided_item:
+                customer_goods[row.parent].add(row.item_code)
+
+        customer_goods_at, customer_steps = {}, set()
+        for step in frappe.get_all(
+            "Work Order Operation",
+            filters=filters,
+            fields=["parent", "idx", "operation", "finished_good"],
+            order_by="parent, idx",
+        ):
+            key = (step.parent, step.idx)
+            goods = customer_goods[step.parent]
+            # all of them: a phantom kit's materials are sent with the step but belong to no step
+            customer_goods_at[key] = set(goods)
+
+            step_inputs = inputs[key] + inputs[(step.parent, step.operation)]
+            if (
+                any(row.item_code in goods for row in step_inputs)
+                or step.finished_good == production_items[step.parent]
+            ):
+                customer_steps.add(key)
+                if step.finished_good:
+                    goods.add(step.finished_good)
+
+        return customer_goods_at, customer_steps
 
     def get_query_with_common_filters(self, query, doc):
         """Apply common filters to the query."""
