@@ -128,28 +128,32 @@ class GSTReturnLog(GenerateGSTR1, FileGSTR1, Document):
         if not settings.is_gstr1_api_enabled(self.gstin):
             return False
 
-        # fetched first, and the status decides what is downloaded
-        if not self.filing_status or not self.filing_preference:
-            return True
-
-        if self.filing_status == "Filed":
-            if not self.filed:
-                return True
-
-        elif settings.compare_unfiled_data and not self.unfiled:
-            return True
-
+        logs = [self]
         month, year = cint(self.return_period[:2]), self.return_period[2:]
-        if self.filing_preference != "Quarterly" or month % 3:
-            return False
 
         # books of the quarter's last month read the filed data of the first two
-        for log_name in (f"GSTR1-{month - offset:02d}{year}-{self.gstin}" for offset in (1, 2)):
-            if not frappe.db.exists(DOCTYPE, log_name):
+        if self.filing_preference == "Quarterly" and month % 3 == 0:
+            logs += [
+                frappe.db.get_value(
+                    DOCTYPE,
+                    f"GSTR1-{month - offset:02d}{year}-{self.gstin}",
+                    ["filing_status", "filing_preference", "filed", "unfiled"],
+                    as_dict=True,
+                )
+                or frappe._dict()
+                for offset in (1, 2)
+            ]
+
+        for log in logs:
+            # fetched first, and the status decides what is downloaded
+            if not log.filing_status or not log.filing_preference:
                 return True
 
-            log = frappe.get_doc(DOCTYPE, log_name)
-            if not log.filed and log.is_sek_needed(settings):
+            if log.filing_status == "Filed":
+                if not log.filed:
+                    return True
+
+            elif settings.compare_unfiled_data and not log.unfiled:
                 return True
 
         return False
