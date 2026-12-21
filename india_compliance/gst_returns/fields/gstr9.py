@@ -190,10 +190,12 @@ TOTALS = {
     "8K": (("8E", "8F", "8J"), ()),
 }
 
-# row keys starting so: Tables 6 to 8 and 12 to 14 report tax only; Table 5 and 16A list supplies on which no tax
-# is payable, so the form has a taxable value column only
+# row keys starting so: Tables 6 to 8 and 12 to 14 report tax only
 TAX_ONLY_ROWS = ("6", "7", "8", "12", "13", "14")
-TAXABLE_ONLY_ROWS = ("5", "16A")
+# supplies on which no tax is payable: the form has a taxable value only, but for 5N, which adds Table 4
+TAXABLE_ONLY_ROWS = frozenset(
+    row.key for row in GSTR9_ROWS if row.key.startswith(("5", "16A")) and row.key != "5N"
+)
 
 # a difference is a check: with one side unknown it would show a gap that is not there
 DIFFERENCE_ROWS = frozenset(("6J", "8D", "8I"))

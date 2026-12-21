@@ -152,7 +152,10 @@ class TestGSTR9Books(IntegrationTestCase):
             rows, "4N", taxable_value=272335, igst_amount=48867.3, cgst_amount=76.5, sgst_amount=76.5
         )
         self.assertRow(rows, "5M", taxable_value=1023)
-        self.assertRow(rows, "5N", taxable_value=273358)
+        # 5N has the taxes of Table 4; the tax a reverse charge sale (5C) keeps in books is not in it
+        self.assertRow(
+            rows, "5N", taxable_value=273358, igst_amount=48867.3, cgst_amount=76.5, sgst_amount=76.5
+        )
         self.assertEqual(rows["4"][ItemField.TAXABLE_VALUE], rows["4N"][ItemField.TAXABLE_VALUE])
 
         # HSN as GSTR-1 builds it: every sale of the year but advances and 5C1, which is the operator's
@@ -227,12 +230,13 @@ class TestGSTR9Books(IntegrationTestCase):
         credit_note.save().submit()
 
     def assertRow(self, rows, key, **amounts):
-        # the form's columns: Tables 6 to 8 and 12 to 14 have tax only, Table 5 and 16A a taxable value only
+        # the form's columns: Tables 6 to 8 and 12 to 14 have tax only, Table 5 but 5N, and 16A,
+        # a taxable value only
         expected = {field: amounts.get(field, 0) for field in AMOUNT_FIELDS}
         if key.startswith(("6", "7", "8", "12", "13", "14")):
             expected[ItemField.TAXABLE_VALUE] = None
 
-        if key.startswith(("5", "16A")):
+        if key.startswith(("5", "16A")) and key != "5N":
             expected.update({field: None for field in AMOUNT_FIELDS if field != ItemField.TAXABLE_VALUE})
 
         self.assertEqual({field: rows[key][field] for field in AMOUNT_FIELDS}, expected, key)

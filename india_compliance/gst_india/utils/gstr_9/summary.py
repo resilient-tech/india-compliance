@@ -31,6 +31,10 @@ def get_summary(books):
             for field, name in fields.items():
                 totals[key][field] += flt(document[name])
 
+    # a reverse charge sale (5C) keeps its tax in books, which 5N must not add
+    for key in TAXABLE_ONLY_ROWS:
+        totals[key].update(dict.fromkeys(TAX_FIELDS, 0))
+
     # sub-totals and checks; a check needs both of its sides, a sub-total any one part
     for key, (added, subtracted) in TOTALS.items():
         has_parts = [part in filled for part in (*added, *subtracted)]
@@ -64,7 +68,7 @@ def get_summary_row(row, totals, filled, books):
     if row.key.startswith(TAX_ONLY_ROWS):
         summary_row[ItemField.TAXABLE_VALUE] = None
 
-    if row.key.startswith(TAXABLE_ONLY_ROWS):
+    if row.key in TAXABLE_ONLY_ROWS:
         summary_row.update(dict.fromkeys(TAX_FIELDS))
 
     return summary_row
