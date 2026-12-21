@@ -653,18 +653,35 @@ class AutoReconcile:
         if not self.is_reconciliation_enabled():
             return
 
-        gstins = self.get_gstins_with_valid_credentials()
+        for gstin in self.get_gstins_with_valid_credentials():
+            self.download_gst_returns_for_gstin(gstin)
 
-        for gstin in gstins:
-            for return_type in (ReturnType.GSTR2A, ReturnType.GSTR2B):
-                download_gstr(
-                    date_range=[
-                        self.inward_supply_from_date.strftime("%Y-%m-%d"),
-                        self.today.strftime("%Y-%m-%d"),
-                    ],
-                    company_gstin=gstin,
-                    return_type=return_type.value,
-                )
+    def download_gst_returns_for_gstin(self, gstin):
+        _check_gstr3b_status(gstin, format_period(self.today))
+
+        download_gstr(
+            date_range=[self.get_first_day_without_3b_filed(gstin), self.today],
+            company_gstin=gstin,
+            return_type=ReturnType.GSTR2A.value,
+            force=True,
+        )
+
+        for return_type in (ReturnType.GSTR2A, ReturnType.GSTR2B):
+            download_gstr(
+                date_range=[self.inward_supply_from_date, self.today],
+                company_gstin=gstin,
+                return_type=return_type.value,
+            )
+
+    def get_first_day_without_3b_filed(self, gstin):
+        company = get_party_for_gstin(gstin, "Company")
+        if not (last_filed_period := get_latest_3b_filed_period(company, gstin)):
+            return self.inward_supply_from_date
+
+        return max(
+            self.inward_supply_from_date,
+            add_to_date(period_to_date(last_filed_period[0]), months=1),
+        )
 
     def get_gstins_with_valid_credentials(self):
         valid_gstins = set()
