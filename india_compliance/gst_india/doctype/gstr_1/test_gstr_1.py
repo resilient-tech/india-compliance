@@ -251,6 +251,11 @@ class TestGSTR1(IntegrationTestCase):
         login.assert_not_called()
         portal.assert_not_called()
 
+        # no log for an earlier month
+        first_month_log.delete()
+        generate_after_new_invoice(quarter_end)
+        login.assert_called_once()
+
     @patch(
         "india_compliance.gst_india.doctype.gstr_1.gstr_1.get_gstr_1_return_status",
         return_value="Not Filed",
