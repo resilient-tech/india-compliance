@@ -8,6 +8,7 @@ from datetime import datetime
 import frappe
 from frappe.model.document import Document
 from frappe.utils import (
+    cint,
     get_datetime,
     get_datetime_str,
     get_last_day,
@@ -127,11 +128,29 @@ class GSTReturnLog(GenerateGSTR1, FileGSTR1, Document):
         if not settings.is_gstr1_api_enabled(self.gstin):
             return False
 
-        if not self.unfiled or self.filing_status != "Filed":
+        # fetched first, and the status decides what is downloaded
+        if not self.filing_status or not self.filing_preference:
             return True
 
-        if not self.filed:
+        if self.filing_status == "Filed":
+            if not self.filed:
+                return True
+
+        elif settings.compare_unfiled_data and not self.unfiled:
             return True
+
+        month, year = cint(self.return_period[:2]), self.return_period[2:]
+        if self.filing_preference != "Quarterly" or month % 3:
+            return False
+
+        # books of the quarter's last month read the filed data of the first two
+        for log_name in (f"GSTR1-{month - offset:02d}{year}-{self.gstin}" for offset in (1, 2)):
+            if not frappe.db.exists(DOCTYPE, log_name):
+                return True
+
+            log = frappe.get_doc(DOCTYPE, log_name)
+            if not log.filed and log.is_sek_needed(settings):
+                return True
 
         return False
 
