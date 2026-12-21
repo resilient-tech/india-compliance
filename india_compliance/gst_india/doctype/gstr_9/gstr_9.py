@@ -39,7 +39,7 @@ class GSTR9(Document):
         if filter_by not in (ITC_CLAIM_PERIOD, POSTING_DATE):
             frappe.throw(_("Filter By {0} is not supported").format(filter_by), title=_("Invalid Filter By"))
 
-        # the company comes from the page: one GSTIN can sit on addresses of more than one company
+        # both come from the page, and the books are read by both
         if company_gstin not in get_gstin_list(self.company):
             frappe.throw(
                 _("GSTIN {0} does not belong to Company {1}").format(company_gstin, self.company),
