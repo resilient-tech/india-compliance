@@ -1,7 +1,7 @@
 {
  "app": "india_compliance",
  "charts": [],
- "content": "[{\"id\":\"Xz6h3FH8sZ\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Pending e-Waybills\",\"col\":4}},{\"id\":\"5wHVnb2VB-\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Pending e-Invoices\",\"col\":4}},{\"id\":\"FT76_s4_M1\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Invoice Cancelled, e-Invoice Active\",\"col\":4}},{\"id\":\"bVd6Hbw3Yp\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"oN0FbtHAdc\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Reports and Masters</b></span>\",\"col\":12}},{\"id\":\"doCaNmtmY8\",\"type\":\"card\",\"data\":{\"card_name\":\"Sales and Purchase Reports\",\"col\":4}},{\"id\":\"Emy7VbsSYq\",\"type\":\"card\",\"data\":{\"card_name\":\"Logs\",\"col\":4}},{\"id\":\"2FUZmTJKVp\",\"type\":\"card\",\"data\":{\"card_name\":\"Other GST Reports\",\"col\":4}},{\"id\":\"PhR9LKvBdc\",\"type\":\"card\",\"data\":{\"card_name\":\"New Reports\",\"col\":4}},{\"id\":\"qJvQWGsC32\",\"type\":\"card\",\"data\":{\"card_name\":\"Masters\",\"col\":4}}]",
+ "content": "[{\"id\":\"Xz6h3FH8sZ\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Pending e-Waybills\",\"col\":4}},{\"id\":\"5wHVnb2VB-\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Pending e-Invoices\",\"col\":4}},{\"id\":\"FT76_s4_M1\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Invoice Cancelled, e-Invoice Active\",\"col\":4}},{\"id\":\"bVd6Hbw3Yp\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"oN0FbtHAdc\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Reports and Masters</b></span>\",\"col\":12}},{\"id\":\"doCaNmtmY8\",\"type\":\"card\",\"data\":{\"card_name\":\"Sales Reports\",\"col\":4}},{\"id\":\"pUrC4rdGh5\",\"type\":\"card\",\"data\":{\"card_name\":\"Purchase Reports\",\"col\":4}},{\"id\":\"rEtC4rdGh4\",\"type\":\"card\",\"data\":{\"card_name\":\"Tax Summaries\",\"col\":4}},{\"id\":\"Emy7VbsSYq\",\"type\":\"card\",\"data\":{\"card_name\":\"Returns and Reconciliation\",\"col\":4}},{\"id\":\"eInvC4rdG3\",\"type\":\"card\",\"data\":{\"card_name\":\"e-Invoice and e-Waybill\",\"col\":4}},{\"id\":\"2FUZmTJKVp\",\"type\":\"card\",\"data\":{\"card_name\":\"Other Reports\",\"col\":4}},{\"id\":\"iCaC4rdGh8\",\"type\":\"card\",\"data\":{\"card_name\":\"India Compliance Account\",\"col\":4}},{\"id\":\"qJvQWGsC32\",\"type\":\"card\",\"data\":{\"card_name\":\"Masters\",\"col\":4}}]",
  "creation": "2022-02-28 19:04:58.655348",
  "custom_blocks": [],
  "docstatus": 0,
@@ -15,97 +15,9 @@
  "links": [
   {
    "hidden": 0,
-   "is_query_report": 1,
-   "label": "GSTIN Status",
-   "link_count": 0,
-   "link_to": "GSTIN Status",
-   "link_type": "Report",
-   "onboard": 0,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
    "is_query_report": 0,
-   "label": "Other GST Reports",
-   "link_count": 4,
-   "link_type": "DocType",
-   "onboard": 0,
-   "type": "Card Break"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 1,
-   "label": "GST Balance",
-   "link_count": 0,
-   "link_to": "GST Balance",
-   "link_type": "Report",
-   "onboard": 0,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 1,
-   "label": "Audit Trail",
-   "link_count": 0,
-   "link_to": "Audit Trail",
-   "link_type": "Report",
-   "onboard": 0,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 1,
-   "label": "GST Advance Detail",
-   "link_count": 0,
-   "link_to": "GST Advance Detail",
-   "link_type": "Report",
-   "onboard": 0,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 1,
-   "label": "GSTIN Status",
-   "link_count": 0,
-   "link_to": "GSTIN Status",
-   "link_type": "Report",
-   "onboard": 0,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 0,
-   "label": "New Reports",
-   "link_count": 2,
-   "link_type": "DocType",
-   "onboard": 0,
-   "type": "Card Break"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 1,
-   "label": "GST Job Work Stock Movement",
-   "link_count": 0,
-   "link_to": "GST Job Work Stock Movement",
-   "link_type": "Report",
-   "onboard": 0,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 1,
-   "label": "India Compliance API Usage",
-   "link_count": 0,
-   "link_to": "India Compliance API Usage",
-   "link_type": "Report",
-   "onboard": 0,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 0,
-   "label": "Sales and Purchase Reports",
-   "link_count": 8,
+   "label": "Sales Reports",
+   "link_count": 3,
    "link_type": "DocType",
    "onboard": 0,
    "type": "Card Break"
@@ -123,12 +35,80 @@
   {
    "hidden": 0,
    "is_query_report": 1,
+   "label": "HSN-wise Summary of Outward Supplies",
+   "link_count": 0,
+   "link_to": "HSN-wise-summary of outward supplies",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "GST Advance Detail",
+   "link_count": 0,
+   "link_to": "GST Advance Detail",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Purchase Reports",
+   "link_count": 4,
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
    "label": "GST Purchase Register",
    "link_count": 0,
    "link_to": "GST Purchase Register",
    "link_type": "Report",
    "onboard": 0,
    "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "HSN-wise Summary of Inward Supplies",
+   "link_count": 0,
+   "link_to": "HSN-wise-summary of inward supplies",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Bill of Entry Summary",
+   "link_count": 0,
+   "link_to": "Bill of Entry Summary",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "ISD Invoice Register",
+   "link_count": 0,
+   "link_to": "ISD Invoice Register",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Tax Summaries",
+   "link_count": 5,
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Card Break"
   },
   {
    "hidden": 0,
@@ -153,9 +133,9 @@
   {
    "hidden": 0,
    "is_query_report": 1,
-   "label": "e-Invoice Summary",
+   "label": "GST Balance",
    "link_count": 0,
-   "link_to": "e-Invoice Summary",
+   "link_to": "GST Balance",
    "link_type": "Report",
    "onboard": 0,
    "type": "Link"
@@ -163,9 +143,9 @@
   {
    "hidden": 0,
    "is_query_report": 1,
-   "label": "HSN-wise Summary of Inward Supplies",
+   "label": "GSTR-3B Details",
    "link_count": 0,
-   "link_to": "HSN-wise-summary of inward supplies",
+   "link_to": "GSTR-3B Details",
    "link_type": "Report",
    "onboard": 0,
    "type": "Link"
@@ -173,9 +153,9 @@
   {
    "hidden": 0,
    "is_query_report": 1,
-   "label": "HSN-wise Summary of Outward Supplies",
+   "label": "Summary of ITC Availed",
    "link_count": 0,
-   "link_to": "HSN-wise-summary of outward supplies",
+   "link_to": "Summary of ITC Availed",
    "link_type": "Report",
    "onboard": 0,
    "type": "Link"
@@ -183,8 +163,8 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Masters",
-   "link_count": 0,
+   "label": "Returns and Reconciliation",
+   "link_count": 3,
    "link_type": "DocType",
    "onboard": 0,
    "type": "Card Break"
@@ -192,9 +172,9 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "HSN Code",
+   "label": "GST Inward Supply",
    "link_count": 0,
-   "link_to": "GST HSN Code",
+   "link_to": "GST Inward Supply",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -202,28 +182,9 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Logs",
-   "link_count": 5,
-   "link_type": "DocType",
-   "onboard": 0,
-   "type": "Card Break"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 0,
-   "label": "e-Waybill Log",
+   "label": "GSTR Import Log",
    "link_count": 0,
-   "link_to": "e-Waybill Log",
-   "link_type": "DocType",
-   "onboard": 0,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 0,
-   "label": "e-Invoice Log",
-   "link_count": 0,
-   "link_to": "e-Invoice Log",
+   "link_to": "GSTR Import Log",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -241,10 +202,97 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "GST Inward Supply",
-   "link_count": 0,
-   "link_to": "GST Inward Supply",
+   "label": "e-Invoice and e-Waybill",
+   "link_count": 3,
    "link_type": "DocType",
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "e-Invoice Summary",
+   "link_count": 0,
+   "link_to": "e-Invoice Summary",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "e-Invoice Log",
+   "link_count": 0,
+   "link_to": "e-Invoice Log",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "e-Waybill Log",
+   "link_count": 0,
+   "link_to": "e-Waybill Log",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Other Reports",
+   "link_count": 3,
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "GST Job Work Stock Movement",
+   "link_count": 0,
+   "link_to": "GST Job Work Stock Movement",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "GSTIN Status",
+   "link_count": 0,
+   "link_to": "GSTIN Status",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Audit Trail",
+   "link_count": 0,
+   "link_to": "Audit Trail",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "India Compliance Account",
+   "link_count": 2,
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "India Compliance API Usage",
+   "link_count": 0,
+   "link_to": "India Compliance API Usage",
+   "link_type": "Report",
    "onboard": 0,
    "type": "Link"
   },
@@ -257,9 +305,48 @@
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Masters",
+   "link_count": 3,
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "HSN Code",
+   "link_count": 0,
+   "link_to": "GST HSN Code",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "GSTIN",
+   "link_count": 0,
+   "link_to": "GSTIN",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "PAN",
+   "link_count": 0,
+   "link_to": "PAN",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
   }
  ],
- "modified": "2026-01-12 17:09:51.606358",
+ "modified": "2026-12-21 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "GST India",
  "name": "GST India",
