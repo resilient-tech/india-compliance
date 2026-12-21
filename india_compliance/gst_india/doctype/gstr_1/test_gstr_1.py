@@ -245,6 +245,8 @@ class TestGSTR1(IntegrationTestCase):
         login.assert_called_once()
         self.assertTrue(first_month_log.reload().filed)
 
+        # logs older than the field have no filing preference
+        first_month_log.db_set("filing_preference", None)
         generate_after_new_invoice(quarter_end)
         login.assert_not_called()
         portal.assert_not_called()

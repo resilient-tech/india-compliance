@@ -145,6 +145,10 @@ class GSTReturnLog(GenerateGSTR1, FileGSTR1, Document):
             ]
 
         for log in logs:
+            # only the filed data is read from an earlier month
+            if log is not self and log.filed:
+                continue
+
             # fetched first, and the status decides what is downloaded
             if not log.filing_status or not log.filing_preference:
                 return True
