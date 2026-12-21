@@ -8,11 +8,12 @@ from datetime import datetime
 import frappe
 from frappe.model.document import Document
 from frappe.utils import (
-    cint,
     get_datetime,
     get_datetime_str,
     get_last_day,
     get_link_to_form,
+    get_quarter_ending,
+    get_quarter_start,
     get_user_display_id,
     getdate,
 )
@@ -23,7 +24,7 @@ from india_compliance.gst_india.doctype.gst_return_log.generate_gstr_1 import (
     FileGSTR1,
     GenerateGSTR1,
 )
-from india_compliance.gst_india.utils import get_party_for_gstin
+from india_compliance.gst_india.utils import get_party_for_gstin, get_periods_between_dates
 
 DOCTYPE = "GST Return Log"
 
@@ -125,24 +126,26 @@ class GSTReturnLog(GenerateGSTR1, FileGSTR1, Document):
             self.remove_json_for("unfiled")
 
     def is_sek_needed(self, settings=None):
+        from india_compliance.gst_india.utils.itc_claim import period_to_date
+
         if not settings.is_gstr1_api_enabled(self.gstin):
             return False
 
         logs = [self]
-        month, year = cint(self.return_period[:2]), self.return_period[2:]
+        period_end = period_to_date(self.return_period, "last")
 
         # books of the quarter's last month read the filed data of the first two
-        if self.filing_preference == "Quarterly" and month % 3 == 0:
-            logs += [
-                frappe.db.get_value(
+        if self.filing_preference == "Quarterly" and period_end == get_quarter_ending(period_end):
+            quarter_periods = get_periods_between_dates(get_quarter_start(period_end), period_end)
+
+            for period in quarter_periods[:2]:
+                log = frappe.db.get_value(
                     DOCTYPE,
-                    f"GSTR1-{month - offset:02d}{year}-{self.gstin}",
+                    f"GSTR1-{period}-{self.gstin}",
                     ["filing_status", "filing_preference", "filed", "unfiled"],
                     as_dict=True,
                 )
-                or frappe._dict()
-                for offset in (1, 2)
-            ]
+                logs.append(log or frappe._dict())
 
         for log in logs:
             # only the filed data is read from an earlier month
