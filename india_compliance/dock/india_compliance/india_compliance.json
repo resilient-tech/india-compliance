@@ -1,0 +1,31 @@
+{
+ "app": "india_compliance",
+ "creation": "2026-12-21 12:00:00.000000",
+ "docstatus": 0,
+ "doctype": "Dock",
+ "idx": 0,
+ "items": [
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "receipt-indian-rupee",
+   "link_to": "GST India",
+   "link_type": "Sidebar",
+   "title": "GST India"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "landmark",
+   "link_to": "Income Tax India",
+   "link_type": "Sidebar",
+   "title": "Income Tax India"
+  }
+ ],
+ "modified": "2026-12-21 12:00:00.000000",
+ "modified_by": "Administrator",
+ "name": "india_compliance",
+ "owner": "Administrator",
+ "standard": 1,
+ "user": ""
+}
