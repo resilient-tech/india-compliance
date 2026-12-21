@@ -59,6 +59,12 @@ TURNOVER_SHEET = "10 to 13 PY trans in current FY"
 TURNOVER_LABEL = "total turnover"
 TURNOVER_PARTS = (("5N", "10"), ("11",))
 
+# Table 14 has a row for each tax; its payable is the tax of 10 less 11
+DIFFERENTIAL_SHEET = "14 Differential tax"
+DIFFERENTIAL_ROWS = {"A": ItemField.IGST, "B": ItemField.CGST, "C": ItemField.SGST, "D": ItemField.CESS}
+DIFFERENTIAL_PAYABLE_COLUMN = 4
+DIFFERENTIAL_PARTS = (("10",), ("11",))
+
 
 def goods_only(field):
     """Services (HSN 99) leave the column blank, as the tool checks (Validate_T17)."""
@@ -196,7 +202,7 @@ class GSTR9Exporter(GovReturnExporter):
         "Read Me FY 25-26": NOT_FILLED,
         HOME_SHEET: NOT_FILLED,  # GSTIN and year only, in fill_readme
         "9 Tax Paid": NOT_FILLED,  # tax paid comes from the filed GSTR-3B, not books
-        "14 Differential tax": NOT_FILLED,  # differential tax is worked out on the portal against filed returns
+        DIFFERENTIAL_SHEET: NOT_FILLED,  # payable is a formula, in _fill_formula_totals; tax paid is not in books
         "15 Demand & Refunds": NOT_FILLED,  # demands and refunds are not in books
         "Master": NOT_FILLED,  # the tool's dropdown lists
     }
@@ -281,6 +287,11 @@ class GSTR9Exporter(GovReturnExporter):
             if normalize_label(ws.cell(row, DESCRIPTION_COLUMN).value).startswith(TURNOVER_LABEL)
         )
         self._set_formula(ws, row, self.cells["10"][2], TURNOVER_PARTS)
+
+        ws = self.excel.wb[DIFFERENTIAL_SHEET]
+        for row in range(1, ws.max_row + 1):
+            if field := DIFFERENTIAL_ROWS.get(self._code(ws, row)):
+                self._set_formula(ws, row, {field: DIFFERENTIAL_PAYABLE_COLUMN}, DIFFERENTIAL_PARTS)
 
     def _set_formula(self, ws, row, columns, parts):
         added, subtracted = parts

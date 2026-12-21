@@ -96,6 +96,11 @@ class TestGSTR9Export(IntegrationTestCase):
             workbook["5 Outward"]["D21"].value,
             "='4 Outward'!F21+'5 Outward'!D20-'4 Outward'!F13-'4 Outward'!F14",
         )
+        # 5N has the taxes too, as Table 4's sales are in it
+        self.assertEqual(
+            workbook["5 Outward"]["G21"].value,
+            "='4 Outward'!I21+'5 Outward'!G20-'4 Outward'!I13-'4 Outward'!I14",
+        )
         self.assertEqual(workbook["7 ITC Rev"]["D18"].value, "='6 ITC availed'!E30-'7 ITC Rev'!D17")
         # 7I counts 7E, as the portal does
         self.assertEqual(
@@ -113,6 +118,15 @@ class TestGSTR9Export(IntegrationTestCase):
         self.assertEqual(
             turnover["D10"].value,
             "='5 Outward'!D21+'10 to 13 PY trans in current FY'!D6-'10 to 13 PY trans in current FY'!D7",
+        )
+        # 14: tax payable on 10 less 11, one tax a row (A to D); interest and the tax paid are not in books
+        self.assertEqual(
+            [workbook["14 Differential tax"].cell(row, 4).value for row in range(6, 11)],
+            [
+                f"='10 to 13 PY trans in current FY'!{column}6-'10 to 13 PY trans in current FY'!{column}7"
+                for column in ("G", "E", "F", "H")
+            ]
+            + [0],
         )
 
         hsn = workbook["17 HSN Outward"]
