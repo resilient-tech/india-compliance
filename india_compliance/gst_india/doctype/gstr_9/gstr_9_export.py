@@ -24,7 +24,12 @@ from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
 from india_compliance.gst_india.doctype.gstr_9.gstr_9 import DOCTYPE, get_log_name
 from india_compliance.gst_india.utils import validate_gstin_permission
 from india_compliance.gst_returns.fields.gstr1 import DocField, ItemField
-from india_compliance.gst_returns.fields.gstr9 import HSN_INWARD_ROW, HSN_OUTWARD_ROW, TOTALS
+from india_compliance.gst_returns.fields.gstr9 import (
+    DIFFERENCE_ROWS,
+    HSN_INWARD_ROW,
+    HSN_OUTWARD_ROW,
+    TOTALS,
+)
 
 # the tool's macros read the GSTIN and the year here (start_row_home, fixed_col_home)
 HOME_SHEET = "Home"
@@ -49,7 +54,7 @@ DESCRIPTION_COLUMN = 3
 DESCRIPTIONS = {"7H": "Other reversals"}
 
 # totals the tool's macros work out, so our copy, which has no macros, gets them as formulas of the form's sums
-FORMULA_TOTALS = {key: TOTALS[key] for key in ("5N", "7J")}
+FORMULA_TOTALS = {key: TOTALS[key] for key in ("5N", "6A", "7J", "8B", "8H")}
 TURNOVER_SHEET = "10 to 13 PY trans in current FY"
 TURNOVER_LABEL = "total turnover"
 TURNOVER_PARTS = (("5N", "10"), ("11",))
@@ -250,10 +255,23 @@ class GSTR9Exporter(GovReturnExporter):
                 ws.cell(row, DESCRIPTION_COLUMN).value = DESCRIPTIONS[key]
 
     def _fill_formula_totals(self):
+        # the tool's 7I takes 7E off again, against its own label (Sum of A to H); the portal's 7I counts it
+        ws, row, columns = self.cells["7I"]
+        for column in columns.values():
+            cell = ws.cell(row, column)
+            cell.value = cell.value.removesuffix(f"-{cell.column_letter}{self.cells['7E'][1]}")
+
         for key, parts in FORMULA_TOTALS.items():
             ws, row, columns = self.cells[key]
             fields = [field for field in columns if self._amount(key, field) is not None]
             self._set_formula(ws, row, {field: columns[field] for field in fields}, parts)
+
+        # a check books have one side of stays blank, as on the page: 8D needs the portal's 8A
+        for key in DIFFERENCE_ROWS:
+            ws, row, columns = self.cells[key]
+            for field, column in columns.items():
+                if self._amount(key, field) is None:
+                    ws.cell(row, column).value = None
 
         # the turnover row has no code: it is found by its description
         ws = self.excel.wb[TURNOVER_SHEET]
@@ -267,15 +285,18 @@ class GSTR9Exporter(GovReturnExporter):
     def _set_formula(self, ws, row, columns, parts):
         added, subtracted = parts
         for field, column in columns.items():
-            terms = [f"+{ref}" for key in added if (ref := self._cell_ref(key, field))]
-            terms += [f"-{ref}" for key in subtracted if (ref := self._cell_ref(key, field))]
+            terms = [f"+{ref}" for key in added for ref in self._cell_refs(key, field)]
+            terms += [f"-{ref}" for key in subtracted for ref in self._cell_refs(key, field)]
             if terms:
                 ws.cell(row, column).value = "=" + "".join(terms).removeprefix("+")
 
-    def _cell_ref(self, key, field):
+    def _cell_refs(self, key, field):
+        # the tool has no 6B to 6E row, only one for each of its Types
+        if key not in self.cells:
+            return [ref for part in TOTALS[key][0] for ref in self._cell_refs(part, field)]
+
         ws, row, columns = self.cells[key]
-        if field in columns:
-            return f"'{ws.title}'!{get_column_letter(columns[field])}{row}"
+        return [f"'{ws.title}'!{get_column_letter(columns[field])}{row}"] if field in columns else []
 
     @classmethod
     def read_table(cls, ws, codes):

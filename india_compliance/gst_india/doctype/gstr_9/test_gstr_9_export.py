@@ -86,7 +86,6 @@ class TestGSTR9Export(IntegrationTestCase):
         self.assertEqual(table4["F15"].value, "=SUM(F7:F14)")
         self.assertEqual((table4["F9"].value, table4["G9"].value, table4["I9"].value), (0, None, 0))
         self.assertIsNone(workbook["5 Outward"]["E7"].value)
-        self.assertIsNone(workbook["6 ITC availed"]["E7"].value)
 
         # a row the tool asks to describe gets a description it accepts
         self.assertEqual(workbook["7 ITC Rev"]["C16"].value, "Other reversals")
@@ -98,6 +97,18 @@ class TestGSTR9Export(IntegrationTestCase):
             "='4 Outward'!F21+'5 Outward'!D20-'4 Outward'!F13-'4 Outward'!F14",
         )
         self.assertEqual(workbook["7 ITC Rev"]["D18"].value, "='6 ITC availed'!E30-'7 ITC Rev'!D17")
+        # 7I counts 7E, as the portal does
+        self.assertEqual(
+            [workbook["7 ITC Rev"][cell].value for cell in ("D17", "G17")], ["=SUM(D7:D16)", "=SUM(G7:G16)"]
+        )
+        # 6A, 8B and 8H add up the Type rows of Table 6, so 6J and 8I to 8K show no difference
+        table6, table8 = workbook["6 ITC availed"], workbook["8 Other ITC"]
+        self.assertTrue(table6["E7"].value.startswith("='6 ITC availed'!E8+'6 ITC availed'!E10+"))
+        self.assertEqual(table8["D8"].value, "='6 ITC availed'!E10+'6 ITC availed'!E11+'6 ITC availed'!E12")
+        self.assertEqual(table8["F14"].value, "='6 ITC availed'!G19+'6 ITC availed'!G20")
+        # 8D needs 8A, which only the portal has
+        self.assertIsNone(table8["D10"].value)
+
         turnover = workbook["10 to 13 PY trans in current FY"]
         self.assertEqual(
             turnover["D10"].value,
