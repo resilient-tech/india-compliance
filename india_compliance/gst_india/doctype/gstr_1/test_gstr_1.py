@@ -197,10 +197,21 @@ class TestGSTR1(IntegrationTestCase):
         portal.assert_not_called()
         self.assertTrue(log.get_json_for("reconcile"))
 
+        # uploaded is not filed yet
+        log.db_set("filing_status", "Uploaded")
+        log = generate_after_new_invoice()
+        login.assert_not_called()
+        portal.assert_not_called()
+
         # sync
         gstr1.sync_with_gstn("unfiled")
         login.assert_called_once()
         portal.assert_called()
+
+        # status decides what is downloaded
+        log.db_set("filing_status", None)
+        log = generate_after_new_invoice()
+        login.assert_called_once()
 
         # filed on the portal, only draft data saved
         log.db_set("filing_status", "Filed")
@@ -238,8 +249,27 @@ class TestGSTR1(IntegrationTestCase):
         login.assert_not_called()
         portal.assert_not_called()
 
+        # first month reads no earlier month
+        gstr1.month_or_quarter = MONTHS[quarter_end.month - 3]
+        generate_after_new_invoice(get_quarter_start(quarter_end))
+        login.assert_not_called()
+        portal.assert_not_called()
+        gstr1.month_or_quarter = MONTHS[quarter_end.month - 1]
+
         first_month = f"{quarter_end.month - 2:02d}{quarter_end.year}"
         first_month_log = frappe.get_doc("GST Return Log", f"GSTR1-{first_month}-{self.company_gstin}")
+
+        # blank preference is fetched from the portal
+        first_month_log.db_set("filing_preference", None)
+        with patch(
+            "india_compliance.gst_india.doctype.gst_return_log.generate_gstr_1.get_and_update_filing_preference",
+            return_value="Quarterly",
+        ):
+            generate_after_new_invoice(quarter_end)
+        login.assert_called_once()
+
+        first_month_log.reload()
+        first_month_log.db_set("filing_preference", "Quarterly")
         first_month_log.db_set("filing_status", "Filed")
         generate_after_new_invoice(quarter_end)
         login.assert_called_once()
