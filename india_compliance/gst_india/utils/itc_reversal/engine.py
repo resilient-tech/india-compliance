@@ -71,7 +71,7 @@ def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
             ),
             2,
         )
-        return min(unpaid / invoice_value, 1) if invoice_value else 0
+        return max(min(unpaid / invoice_value, 1), 0) if invoice_value else 0
 
     ratio_at_day_180 = unpaid_ratio(getdate(day_180))
     ratio_now = unpaid_ratio(report.month_end)
