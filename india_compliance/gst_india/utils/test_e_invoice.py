@@ -10,6 +10,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase, change_settings
 from frappe.utils import add_to_date, get_datetime, getdate, now_datetime
 from frappe.utils.data import format_date
+from erpnext.accounts.doctype.account.test_account import create_account
 from erpnext.controllers.sales_and_purchase_return import make_return_doc
 
 from india_compliance.exceptions import GSPServerError
@@ -165,6 +166,26 @@ class TestEInvoice(FrappeTestCase):
             test_data.get("request_data"),
             EInvoiceData(si).get_data(),
         )
+
+        # USD invoice on a USD receivable: amount due still goes in INR
+        si = create_sales_invoice(
+            **test_data.get("kwargs"),
+            currency="USD",
+            conversion_rate=100,
+            debit_to=create_account(
+                account_name="Debtors USD",
+                account_type="Receivable",
+                parent_account="Accounts Receivable - _TIRC",
+                company="_Test Indian Registered Company",
+                account_currency="USD",
+            ),
+            # as the form sets it with Debit To; v14 server sets it only after the totals
+            party_account_currency="USD",
+            qty=10,
+            do_not_submit=True,
+        )
+        self.assertEqual(si.outstanding_amount, 1000)
+        self.assertEqual(EInvoiceData(si).get_data()["PayDtls"]["PaymtDue"], 100000)
 
     @change_settings("GST Settings", {"sandbox_mode": 1})
     def test_e_invoice_ship_to_gstin_in_sandbox(self):
