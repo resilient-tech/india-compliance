@@ -170,12 +170,7 @@ def get_rows_for_period_basis(rows, period_basis):
 
 
 def leave_out_ignored(rows):
-    for row in rows:
-        if row["is_ignored"]:
-            row["amounts"][REVERSAL_REQUIRED] = dict.fromkeys(row["amounts"][REVERSAL_REQUIRED], 0)
-            row["totals"][REVERSAL_REQUIRED] = 0
-
-    return [row for row in rows if any(row["totals"].values())]
+    return [row for row in rows if not row["is_ignored"]]
 
 
 def get_summary(rows):
