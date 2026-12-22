@@ -128,10 +128,11 @@ class TestGSTReturnLog(FrappeTestCase):
     def test_portal_system_failure_stops_gstr1_download(self):
         """A failed section must not be saved as a section without documents."""
         log = get_gst_return_log(f"GSTR1-062099-{self.GSTIN}", filing_preference="Monthly")
+        queued_request = frappe.generate_hash(length=10)
 
         def portal_response(api, action=None, **kwargs):
             if action == "B2B":
-                return frappe._dict(token="queued-b2b", est=1)
+                return frappe._dict(token=queued_request, est=1)
 
             error_code = "RET12501" if action == "CDNR" else "RET13510"
             response = frappe._dict(
@@ -149,7 +150,7 @@ class TestGSTReturnLog(FrappeTestCase):
             download_gstr1_json_data(log)
 
         self.assertFalse(log.unfiled)
-        self.assertFalse(frappe.db.exists("GSTR Import Log", {"request_id": "queued-b2b"}))
+        self.assertFalse(frappe.db.exists("GSTR Import Log", {"request_id": queued_request}))
 
     def test_reconcile_compares_amounts_the_portal_sent_as_null(self):
         """An amount can be None or missing. Books value must still show as a mismatch."""
