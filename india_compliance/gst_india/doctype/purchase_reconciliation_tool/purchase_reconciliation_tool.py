@@ -653,17 +653,25 @@ class AutoReconcile:
         if not self.is_reconciliation_enabled():
             return
 
-        for gstin in self.get_gstins_with_valid_credentials():
-            for return_type, from_date in (
-                (ReturnType.GSTR2A, self.get_first_day_without_3b_filed(gstin)),
-                (ReturnType.GSTR2B, self.inward_supply_from_date),
-            ):
+        gstins = self.get_gstins_with_valid_credentials()
+
+        for gstin in gstins:
+            # suppliers keep adding bills to 2A until 3B is filed
+            download_gstr(
+                date_range=[self.get_first_day_without_3b_filed(gstin), self.today],
+                company_gstin=gstin,
+                return_type=ReturnType.GSTR2A.value,
+                force=True,
+            )
+
+            for return_type in (ReturnType.GSTR2A, ReturnType.GSTR2B):
                 download_gstr(
-                    date_range=[from_date, self.today],
+                    date_range=[
+                        self.inward_supply_from_date.strftime("%Y-%m-%d"),
+                        self.today.strftime("%Y-%m-%d"),
+                    ],
                     company_gstin=gstin,
                     return_type=return_type.value,
-                    # suppliers keep adding bills to 2A, unlike 2B
-                    force=return_type == ReturnType.GSTR2A,
                 )
 
     def get_first_day_without_3b_filed(self, gstin):
