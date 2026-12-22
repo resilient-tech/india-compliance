@@ -24,7 +24,7 @@ from india_compliance.gst_india.doctype.gst_return_log.generate_gstr_1 import (
     FileGSTR1,
     GenerateGSTR1,
 )
-from india_compliance.gst_india.utils import get_party_for_gstin, get_periods_between_dates
+from india_compliance.gst_india.utils import get_party_for_gstin, get_periods_between_dates, period_to_date
 
 DOCTYPE = "GST Return Log"
 
@@ -126,8 +126,6 @@ class GSTReturnLog(GenerateGSTR1, FileGSTR1, Document):
             self.remove_json_for("unfiled")
 
     def is_sek_needed(self, settings=None):
-        from india_compliance.gst_india.utils.itc_claim import period_to_date
-
         if not settings.is_gstr1_api_enabled(self.gstin):
             return False
 
