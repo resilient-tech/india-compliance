@@ -8,12 +8,8 @@ import time_machine
 from erpnext.accounts.doctype.account.test_account import create_account
 from erpnext.controllers.sales_and_purchase_return import make_return_doc
 from frappe.desk.notifications import get_open_count
-<<<<<<< HEAD
-from frappe.tests.utils import FrappeTestCase, change_settings
-=======
 from frappe.modules.patch_handler import get_patches_from_app
-from frappe.tests import IntegrationTestCase, change_settings
->>>>>>> 4577c24 (fix(e-invoice): keep opening and same-GSTIN invoices out of the pending list)
+from frappe.tests.utils import FrappeTestCase, change_settings
 from frappe.utils import add_to_date, get_datetime, getdate, now_datetime
 from frappe.utils.data import format_date
 from responses import matchers
