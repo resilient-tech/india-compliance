@@ -39,6 +39,8 @@ ACTIONS = {
     REVERSAL_REQUIRED: (REVERSAL_VOUCHER_TYPE, "credit_in_account_currency"),
     RECLAIM_AVAILABLE: (RECLAIM_VOUCHER_TYPE, "debit_in_account_currency"),
 }
+# posting is one request and about 27 ms an invoice, so this stays well inside the 120s timeout
+POSTING_LIMIT = 1000
 
 
 class ITCReversalandReclaim(Document):
@@ -51,7 +53,7 @@ def get_report(
 ) -> dict:
     frappe.has_permission(DOCTYPE, "read", throw=True)
     report = get_report_context(company, company_gstin, month, year, period_basis)
-    result = {"filing_status": report.filing_status}
+    result = {"filing_status": report.filing_status, "posting_limit": POSTING_LIMIT}
 
     if is_job_enqueued(report.job_id):
         result["generation_status"] = "In Process"
@@ -195,6 +197,12 @@ def create_journal_entry(
     invoices = frappe.parse_json(invoices)
     if not invoices:
         frappe.throw(_("Select at least one invoice"))
+
+    if len(invoices) > POSTING_LIMIT:
+        frappe.throw(
+            _("Up to {0} invoices can be posted at a time").format(POSTING_LIMIT),
+            title=_("Too Many Invoices"),
+        )
 
     frappe.has_permission(DOCTYPE, "write", throw=True)
     frappe.has_permission("Journal Entry", "create", throw=True)
