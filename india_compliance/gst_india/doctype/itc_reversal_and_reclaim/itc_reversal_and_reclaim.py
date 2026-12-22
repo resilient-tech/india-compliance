@@ -277,7 +277,9 @@ def make_journal_entry(report, category, row, reversal_account, posting_date):
             "company": report.company,
             "company_gstin": report.company_gstin,
             "posting_date": posting_date,
-            "user_remark": remark.format(row["purchase_invoice"], _(report.month), report.year),
+            # ERPNext's own remark reads like a payment against the bill
+            "custom_remark": 1,
+            "remark": remark.format(row["purchase_invoice"], _(report.month), report.year),
         }
     )
     if voucher_type == REVERSAL_VOUCHER_TYPE:

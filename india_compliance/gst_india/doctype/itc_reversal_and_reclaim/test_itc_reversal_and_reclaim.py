@@ -149,7 +149,7 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
         with time_machine.travel("2025-08-05", tick=False):
             [reversal] = self.post("July", REVERSAL_REQUIRED, invoice, "2025-07-31")
             self.assertEqual(
-                frappe.db.get_value("Journal Entry", reversal, "user_remark"),
+                frappe.db.get_value("Journal Entry", reversal, "remark"),
                 f"ITC reversed under Rule 37(1) of the CGST Rules, 2017 for Purchase Invoice {invoice.name}, not paid within 180 days of the invoice date, as per ITC Reversal and Reclaim for July 2025",
             )
             self.assertEqual(
@@ -170,9 +170,15 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
                 frappe.ValidationError, self.post, "July", RECLAIM_AVAILABLE, invoice, "2025-07-31"
             )
             with gstr_3b_filed_on_portal(self.gstin, "082025"):
-                self.post("August", RECLAIM_AVAILABLE, invoice, "2025-08-31")
+                [reclaim] = self.post("August", RECLAIM_AVAILABLE, invoice, "2025-08-31")
 
             self.assertEqual(self.summary("August")[ALREADY_RECLAIMED]["total"], 9)
+            self.assertEqual(
+                set(frappe.get_all("GL Entry", {"voucher_no": reclaim}, pluck="remarks")),
+                {
+                    f"ITC reclaimed under Rule 37(2) of the CGST Rules, 2017 for Purchase Invoice {invoice.name}, paid to the supplier after the reversal, as per ITC Reversal and Reclaim for August 2025"
+                },
+            )
 
     def test_create_journal_entry_rejects_invalid_input(self):
         """Entries post outside the report month, with no invoice, or against a GST, foreign-currency or Payable account."""
