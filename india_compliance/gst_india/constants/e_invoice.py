@@ -9,3 +9,5 @@ ITEM_LIMIT = 1000
 
 # Law: NIC e-invoice API v1.03, release note dt 18.11.2026
 E_INVOICE_FROM_PI_START_DATE = "2026-12-15"
+
+E_INVOICE_DOCTYPES = ("Sales Invoice", "Purchase Invoice")

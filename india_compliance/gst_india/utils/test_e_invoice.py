@@ -13,6 +13,9 @@ from erpnext.controllers.sales_and_purchase_return import make_return_doc
 
 from india_compliance.gst_india.api_classes.base import BASE_URL
 from india_compliance.gst_india.constants import SHIP_TO_GSTIN_APPLICABLE_DATE
+from india_compliance.gst_india.doctype.gst_settings.gst_settings import (
+    update_e_invoice_status,
+)
 from india_compliance.gst_india.utils import load_doc
 from india_compliance.gst_india.utils.e_invoice import (
     EInvoiceData,
@@ -28,6 +31,7 @@ from india_compliance.gst_india.utils.tests import (
     create_purchase_invoice,
     create_sales_invoice,
 )
+from india_compliance.patches.v14 import set_e_invoice_from_pi_applicable_from
 
 
 class TestEInvoice(FrappeTestCase):
@@ -986,6 +990,72 @@ class TestEInvoice(FrappeTestCase):
         )
         self.assertEqual(si.einvoice_status, "Pending")
 
+    def test_status_job_covers_self_invoices(self):
+        gst_settings = frappe.get_doc("GST Settings")
+        self.addCleanup(
+            frappe.db.set_single_value,
+            "GST Settings",
+            {
+                "enable_e_invoice": 1,
+                "e_invoice_from_pi_applicable_from": gst_settings.e_invoice_from_pi_applicable_from,
+                "apply_e_invoice_only_for_selected_companies": 0,
+            },
+        )
+
+        pi = create_purchase_invoice(
+            **self.e_invoice_test_data.rcm_domestic.get("kwargs")
+        )
+        si = create_sales_invoice(
+            customer_address="_Test Registered Customer-Billing", is_in_state=True
+        )
+        for invoice in (pi, si):
+            self.assertEqual(get_einvoice_status(invoice), "Pending")
+
+        # upgrade: a self-invoice submitted before this update has no status yet
+        frappe.db.set_value(pi.doctype, pi.name, "einvoice_status", "")
+        frappe.db.set_single_value(
+            "GST Settings", "e_invoice_from_pi_applicable_from", None
+        )
+        set_e_invoice_from_pi_applicable_from.execute()
+        self.assertEqual(get_einvoice_status(pi), "Pending")
+
+        # a later Purchase Invoice date takes it back (GST Settings queues this job)
+        frappe.db.set_single_value(
+            "GST Settings", "e_invoice_from_pi_applicable_from", "2045-05-18"
+        )
+        update_e_invoice_status()
+        self.assertEqual(get_einvoice_status(pi), "Not Applicable")
+        self.assertEqual(get_einvoice_status(si), "Pending")
+
+        frappe.db.set_single_value(
+            "GST Settings", "e_invoice_from_pi_applicable_from", "2021-01-01"
+        )
+        update_e_invoice_status(doctypes=("Purchase Invoice",))
+        self.assertEqual(get_einvoice_status(pi), "Pending")
+
+        # per company: another company's later date leaves this one alone
+        gst_settings.reload()
+        gst_settings.apply_e_invoice_only_for_selected_companies = 1
+        gst_settings.set(
+            "e_invoice_applicable_companies",
+            [
+                {"company": pi.company, "applicable_from": "2021-01-01"},
+                {
+                    "company": "_Test Indian Unregistered Company",
+                    "applicable_from": "2045-05-18",
+                },
+            ],
+        )
+        gst_settings.save()
+        update_e_invoice_status()
+        for invoice in (pi, si):
+            self.assertEqual(get_einvoice_status(invoice), "Pending")
+
+        frappe.db.set_single_value("GST Settings", "enable_e_invoice", 0)
+        update_e_invoice_status()
+        for invoice in (pi, si):
+            self.assertEqual(get_einvoice_status(invoice), "Not Applicable")
+
     def test_e_invoice_from_pi_applicable_from_is_prefilled(self):
         settings = frappe.get_doc("GST Settings")
         settings.e_invoice_applicable_from = "2021-01-01"
@@ -1107,3 +1177,7 @@ def update_dates_for_test_data(test_data):
                 response_result[k] = now_datetime().strftime("%d/%m/%Y %I:%M:%S %p")
             elif k == "CancelDate":
                 response_result[k] = current_datetime
+
+
+def get_einvoice_status(invoice):
+    return frappe.db.get_value(invoice.doctype, invoice.name, "einvoice_status")
