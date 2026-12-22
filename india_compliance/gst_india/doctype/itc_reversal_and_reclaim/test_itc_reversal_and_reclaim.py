@@ -2,6 +2,7 @@ import frappe
 import time_machine
 from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
 from frappe.core.doctype.file.utils import find_file_by_url
+from frappe.permissions import add_user_permission
 from frappe.tests import IntegrationTestCase
 
 from india_compliance.gst_india.doctype.itc_reversal_and_reclaim.itc_reversal_and_reclaim import (
@@ -105,19 +106,10 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
     def test_report_file_is_kept_from_other_users(self):
         """Another user's file with the report's key is overwritten, or the report file is readable by them."""
         self.make_invoice()
-        if not frappe.db.exists("User", USER):
-            frappe.get_doc(
-                {
-                    "doctype": "User",
-                    "email": USER,
-                    "first_name": "ITC File",
-                    "send_welcome_email": 0,
-                    "roles": [{"role": "Accounts User"}],
-                }
-            ).insert(ignore_permissions=True)
+        user = self.make_user()
 
         data_key = get_report_context(COMPANY, self.gstin, "September", "2025").data_key
-        with self.set_user(USER):
+        with self.set_user(user):
             planted_file = frappe.get_doc(
                 {
                     "doctype": "File",
@@ -135,7 +127,7 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
         self.assertEqual(planted_file.get_content(), "x")
 
         report_file = frappe.get_doc("File", {"attached_to_field": data_key, "owner": "Administrator"})
-        with self.set_user(USER):
+        with self.set_user(user):
             self.assertIsNone(find_file_by_url(report_file.file_url))
 
     def test_companies_sharing_a_gstin_keep_their_own_report(self):
@@ -231,6 +223,20 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
                         account,
                         "2025-07-15",
                     )
+
+    def test_post_needs_read_access_to_each_invoice(self):
+        """An Accounts User can't post, or posts for an invoice of a supplier they can't see."""
+        invoice, hidden_invoice = self.make_invoice(), self.make_invoice()
+        user = self.make_user()
+
+        with time_machine.travel("2025-08-05", tick=False):
+            with self.set_user(user):
+                [reversal] = self.post("July", REVERSAL_REQUIRED, invoice, "2025-07-31")
+            self.assertEqual(frappe.db.get_value("Journal Entry", reversal, "owner"), user)
+
+            add_user_permission("Supplier", "_Test Registered InterState Supplier", user)
+            with self.set_user(user), self.assertRaises(frappe.PermissionError):
+                self.post("July", REVERSAL_REQUIRED, hidden_invoice, "2025-07-31")
 
     def test_rounding_never_gives_a_tax_row_a_negative_part(self):
         """Rounding each part alone pushes the last tax row below zero."""
@@ -397,6 +403,24 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
                     **values,
                 }
             ).db_insert()
+
+    def make_user(self):
+        if user := frappe.db.exists("User", {"email": USER}):
+            return user
+
+        return (
+            frappe.get_doc(
+                {
+                    "doctype": "User",
+                    "email": USER,
+                    "first_name": "ITC File",
+                    "send_welcome_email": 0,
+                    "roles": [{"role": "Accounts User"}],
+                }
+            )
+            .insert(ignore_permissions=True)
+            .name
+        )
 
     def make_invoice(self):
         with time_machine.travel("2025-01-10", tick=False):
