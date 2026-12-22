@@ -1,6 +1,6 @@
 import frappe
 from frappe import _
-from frappe.utils import format_date, getdate
+from frappe.utils import add_days, getdate
 
 from india_compliance.gst_india.utils import get_gstin_list, validate_company_access
 from india_compliance.gst_india.utils.itc_claim import format_period
@@ -13,7 +13,7 @@ from india_compliance.gst_india.utils.itc_reversal.engine import (
     get_rows_for_period_basis,
     leave_out_ignored,
 )
-from india_compliance.gst_india.utils.itc_reversal.queries import CLAIM_PERIOD_BASIS
+from india_compliance.gst_india.utils.itc_reversal.queries import CLAIM_PERIOD_BASIS, PAYMENT_DAYS
 
 
 def execute(filters=None):
@@ -29,21 +29,28 @@ def execute(filters=None):
 
     validate_company_access(filters.company, "Purchase Invoice")
 
-    # rows
+    # rows, as on today
+    today = getdate()
+    if not filters.include_invoices_under_180_days:
+        to_date = min(to_date, add_days(today, -(PAYMENT_DAYS + 1)))
+
     rows = get_invoice_rows(
         frappe._dict(
             company=filters.company,
             company_gstin=filters.company_gstin,
-            month_start=from_date,
-            month_end=to_date,
-            return_period=format_period(to_date),
+            month_end=today,
+            return_period=format_period(today),
+            invoice_dates=(from_date, to_date),
         )
     )
-    rows = get_rows_for_period_basis(rows, filters.period_basis or CLAIM_PERIOD_BASIS)
+    # invoices paid in full within 180 days never need a reversal
+    rows = [row for row in rows if row["unpaid_at_day_180"]]
+    # ITC not claimed yet has nothing to reverse
+    rows = get_rows_for_period_basis(rows, CLAIM_PERIOD_BASIS)
     if not filters.include_ignored_invoices:
         rows = leave_out_ignored(rows)
 
-    columns = get_columns(to_date, filters.include_ignored_invoices)
+    columns = get_columns(filters.include_ignored_invoices)
     currency = frappe.get_cached_value("Company", filters.company, "default_currency")
     data = []
     for row in rows:
@@ -55,7 +62,7 @@ def execute(filters=None):
     return columns, data
 
 
-def get_columns(to_date, with_is_ignored):
+def get_columns(with_is_ignored):
     columns = [
         {
             "fieldname": "purchase_invoice",
@@ -76,6 +83,13 @@ def get_columns(to_date, with_is_ignored):
         {"fieldname": "invoice_date", "label": _("Invoice Date"), "fieldtype": "Date", "width": 120},
         {"fieldname": "day_180", "label": _("ITC Due Date"), "fieldtype": "Date", "width": 120},
         {
+            "fieldname": "days_to_itc_due",
+            "label": _("Age"),
+            "fieldtype": "Int",
+            "disable_total": True,
+            "width": 80,
+        },
+        {
             "fieldname": "invoice_value",
             "label": _("Invoice Value"),
             "fieldtype": "Currency",
@@ -91,10 +105,10 @@ def get_columns(to_date, with_is_ignored):
         },
         {
             "fieldname": "unpaid_now",
-            "label": _("Unpaid as on {0}").format(format_date(to_date)),
+            "label": _("Unpaid"),
             "fieldtype": "Currency",
             "options": "currency",
-            "width": 180,
+            "width": 130,
         },
     ]
     if with_is_ignored:
@@ -112,8 +126,8 @@ def get_columns(to_date, with_is_ignored):
         }
         for category, label in (
             (REVERSAL_REQUIRED, _("Reversal Required")),
-            (ALREADY_REVERSED, _("Reversed in Period")),
+            (ALREADY_REVERSED, _("Already Reversed")),
             (RECLAIM_AVAILABLE, _("Reclaim Available")),
-            (ALREADY_RECLAIMED, _("Reclaimed in Period")),
+            (ALREADY_RECLAIMED, _("Already Reclaimed")),
         )
     ]
