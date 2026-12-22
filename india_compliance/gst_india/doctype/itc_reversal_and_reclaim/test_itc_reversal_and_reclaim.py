@@ -275,35 +275,7 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
             ],
         )
         for invoice, rows in zip(invoices, tax_rows, strict=True):
-            seen = set()
-            for index, (account, row_cost_center, row_project, amount) in enumerate(rows):
-                values = {
-                    "cost_center": row_cost_center,
-                    "project": row_project,
-                    "base_tax_amount_after_discount_amount": amount,
-                }
-                if account not in seen:
-                    frappe.db.set_value(
-                        "Purchase Taxes and Charges", {"parent": invoice, "account_head": account}, values
-                    )
-                    seen.add(account)
-                    continue
-
-                frappe.get_doc(
-                    {
-                        "doctype": "Purchase Taxes and Charges",
-                        "parent": invoice,
-                        "parenttype": "Purchase Invoice",
-                        "parentfield": "taxes",
-                        "idx": 10 + index,
-                        "charge_type": "Actual",
-                        "category": "Total",
-                        "add_deduct_tax": "Add",
-                        "account_head": account,
-                        "description": account,
-                        **values,
-                    }
-                ).db_insert()
+            self.set_tax_rows(invoice, rows)
         frappe.db.set_value("Purchase Invoice", invoices[2], "cost_center", cost_center.name)
 
         with time_machine.travel("2025-08-05", tick=False):
@@ -347,6 +319,84 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
                 ),
                 sorted(expected),
             )
+
+    def test_tax_row_whose_share_rounds_to_zero_gets_no_row(self):
+        """A paisa split across two tax rows adds a zero row, and ERPNext rejects the entry."""
+        cost_center = frappe.get_doc(
+            {
+                "doctype": "Cost Center",
+                "cost_center_name": "ITC Reversal",
+                "parent_cost_center": "_Test Indian Registered Company - _TIRC",
+                "company": COMPANY,
+            }
+        ).insert(ignore_if_duplicate=True)
+        main = frappe.get_cached_value("Company", COMPANY, "cost_center")
+        gst_accounts = get_gst_accounts_by_type(COMPANY, "Input")
+        cgst, sgst = gst_accounts.cgst_account, gst_accounts.sgst_account
+
+        invoice = self.make_invoice()
+        self.set_tax_rows(
+            invoice.name,
+            [
+                (cgst, cost_center.name, None, 6),
+                (cgst, main, None, 3),
+                (sgst, cost_center.name, None, 6),
+                (sgst, main, None, 3),
+            ],
+        )
+        # ₹0.13 unpaid leaves ₹0.01 each of CGST and SGST to reverse, all on the larger row
+        self.pay(invoice, 117.87, "2025-03-01")
+
+        with time_machine.travel("2025-08-05", tick=False):
+            [reversal] = self.post("July", REVERSAL_REQUIRED, invoice, "2025-07-31")
+
+        rows = frappe.get_all(
+            "Journal Entry Account",
+            filters={"parent": reversal},
+            fields=["account", "cost_center", "credit", "debit"],
+        )
+        self.assertEqual(
+            sorted((row.account, row.cost_center, row.credit or row.debit) for row in rows),
+            sorted(
+                [
+                    (cgst, cost_center.name, 0.01),
+                    (sgst, cost_center.name, 0.01),
+                    (REVERSAL_ACCOUNT, cost_center.name, 0.02),
+                ]
+            ),
+        )
+
+    def set_tax_rows(self, invoice, rows):
+        # (account, cost center, project, tax amount) per row; a second row for an account is added
+        seen = set()
+        for index, (account, cost_center, project, amount) in enumerate(rows):
+            values = {
+                "cost_center": cost_center,
+                "project": project,
+                "base_tax_amount_after_discount_amount": amount,
+            }
+            if account not in seen:
+                frappe.db.set_value(
+                    "Purchase Taxes and Charges", {"parent": invoice, "account_head": account}, values
+                )
+                seen.add(account)
+                continue
+
+            frappe.get_doc(
+                {
+                    "doctype": "Purchase Taxes and Charges",
+                    "parent": invoice,
+                    "parenttype": "Purchase Invoice",
+                    "parentfield": "taxes",
+                    "idx": 10 + index,
+                    "charge_type": "Actual",
+                    "category": "Total",
+                    "add_deduct_tax": "Add",
+                    "account_head": account,
+                    "description": account,
+                    **values,
+                }
+            ).db_insert()
 
     def make_invoice(self):
         with time_machine.travel("2025-01-10", tick=False):
