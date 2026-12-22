@@ -587,6 +587,10 @@ class TestPurchaseReconciliationTool(IntegrationTestCase):
             create_import_log(gstin, "GSTR2a", period, classification="B2B")
             create_import_log(gstin, "GSTR2b", period)
 
+        def download(gstin, periods):
+            for period in periods:
+                create_import_log(gstin, "GSTR2a", period, classification="B2B")
+
         with (
             self.freeze_time("2032-12-20"),
             change_settings("GST Settings", {"inward_supply_period": 3}),
@@ -595,12 +599,17 @@ class TestPurchaseReconciliationTool(IntegrationTestCase):
             patch.object(AutoReconcile, "get_gstins_with_valid_credentials", return_value={gstin}),
             patch(f"{tool_module}.update_gstr_returns_info"),
             patch(f"{tool_module}.download_gstr_2b") as download_gstr_2b,
-            patch(f"{tool_module}.download_gstr_2a") as download_gstr_2a,
+            patch(f"{tool_module}.download_gstr_2a", side_effect=download) as download_gstr_2a,
         ):
+            AutoReconcile().download_gst_returns()
+            # a filed month that was never downloaded is still fetched once
+            frappe.db.delete(
+                "GSTR Import Log", {"gstin": gstin, "return_period": "102032", "return_type": "GSTR2a"}
+            )
             AutoReconcile().download_gst_returns()
 
         downloaded_periods = [set(call.args[1]) for call in download_gstr_2a.call_args_list]
-        self.assertEqual(downloaded_periods, [{"112032", "122032"}])
+        self.assertEqual(downloaded_periods, [{"112032", "122032"}, {"112032", "122032"}, {"102032"}])
         download_gstr_2b.assert_not_called()
 
     def test_import_history_lists_only_generated_2b_months(self):
