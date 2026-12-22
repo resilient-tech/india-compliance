@@ -656,6 +656,14 @@ class AutoReconcile:
         gstins = self.get_gstins_with_valid_credentials()
 
         for gstin in gstins:
+            # suppliers keep adding bills to 2A until 3B is filed
+            download_gstr(
+                date_range=[self.get_first_day_without_3b_filed(gstin), self.today],
+                company_gstin=gstin,
+                return_type=ReturnType.GSTR2A.value,
+                force=True,
+            )
+
             for return_type in (ReturnType.GSTR2A, ReturnType.GSTR2B):
                 download_gstr(
                     date_range=[
@@ -665,6 +673,16 @@ class AutoReconcile:
                     company_gstin=gstin,
                     return_type=return_type.value,
                 )
+
+    def get_first_day_without_3b_filed(self, gstin):
+        company = get_party_for_gstin(gstin, "Company")
+        if not (last_filed_period := get_latest_3b_filed_period(company, gstin)):
+            return self.inward_supply_from_date
+
+        return max(
+            self.inward_supply_from_date,
+            add_to_date(period_to_date(last_filed_period[0]), months=1),
+        )
 
     def get_gstins_with_valid_credentials(self):
         valid_gstins = set()
@@ -730,6 +748,17 @@ class AutoReconcile:
 
 def auto_download_gstr():
     """Auto download GSTR 2A and 2B"""
+    # downloading 2A on every run can outlast the 5 minutes a scheduled job gets
+    frappe.enqueue(
+        download_gst_returns,
+        queue="long",
+        timeout=1800,
+        job_id="auto_download_gstr",
+        deduplicate=True,
+    )
+
+
+def download_gst_returns():
     AutoReconcile().download_gst_returns()
 
 
