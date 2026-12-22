@@ -300,6 +300,9 @@ def make_journal_entry(report, category, row, reversal_account, posting_date):
 
         account = gst_accounts[f"{tax_type}_account"]
         for dimensions, part in divide_among_tax_rows(amount, tax_rows[account], dimension_fields).items():
+            if not part:
+                continue
+
             reversal_amounts[dimensions] += part
             journal_entry.append(
                 "accounts",
