@@ -44,6 +44,7 @@ from india_compliance.gst_india.utils.tests import (
     create_purchase_invoice,
     create_sales_invoice,
 )
+from india_compliance.patches.v16 import set_e_invoice_from_pi_applicable_from
 from india_compliance.tests.erpnext_test_utils import create_account
 
 
@@ -2060,6 +2061,16 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         self.assertEqual(
             str(frappe.db.get_single_value("GST Settings", "e_invoice_from_pi_applicable_from")), "2026-01-01"
         )
+
+    def test_patch_sets_status_of_self_invoices_from_version_14(self):
+        pi = create_purchase_invoice(**self.e_invoice_test_data.rcm_domestic.get("kwargs"))
+
+        # version-14 has no status job for Purchase Invoices, so older self-invoices arrive without one
+        frappe.db.set_value(pi.doctype, pi.name, "einvoice_status", "")
+
+        # the date came along from version-14, so the patch must not stop at it
+        set_e_invoice_from_pi_applicable_from.execute()
+        self.assertEqual(frappe.db.get_value(pi.doctype, pi.name, "einvoice_status"), "Pending")
 
     @responses.activate
     def test_server_down_retries_purchase_invoice(self):
