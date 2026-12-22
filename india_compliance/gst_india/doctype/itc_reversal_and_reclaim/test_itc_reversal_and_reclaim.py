@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import frappe
 import time_machine
 from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
@@ -21,6 +23,7 @@ from india_compliance.gst_india.utils.itc_reversal.engine import (
 )
 from india_compliance.gst_india.utils.tests import create_purchase_invoice, gstr_3b_filed_on_portal
 
+TOOL = "india_compliance.gst_india.doctype.itc_reversal_and_reclaim.itc_reversal_and_reclaim"
 COMPANY = "_Test Indian Registered Company"
 REVERSAL_ACCOUNT = "GST Expense - _TIRC"
 USER = "itc-reversal-file@example.com"
@@ -243,6 +246,31 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
             add_user_permission("Supplier", "_Test Registered InterState Supplier", user)
             with self.set_user(user), self.assertRaises(frappe.PermissionError):
                 self.post("July", REVERSAL_REQUIRED, hidden_invoice, "2025-07-31")
+
+    def test_post_is_limited_per_request(self):
+        """More invoices than the limit post in one request and risk the request timeout."""
+        invoice, other_invoice = self.make_invoice(), self.make_invoice()
+
+        with (
+            patch(f"{TOOL}.POSTING_LIMIT", 1),
+            time_machine.travel("2025-08-05", tick=False),
+        ):
+            self.assertEqual(get_report(COMPANY, self.gstin, "July", "2025")["posting_limit"], 1)
+
+            with self.assertRaisesRegex(frappe.ValidationError, "Up to 1 invoices can be posted at a time"):
+                create_journal_entry(
+                    COMPANY,
+                    self.gstin,
+                    "July",
+                    "2025",
+                    REVERSAL_REQUIRED,
+                    [invoice.name, other_invoice.name],
+                    REVERSAL_ACCOUNT,
+                    "2025-07-31",
+                )
+
+            self.post("July", REVERSAL_REQUIRED, invoice, "2025-07-31")
+            self.assertTrue(frappe.db.exists("Journal Entry Account", {"reference_name": invoice.name}))
 
     def test_rounding_never_gives_a_tax_row_a_negative_part(self):
         """Rounding each part alone pushes the last tax row below zero."""

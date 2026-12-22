@@ -25,8 +25,16 @@ const DETAILED_TOTALS = {
 };
 
 const ACTIONS = {
-    [CATEGORY.REVERSAL_REQUIRED]: { all: __("Reverse All"), selected: __("Reverse Selected") },
-    [CATEGORY.RECLAIM_AVAILABLE]: { all: __("Reclaim All"), selected: __("Reclaim Selected") },
+    [CATEGORY.REVERSAL_REQUIRED]: {
+        all: __("Reverse All"),
+        first: (limit) => __("Reverse First {0}", [limit]),
+        selected: __("Reverse Selected"),
+    },
+    [CATEGORY.RECLAIM_AVAILABLE]: {
+        all: __("Reclaim All"),
+        first: (limit) => __("Reclaim First {0}", [limit]),
+        selected: __("Reclaim Selected"),
+    },
 };
 
 const TAX_FIELDS = [
@@ -373,19 +381,26 @@ class ITCReversalAndReclaim {
 
     set_actions(categories, get_rows, scope) {
         this.$tab.find(".report-actions").empty();
+        const limit = this.frm.__report.posting_limit;
 
         categories
             .filter((category) => this.can_act_on(category) && this.get_category_rows(category).length)
-            .forEach((category) =>
+            .forEach((category) => {
+                // over the limit, "All" posts the first batch; the rest go in the next run
+                const total = scope === "all" ? get_rows(category).length : 0;
+                const is_capped = total > limit;
+
                 this.add_action(
-                    ACTIONS[category][scope],
-                    () => get_rows(category),
-                    (rows) => this.show_action_dialog(category, rows),
-                ),
-            );
+                    is_capped ? ACTIONS[category].first(limit) : ACTIONS[category][scope],
+                    () => get_rows(category).slice(0, is_capped ? limit : undefined),
+                    (rows) => this.show_action_dialog(category, rows, total),
+                );
+            });
     }
 
     add_action(label, get_rows, action) {
+        const limit = this.frm.__report.posting_limit;
+
         $(`<button class="btn btn-default ellipsis ml-2">${label}</button>`)
             .appendTo(this.$tab.find(".report-actions"))
             .on("click", () => {
@@ -395,16 +410,32 @@ class ITCReversalAndReclaim {
                     return;
                 }
 
+                if (rows.length > limit) {
+                    frappe.msgprint(__("Select up to {0} invoices at a time", [limit]));
+                    return;
+                }
+
                 action(rows);
             });
     }
 
-    async show_action_dialog(category, rows) {
+    async show_action_dialog(category, rows, total = 0) {
         const { frm } = this;
         const gst_accounts = await india_compliance.get_account_options(frm.doc.company);
         const period_end = this.data.as_on;
         const today = frappe.datetime.get_today();
         const is_filed = frm.__report?.filing_status === "Filed";
+        const limit = frm.__report.posting_limit;
+        const posting_note =
+            total > rows.length
+                ? __(
+                      "A submitted Journal Entry will be created for each of the first {0} of {1} invoices. Up to {0} invoices are posted at a time; post again for the rest once this report is regenerated.",
+                      [rows.length, total],
+                  )
+                : __(
+                      "A submitted Journal Entry will be created for each of the {0} invoice(s). Up to {1} invoices are posted at a time.",
+                      [rows.length, limit],
+                  );
         const filed_warning = __("GSTR-3B for {0} {1} is already filed. Do you still want to proceed?", [
             __(frm.doc.month),
             frm.doc.year,
@@ -443,10 +474,7 @@ class ITCReversalAndReclaim {
                 },
                 {
                     fieldtype: "HTML",
-                    options: `<p class="text-muted">${__(
-                        "A submitted Journal Entry will be created for each of the {0} invoice(s).",
-                        [rows.length],
-                    )}</p>`,
+                    options: `<p class="text-muted">${posting_note}</p>`,
                 },
             ],
             primary_action_label: __("Create Journal Entry"),
