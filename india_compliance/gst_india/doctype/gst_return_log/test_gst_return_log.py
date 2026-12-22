@@ -127,7 +127,8 @@ class TestGSTReturnLog(IntegrationTestCase):
 
     def test_portal_system_failure_stops_gstr1_download(self):
         """A failed section must not be saved as a section without documents."""
-        log = get_gst_return_log(f"GSTR1-062099-{self.GSTIN}", filing_preference="Monthly")
+        gstin = "24AAQCA8719H1ZC"
+        log = get_gst_return_log(f"GSTR1-062099-{gstin}", filing_preference="Monthly")
         queued_request = frappe.generate_hash(length=10)
 
         def portal_response(api, action=None, **kwargs):
@@ -143,7 +144,7 @@ class TestGSTReturnLog(IntegrationTestCase):
 
         with (
             patch.object(GSTR1API, "__init__", return_value=None),
-            patch.object(GSTR1API, "company_gstin", self.GSTIN, create=True),
+            patch.object(GSTR1API, "company_gstin", gstin, create=True),
             patch.object(GSTR1API, "get", portal_response),
             self.assertRaisesRegex(frappe.ValidationError, "System Failure"),
         ):
