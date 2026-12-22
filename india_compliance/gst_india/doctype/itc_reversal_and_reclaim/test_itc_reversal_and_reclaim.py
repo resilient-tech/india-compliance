@@ -502,6 +502,17 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
             self.assertEqual(len(result["journal_entries"]), 1)
             self.assertEqual(result["ignored_invoices"], 1)
 
+    def test_ignore_needs_write_access_to_each_invoice(self):
+        """A user ignores an invoice of a supplier they can't see."""
+        invoice = self.make_invoice()
+        user = self.make_user()
+        add_user_permission("Supplier", "_Test Registered InterState Supplier", user)
+
+        with self.set_user(user), self.assertRaises(frappe.PermissionError):
+            ignore_invoices(COMPANY, self.gstin, "July", "2025", [invoice.name])
+
+        self.assertFalse(frappe.db.get_value("Purchase Invoice", invoice.name, "ignore_for_itc_reversal"))
+
     def test_ignored_invoice_is_left_out_of_reclaim(self):
         """An ignored invoice still shows as Reclaim Available or can be reclaimed."""
         invoice = self.make_invoice()
