@@ -959,7 +959,8 @@ def validate_invoice_number(doc, throw=None):
 
 
 def handle_server_errors(settings, doc, document_type, error):
-    if not doc.doctype == "Sales Invoice":
+    # e-Waybills of other doctypes have no status field
+    if doc.doctype != "Sales Invoice" and document_type != "e-Invoice":
         return
 
     error_message = "Government services are currently slow/down. We apologize for the inconvenience caused."
@@ -975,8 +976,11 @@ def handle_server_errors(settings, doc, document_type, error):
 
     document_status = "Failed"
 
-    if settings.enable_retry_einv_ewb_generation and (
-        not settings.sandbox_mode or frappe.flags.in_test
+    # the retry job scans Sales Invoice only
+    if (
+        doc.doctype == "Sales Invoice"
+        and settings.enable_retry_einv_ewb_generation
+        and (not settings.sandbox_mode or frappe.flags.in_test)
     ):
         document_status = "Auto-Retry"
         settings.db_set(

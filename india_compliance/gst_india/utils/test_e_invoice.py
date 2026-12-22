@@ -1,5 +1,6 @@
 import json
 import re
+from unittest.mock import patch
 
 import responses
 import time_machine
@@ -9,9 +10,13 @@ import frappe
 from frappe.tests.utils import FrappeTestCase, change_settings
 from frappe.utils import add_to_date, get_datetime, getdate, now_datetime
 from frappe.utils.data import format_date
+from erpnext.accounts.doctype.account.test_account import create_account
 from erpnext.controllers.sales_and_purchase_return import make_return_doc
 
+from india_compliance.exceptions import GSPServerError
 from india_compliance.gst_india.api_classes.base import BASE_URL
+from india_compliance.gst_india.api_classes.e_invoice import EInvoiceAPI
+from india_compliance.gst_india.api_classes.e_waybill import EWaybillAPI
 from india_compliance.gst_india.constants import SHIP_TO_GSTIN_APPLICABLE_DATE
 from india_compliance.gst_india.doctype.gst_settings.gst_settings import (
     update_e_invoice_status,
@@ -25,7 +30,10 @@ from india_compliance.gst_india.utils.e_invoice import (
     validate_e_invoice_applicability,
     validate_if_e_invoice_can_be_cancelled,
 )
-from india_compliance.gst_india.utils.e_waybill import EWaybillData
+from india_compliance.gst_india.utils.e_waybill import (
+    EWaybillData,
+    _generate_e_waybill,
+)
 from india_compliance.gst_india.utils.tests import (
     append_item,
     create_purchase_invoice,
@@ -158,6 +166,26 @@ class TestEInvoice(FrappeTestCase):
             test_data.get("request_data"),
             EInvoiceData(si).get_data(),
         )
+
+        # USD invoice on a USD receivable: amount due still goes in INR
+        si = create_sales_invoice(
+            **test_data.get("kwargs"),
+            currency="USD",
+            conversion_rate=100,
+            debit_to=create_account(
+                account_name="Debtors USD",
+                account_type="Receivable",
+                parent_account="Accounts Receivable - _TIRC",
+                company="_Test Indian Registered Company",
+                account_currency="USD",
+            ),
+            # as the form sets it with Debit To; v14 server sets it only after the totals
+            party_account_currency="USD",
+            qty=10,
+            do_not_submit=True,
+        )
+        self.assertEqual(si.outstanding_amount, 1000)
+        self.assertEqual(EInvoiceData(si).get_data()["PayDtls"]["PaymtDue"], 100000)
 
     @change_settings("GST Settings", {"sandbox_mode": 1})
     def test_e_invoice_ship_to_gstin_in_sandbox(self):
@@ -918,6 +946,139 @@ class TestEInvoice(FrappeTestCase):
         )
 
     @change_settings(
+        "GST Settings", {"e_invoice_from_pi_applicable_from": "2021-01-01"}
+    )
+    @responses.activate
+    def test_rcm_domestic_self_invoice(self):
+        test_data = self.e_invoice_test_data.rcm_domestic
+        pi = create_purchase_invoice(**test_data.get("kwargs"))
+
+        self.assertEqual(pi.einvoice_status, "Pending")
+        self.assertDictEqual(test_data.get("request_data"), EInvoiceData(pi).get_data())
+
+        self._mock_e_invoice_response(data=test_data)
+        generate_e_invoice(pi.name, doctype="Purchase Invoice")
+
+        irn = test_data.get("response_data").get("result").get("Irn")
+        self.assertDocumentEqual(
+            {"irn": irn, "einvoice_status": "Generated"},
+            frappe.get_doc(pi.doctype, pi.name),
+        )
+        self.assertDocumentEqual(
+            {"reference_doctype": "Purchase Invoice", "reference_name": pi.name},
+            frappe.get_doc("e-Invoice Log", irn),
+        )
+
+        cancel_irn = self.e_invoice_test_data.cancel_e_invoice
+        self._mock_e_invoice_response(
+            data={
+                "request_data": {**cancel_irn.get("request_data"), "Irn": irn},
+                "response_data": cancel_irn.get("response_data"),
+            },
+            api="ei/api/invoice/cancel",
+        )
+        cancel_e_invoice(
+            pi.name,
+            values={"reason": "Data Entry Mistake", "remark": "Data Entry Mistake"},
+            doctype="Purchase Invoice",
+        )
+
+        self.assertDocumentEqual(
+            {"docstatus": 2, "irn": "", "einvoice_status": "Cancelled"},
+            frappe.get_doc(pi.doctype, pi.name),
+        )
+        self.assertEqual(frappe.db.get_value("e-Invoice Log", irn, "is_cancelled"), 1)
+
+    @change_settings(
+        "GST Settings", {"e_invoice_from_pi_applicable_from": "2021-01-01"}
+    )
+    @responses.activate
+    def test_rcm_domestic_self_invoice_return(self):
+        test_data = self.e_invoice_test_data.rcm_domestic
+        pi = create_purchase_invoice(**test_data.get("kwargs"))
+        self._mock_e_invoice_response(data=test_data)
+        generate_e_invoice(pi.name, doctype="Purchase Invoice")
+
+        credit_note = make_return_doc("Purchase Invoice", pi.name)
+        credit_note.save()
+        credit_note.submit()
+        self.assertEqual(credit_note.einvoice_status, "Pending")
+
+        return_data = self.e_invoice_test_data.rcm_domestic_return
+        return_data["request_data"]["RefDtls"] = {
+            "PrecDocDtls": [
+                {
+                    "InvNo": pi.name,
+                    "InvDt": format_date(pi.posting_date, "dd/mm/yyyy"),
+                }
+            ]
+        }
+        self.assertDictEqual(
+            return_data.get("request_data"), EInvoiceData(credit_note).get_data()
+        )
+
+        self._mock_e_invoice_response(data=return_data)
+        generate_e_invoice(credit_note.name, doctype="Purchase Invoice")
+        self.assertEqual(
+            frappe.db.get_value("Purchase Invoice", credit_note.name, "irn"),
+            return_data.get("response_data").get("result").get("Irn"),
+        )
+
+    @change_settings(
+        "GST Settings",
+        {
+            "e_invoice_from_pi_applicable_from": "2021-01-01",
+            "enable_e_waybill_from_pi": 1,
+        },
+    )
+    @responses.activate
+    def test_rcm_self_invoice_e_waybill_skips_irn_api(self):
+        test_data = self.e_invoice_test_data.rcm_domestic
+        pi = create_purchase_invoice(**test_data.get("kwargs"))
+        self._mock_e_invoice_response(data=test_data)
+        generate_e_invoice(pi.name, doctype="Purchase Invoice")
+        pi.reload()
+
+        # a self-invoice IRN carries no e-Waybill details: the plain API must be used
+        no_result = frappe._dict()
+        with patch.object(
+            EInvoiceAPI, "generate_e_waybill", return_value=no_result
+        ) as by_irn, patch.object(
+            EWaybillAPI, "generate_e_waybill", return_value=no_result
+        ) as plain:
+            self.assertRaisesRegex(
+                frappe.ValidationError,
+                re.compile(r"^(e-Waybill generation failed)$"),
+                _generate_e_waybill,
+                pi,
+            )
+
+        plain.assert_called_once()
+        by_irn.assert_not_called()
+
+    @change_settings(
+        "GST Settings",
+        {
+            "enable_overseas_transactions": 1,
+            "e_invoice_from_pi_applicable_from": "2021-01-01",
+        },
+    )
+    @responses.activate
+    def test_rcm_import_of_services_self_invoice(self):
+        test_data = self.e_invoice_test_data.rcm_import
+        pi = create_purchase_invoice(**test_data.get("kwargs"))
+
+        self.assertEqual(pi.einvoice_status, "Pending")
+        self.assertDictEqual(test_data.get("request_data"), EInvoiceData(pi).get_data())
+
+        self._mock_e_invoice_response(data=test_data)
+        generate_e_invoice(pi.name, doctype="Purchase Invoice")
+        self.assertEqual(
+            frappe.db.get_value("Purchase Invoice", pi.name, "einvoice_status"),
+            "Generated",
+        )
+
+    @change_settings(
         "GST Settings",
         {
             "enable_overseas_transactions": 1,
@@ -1056,6 +1217,30 @@ class TestEInvoice(FrappeTestCase):
         for invoice in (pi, si):
             self.assertEqual(get_einvoice_status(invoice), "Not Applicable")
 
+    @change_settings(
+        "GST Settings", {"e_invoice_from_pi_applicable_from": "2021-01-01"}
+    )
+    def test_server_down_fails_self_invoice(self):
+        pi = create_purchase_invoice(
+            **self.e_invoice_test_data.rcm_domestic.get("kwargs")
+        )
+        frappe.db.set_single_value(
+            "GST Settings", "is_retry_einv_ewb_generation_pending", 0
+        )
+
+        with patch.object(EInvoiceAPI, "generate_irn", side_effect=GSPServerError):
+            generate_e_invoice(pi.name, force=True, doctype="Purchase Invoice")
+
+        # the retry job scans Sales Invoice only: the user generates again
+        self.assertEqual(
+            frappe.db.get_value(pi.doctype, pi.name, "einvoice_status"), "Failed"
+        )
+        self.assertFalse(
+            frappe.db.get_single_value(
+                "GST Settings", "is_retry_einv_ewb_generation_pending"
+            )
+        )
+
     def test_e_invoice_from_pi_applicable_from_is_prefilled(self):
         settings = frappe.get_doc("GST Settings")
         settings.e_invoice_applicable_from = "2021-01-01"
@@ -1068,6 +1253,14 @@ class TestEInvoice(FrappeTestCase):
         settings.e_invoice_from_pi_applicable_from = None
         settings.update_dependant_fields()
         self.assertEqual(str(settings.e_invoice_from_pi_applicable_from), "2027-04-01")
+
+    def test_e_invoice_rejects_other_doctypes(self):
+        self.assertRaises(
+            frappe.PermissionError,
+            generate_e_invoice,
+            "any-name",
+            doctype="Delivery Note",
+        )
 
     def _cancel_e_invoice(self, invoice_no):
         values = frappe._dict(
