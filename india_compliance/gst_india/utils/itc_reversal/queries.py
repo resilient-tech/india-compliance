@@ -106,7 +106,7 @@ def get_payments(names):
     return payments
 
 
-def get_itc_entries(names):
+def get_itc_entries(names, for_update=False):
     je = frappe.qb.DocType("Journal Entry")
     jea = frappe.qb.DocType("Journal Entry Account")
     query = (
@@ -129,6 +129,8 @@ def get_itc_entries(names):
         .where(jea.reference_name.isin(names))
         .where(IfNull(jea.gst_tax_type, "").isin(GST_TAX_TYPES))
     )
+    if for_update:
+        query = query.for_update()
 
     itc_entries = defaultdict(list)
     for row in query.run(as_dict=True):

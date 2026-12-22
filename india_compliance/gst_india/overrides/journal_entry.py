@@ -156,7 +156,7 @@ def get_linked_itc_totals(doc, rows, invoice_names):
         if voucher_type == REVERSAL_VOUCHER_TYPE and reversal_type == RECLAIMABLE_REVERSAL_TYPE:
             amounts[RECLAIMABLE_REVERSAL] += amount
 
-    for invoice, entries in get_itc_entries(invoice_names).items():
+    for invoice, entries in get_itc_entries(invoice_names, for_update=True).items():
         for entry in entries:
             if entry.parent != doc.name:
                 add(invoice, entry, entry.voucher_type, entry.ineligibility_reason)
