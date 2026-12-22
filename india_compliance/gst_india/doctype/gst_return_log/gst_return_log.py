@@ -159,11 +159,13 @@ class GSTReturnLog(GenerateGSTR1, FileGSTR1, Document):
                 return True
 
             if log.filing_status == "Filed":
-                if not log.filed:
-                    return True
+                if log.filed:
+                    continue
 
-            elif settings.compare_unfiled_data and not log.unfiled:
-                return True
+            elif log.unfiled or not settings.compare_unfiled_data:
+                continue
+
+            return True
 
         return False
 
