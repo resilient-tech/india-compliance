@@ -5,25 +5,12 @@ from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase, change_settings
-<<<<<<< HEAD
-from frappe.utils import getdate
-
-from india_compliance.gst_india.api_classes.taxpayer_returns import GSTR1API
-from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import GSTReturnLog, get_gst_return_log
-from india_compliance.gst_india.doctype.gstr_1.gstr_1 import GSTR1, mark_as_unfiled
-=======
-from frappe.utils import add_days, flt, get_quarter_start, getdate
+from frappe.utils import add_days, get_quarter_start, getdate
 
 from india_compliance.gst_india.api_classes.taxpayer_returns import GSTR1API
 from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import GSTReturnLog, get_gst_return_log
 from india_compliance.gst_india.doctype.gst_settings.gst_settings import GSTSettings
-from india_compliance.gst_india.doctype.gstr_1.gstr_1 import (
-    GSTR1,
-    get_journal_entries,
-    make_journal_entry,
-    mark_as_unfiled,
-)
->>>>>>> f24e636 (fix(gstr-1): ask for GST Portal login only when data is downloaded (#5630))
+from india_compliance.gst_india.doctype.gstr_1.gstr_1 import GSTR1, mark_as_unfiled
 from india_compliance.gst_india.doctype.gstr_1.gstr_1_export import (
     GovExcel,
     _filter_data_by_sections,
