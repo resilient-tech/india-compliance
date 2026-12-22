@@ -7,7 +7,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import getdate
 
-from india_compliance.gst_india.utils import get_periods_between_dates
+from india_compliance.gst_india.utils import get_periods_between_dates, period_to_date
 from india_compliance.gst_india.utils.itc_claim import (
     ITC_CLAIM_PERIOD_DEFERRED,
     _calculate_itc_claim_period,
@@ -21,7 +21,6 @@ from india_compliance.gst_india.utils.itc_claim import (
     get_gst_fy_start,
     get_itc_period_options,
     period_sort_key,
-    period_to_date,
 )
 from india_compliance.gst_india.utils.tests import gstr_3b_filed_on_portal
 
