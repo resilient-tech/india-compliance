@@ -24,6 +24,7 @@ from frappe.utils import (
 from india_compliance.gst_india.overrides.transaction import validate_mandatory_fields
 from india_compliance.gst_india.utils import (
     get_periods_between_dates,
+    period_to_date,
     validate_gstin_permission,
 )
 
@@ -183,15 +184,6 @@ def apply_period_filter(
         return query.where(IfNull(doc.itc_claim_period, "").isin(periods))
 
     return query.where(doc.posting_date[from_date:to_date])
-
-
-def period_to_date(period: str, day: Literal["first", "last"] = "first") -> datetime.date:
-    if not period or len(period) != 6:
-        frappe.throw(_("Invalid period format: {0}. Expected MMYYYY.").format(period))
-
-    month, year = int(period[:2]), int(period[2:])
-    date = getdate(f"{year}-{month:02d}-01")
-    return get_last_day(date) if day == "last" else date
 
 
 def period_sort_key(period: str) -> str:
