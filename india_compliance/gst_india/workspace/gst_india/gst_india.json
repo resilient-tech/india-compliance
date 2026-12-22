@@ -8,7 +8,7 @@
  "doctype": "Workspace",
  "for_user": "",
  "hide_custom": 0,
- "icon": "expenses",
+ "icon": "receipt-indian-rupee",
  "idx": 1,
  "is_hidden": 0,
  "label": "GST India",
@@ -346,7 +346,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-22 18:30:00.000000",
+ "modified": "2026-12-22 11:35:00.000000",
  "modified_by": "Administrator",
  "module": "GST India",
  "name": "GST India",
@@ -376,6 +376,7 @@
  ],
  "sequence_id": 15.0,
  "shortcuts": [],
+ "standard": 1,
  "title": "GST India",
  "type": "Workspace"
 }
