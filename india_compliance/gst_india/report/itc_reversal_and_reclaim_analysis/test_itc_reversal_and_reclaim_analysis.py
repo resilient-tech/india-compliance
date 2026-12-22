@@ -68,6 +68,16 @@ class TestITCReversalAndReclaimAnalysis(IntegrationTestCase):
         row = self.row(unpaid, "2025-07-10")
         self.assertEqual((row.reversal_required, row.days_to_itc_due), (18, 0))
 
+    def test_ignored_invoices_show_only_when_asked_for(self):
+        """An ignored invoice with an earlier reversal shows without Include Ignored, with no sign it is ignored."""
+        invoice = self.make_invoice("2025-01-10")
+        self.link(invoice, create_itc_reversal_journal_entry, "2025-07-31")
+        frappe.db.set_value("Purchase Invoice", invoice.name, "ignore_for_itc_reversal", 1)
+        self.assertIsNone(self.row(invoice, "2025-08-05"))
+
+        row = self.row(invoice, "2025-08-05", include_ignored_invoices=1)
+        self.assertEqual((row.is_ignored, row.already_reversed), (1, 9))
+
     def make_invoice(self, invoice_date):
         with time_machine.travel(invoice_date, tick=False):
             return create_purchase_invoice(is_in_state=1, bill_date=invoice_date)
