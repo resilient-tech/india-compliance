@@ -7,6 +7,7 @@ import responses
 import time_machine
 from erpnext.controllers.sales_and_purchase_return import make_return_doc
 from frappe.desk.notifications import get_open_count
+from frappe.modules.patch_handler import get_patches_from_app
 from frappe.tests import IntegrationTestCase, change_settings
 from frappe.utils import add_to_date, get_datetime, getdate, now_datetime
 from frappe.utils.data import format_date
@@ -2060,6 +2061,69 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         self.assertEqual(
             str(frappe.db.get_single_value("GST Settings", "e_invoice_from_pi_applicable_from")), "2026-01-01"
         )
+
+    def test_upgrade_keeps_out_of_scope_invoices_out_of_pending(self):
+        opening_self_invoice = create_purchase_invoice(
+            **self.e_invoice_test_data.rcm_domestic.get("kwargs"), is_opening="Yes", do_not_submit=True
+        )
+        opening_sales_invoice = create_sales_invoice(
+            customer_address="_Test Registered Customer-Billing",
+            is_in_state=True,
+            is_opening="Yes",
+            do_not_submit=True,
+        )
+        # an opening entry can't book to a profit and loss account
+        opening_self_invoice.items[0].expense_account = "Temporary Opening - _TIRC"
+        opening_sales_invoice.items[0].income_account = "Temporary Opening - _TIRC"
+        for invoice in (opening_self_invoice, opening_sales_invoice):
+            invoice.submit()
+
+        same_gstin_invoice = create_sales_invoice(
+            customer_address="_Test Registered Customer-Billing", is_in_state=True
+        )
+        frappe.db.set_value(
+            same_gstin_invoice.doctype,
+            same_gstin_invoice.name,
+            "billing_address_gstin",
+            same_gstin_invoice.company_gstin,
+        )
+
+        self.addCleanup(
+            frappe.db.set_single_value, "GST Settings", "e_invoice_from_pi_applicable_from", "2021-01-01"
+        )
+
+        # as a site from before these features has them: no Purchase Invoice date, taxable items, no status
+        frappe.db.set_single_value("GST Settings", "e_invoice_from_pi_applicable_from", None)
+        invoices = (opening_self_invoice, opening_sales_invoice, same_gstin_invoice)
+        for invoice in invoices:
+            frappe.db.set_value(
+                invoice.doctype,
+                invoice.name,
+                {"is_out_of_scope_of_gst": 0, "out_of_scope_reason": "", "einvoice_status": ""},
+            )
+            frappe.db.set_value(f"{invoice.doctype} Item", invoice.items[0].name, "gst_treatment", "Taxable")
+
+        # migrate runs the patches in patches.txt order; both status jobs come before the flag is set
+        upgrade_patches = (
+            "india_compliance.patches.v14.update_e_invoice_status",
+            "india_compliance.patches.v16.set_e_invoice_from_pi_applicable_from",
+            "india_compliance.patches.v16.set_out_of_scope_of_gst",
+        )
+        # a renamed or removed patch must fail here, not skip quietly
+        ordered_patches = [
+            name for name in get_patches_from_app("india_compliance") if name in upgrade_patches
+        ]
+        self.assertEqual(ordered_patches, list(upgrade_patches))
+        for patch_name in ordered_patches:
+            frappe.get_attr(f"{patch_name}.execute")()
+
+        for invoice in invoices:
+            self.assertEqual(
+                frappe.db.get_value(
+                    invoice.doctype, invoice.name, ["is_out_of_scope_of_gst", "einvoice_status"]
+                ),
+                (1, ""),
+            )
 
     @responses.activate
     def test_server_down_retries_purchase_invoice(self):
