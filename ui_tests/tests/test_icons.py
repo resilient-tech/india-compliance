@@ -1,3 +1,4 @@
+import json
 import re
 from collections import defaultdict
 from pathlib import Path
@@ -11,6 +12,7 @@ from ui_tests.pages.account_page import AccountPage
 APP_PATH = Path(india_compliance.__file__).parent
 CLIENT_CODE = ("*.js", "*.vue", "*.html")
 BUILT_CODE = {"dist", "node_modules"}
+MENU_FILES = ("*/sidebar/*/*.json", "*/workspace/*/*.json", "dock/*/*.json")
 
 ICON_CALL = re.compile(r"frappe\.utils\.icon\(\s*([^,)]+)")
 # PRT and GSTR-1 columns hand the name to get_icon(value, column, data, icon)
@@ -90,6 +92,17 @@ def find_icon_names() -> tuple[dict[str, list[str]], list[str]]:
                     names[quoted[2]].append(get_place(path, text, call))
                 elif call.start() not in passed_on:
                     unreadable.append(f"  {get_place(path, text, call)}: {call[0]}")
+
+    for pattern in MENU_FILES:
+        paths = sorted(APP_PATH.glob(pattern))
+        assert paths, f"No menu files match {pattern}"
+
+        for path in paths:
+            menu = json.loads(path.read_text())
+            icons = [menu.get("header_icon"), menu.get("icon")]
+            for icon in icons + [item.get("icon") for item in menu.get("items", [])]:
+                if icon:
+                    names[icon].append(str(path.relative_to(APP_PATH.parent)))
 
     return names, unreadable
 
