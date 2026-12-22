@@ -2109,9 +2109,13 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
             "india_compliance.patches.v16.set_e_invoice_from_pi_applicable_from",
             "india_compliance.patches.v16.set_out_of_scope_of_gst",
         )
-        for patch_name in get_patches_from_app("india_compliance"):
-            if patch_name in upgrade_patches:
-                frappe.get_attr(f"{patch_name}.execute")()
+        # a renamed or removed patch must fail here, not skip quietly
+        ordered_patches = [
+            name for name in get_patches_from_app("india_compliance") if name in upgrade_patches
+        ]
+        self.assertEqual(ordered_patches, list(upgrade_patches))
+        for patch_name in ordered_patches:
+            frappe.get_attr(f"{patch_name}.execute")()
 
         for invoice in invoices:
             self.assertEqual(
