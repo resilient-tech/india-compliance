@@ -52,9 +52,13 @@ def get_invoices(report, invoice_names=None, for_update=False):
         .where(pi.is_reverse_charge == 0)
         .where(IfNull(pi.itc_classification, "").notin(IMPORT_CLASSIFICATIONS))
         .where(IfNull(pi.ineligibility_reason, "") != POS_RESTRICTED)
-        .where(invoice_date <= add_days(report.month_end, -(PAYMENT_DAYS + 1)))
         .where(IfNull(pi.supplier_gstin, "").not_like(f"__{report.company_gstin[2:12]}%"))
     )
+
+    if report.invoice_dates:
+        query = query.where(invoice_date.between(*report.invoice_dates))
+    else:
+        query = query.where(invoice_date <= add_days(report.month_end, -(PAYMENT_DAYS + 1)))
 
     if invoice_names is not None:
         query = query.where(pi.name.isin(invoice_names))

@@ -1,4 +1,4 @@
-from frappe.utils import add_days, flt, getdate
+from frappe.utils import add_days, date_diff, flt, getdate
 
 from india_compliance.gst_india.constants import GST_TAX_TYPES
 from india_compliance.gst_india.overrides.journal_entry import (
@@ -46,7 +46,7 @@ def get_invoice_rows(report, invoice_names=None, for_update=False):
             payments[invoice.name],
             itc_entries[invoice.name],
         )
-        if any(row["totals"].values()):
+        if any(row["totals"].values()) or row["days_to_itc_due"]:
             rows.append(row)
 
     return rows
@@ -59,6 +59,8 @@ def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
         else flt(invoice.base_grand_total)
     ) + flt(invoice.tds_amount)
     day_180 = add_days(invoice.invoice_date, PAYMENT_DAYS)
+    # day 180 is the last day to pay, so it still counts
+    days_to_itc_due = max(date_diff(day_180, report.month_end) + 1, 0)
 
     def unpaid_ratio(on_date=None):
         unpaid = flt(
@@ -88,11 +90,16 @@ def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
     reclaimed_itc, reclaimed_till_month_end = get_itc_totals(
         itc_entries, RECLAIM_VOUCHER_TYPE, report.month_end
     )
-    day_before_month_start = add_days(report.month_start, -1)
-    reversed_till_month_start = get_itc_totals(
-        reclaimable_entries, REVERSAL_VOUCHER_TYPE, day_before_month_start
-    )[1]
-    reclaimed_till_month_start = get_itc_totals(itc_entries, RECLAIM_VOUCHER_TYPE, day_before_month_start)[1]
+    # no month start means everything up to month end
+    reversed_till_month_start = reclaimed_till_month_start = dict.fromkeys(GST_TAX_TYPES, 0)
+    if report.month_start:
+        day_before_month_start = add_days(report.month_start, -1)
+        reversed_till_month_start = get_itc_totals(
+            reclaimable_entries, REVERSAL_VOUCHER_TYPE, day_before_month_start
+        )[1]
+        reclaimed_till_month_start = get_itc_totals(
+            itc_entries, RECLAIM_VOUCHER_TYPE, day_before_month_start
+        )[1]
 
     amounts = {category: {} for category in CATEGORIES}
     for tax_type in GST_TAX_TYPES:
@@ -108,10 +115,15 @@ def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
             held_itc_till_month_end * ratio_now - net_reversed_till_month_end,
         )
 
-        amounts[REVERSAL_REQUIRED][tax_type] = max(
-            held_itc * ratio_at_day_180 - reversed_itc[tax_type],
-            reclaimed_but_unpaid,
-            0,
+        # Law: Rule 37(1) CGST Rules; Notfn 19/2022-CT dt 28.09.2022, w.e.f. 01.10.2022
+        amounts[REVERSAL_REQUIRED][tax_type] = (
+            0
+            if days_to_itc_due
+            else max(
+                held_itc * ratio_at_day_180 - reversed_itc[tax_type],
+                reclaimed_but_unpaid,
+                0,
+            )
         )
         amounts[ALREADY_REVERSED][tax_type] = (
             reversed_till_month_end[tax_type] - reversed_till_month_start[tax_type]
@@ -137,8 +149,10 @@ def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
         "bill_no": invoice.bill_no,
         "invoice_date": invoice.invoice_date,
         "day_180": day_180,
+        "days_to_itc_due": days_to_itc_due,
         "invoice_value": invoice_value,
         "eligible_itc": flt(sum(eligible_itc.values()), 2),
+        "unpaid_at_day_180": flt(invoice_value * ratio_at_day_180, 2),
         "unpaid_now": flt(invoice_value * ratio_now, 2),
         "is_ignored": bool(invoice.ignore_for_itc_reversal),
         "period_bases": invoice.period_bases,
