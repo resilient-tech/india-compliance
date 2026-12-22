@@ -4,30 +4,14 @@
 from unittest.mock import patch
 
 import frappe
-<<<<<<< HEAD:india_compliance/gst_india/doctype/gstr_1_beta/test_gstr_1_beta.py
 from frappe.tests.utils import FrappeTestCase, change_settings
-from frappe.utils import getdate
-
-from india_compliance.gst_india.api_classes.taxpayer_returns import GSTR1API
-from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import GSTReturnLog, get_gst_return_log
-from india_compliance.gst_india.doctype.gstr_1_beta.gstr_1_beta import GSTR1Beta, mark_as_unfiled
-from india_compliance.gst_india.doctype.gstr_1_beta.gstr_1_export import (
-=======
-from erpnext.controllers.sales_and_purchase_return import make_return_doc
-from frappe.tests import IntegrationTestCase, change_settings
-from frappe.utils import add_days, flt, get_quarter_start, getdate
+from frappe.utils import add_days, get_quarter_start, getdate
 
 from india_compliance.gst_india.api_classes.taxpayer_returns import GSTR1API
 from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import GSTReturnLog, get_gst_return_log
 from india_compliance.gst_india.doctype.gst_settings.gst_settings import GSTSettings
-from india_compliance.gst_india.doctype.gstr_1.gstr_1 import (
-    GSTR1,
-    get_journal_entries,
-    make_journal_entry,
-    mark_as_unfiled,
-)
-from india_compliance.gst_india.doctype.gstr_1.gstr_1_export import (
->>>>>>> f24e636 (fix(gstr-1): ask for GST Portal login only when data is downloaded (#5630)):india_compliance/gst_india/doctype/gstr_1/test_gstr_1.py
+from india_compliance.gst_india.doctype.gstr_1_beta.gstr_1_beta import GSTR1Beta, mark_as_unfiled
+from india_compliance.gst_india.doctype.gstr_1_beta.gstr_1_export import (
     GovExcel,
     _filter_data_by_sections,
     _get_excel_sheet_names,
@@ -102,13 +86,16 @@ class TestGSTR1Beta(FrappeTestCase):
         return_value="Not Filed",
     )
     @patch("india_compliance.gst_india.utils.gstr_1.gstr_1_download.GSTR1API")
-    @patch("india_compliance.gst_india.doctype.gstr_1.gstr_1.TaxpayerBaseAPI.validate_auth_token")
-    @patch("india_compliance.gst_india.doctype.gstr_1.gstr_1.TaxpayerBaseAPI.__init__", return_value=None)
+    @patch("india_compliance.gst_india.doctype.gstr_1_beta.gstr_1_beta.TaxpayerBaseAPI.validate_auth_token")
+    @patch(
+        "india_compliance.gst_india.doctype.gstr_1_beta.gstr_1_beta.TaxpayerBaseAPI.__init__",
+        return_value=None,
+    )
     def test_login_only_when_portal_data_is_downloaded(self, _init, login, portal, _status, _enabled):
         portal.return_value.get_gstr_1_data.return_value = frappe._dict(
             isnil="N", error_type=None, token=None
         )
-        gstr1 = frappe.get_doc("GSTR-1")
+        gstr1 = frappe.get_doc("GSTR-1 Beta")
         gstr1.update(
             {
                 "company": self.company,

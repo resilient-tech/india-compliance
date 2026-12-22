@@ -12,12 +12,8 @@ from frappe.utils import (
     get_datetime_str,
     get_last_day,
     get_link_to_form,
-<<<<<<< HEAD
-=======
     get_quarter_ending,
     get_quarter_start,
-    get_user_display_id,
->>>>>>> f24e636 (fix(gstr-1): ask for GST Portal login only when data is downloaded (#5630))
     getdate,
 )
 from frappe.utils.response import json_handler
