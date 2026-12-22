@@ -7,6 +7,7 @@ import tarfile
 import time
 from collections.abc import Callable
 from contextlib import contextmanager, suppress
+from typing import Literal
 
 import frappe
 import redis
@@ -1448,6 +1449,15 @@ def get_periods_between_dates(
 
     month_count = month_diff(to_date, from_date)
     return [get_first_day(from_date, d_months=offset).strftime("%m%Y") for offset in range(month_count)]
+
+
+def period_to_date(period: str, day: Literal["first", "last"] = "first") -> datetime.date:
+    if not period or len(period) != 6:
+        frappe.throw(_("Invalid period format: {0}. Expected MMYYYY.").format(period))
+
+    month, year = int(period[:2]), int(period[2:])
+    date = getdate(f"{year}-{month:02d}-01")
+    return get_last_day(date) if day == "last" else date
 
 
 def is_outward_stock_entry(doc):
