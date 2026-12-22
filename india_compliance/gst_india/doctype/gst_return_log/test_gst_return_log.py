@@ -10,6 +10,7 @@ import openpyxl
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import getdate
 
+from india_compliance.gst_india.api_classes.taxpayer_returns import GSTR1API
 from india_compliance.gst_india.doctype.gst_return_log.generate_gstr_1 import (
     ReconcileGSTR1,
 )
@@ -123,6 +124,28 @@ class TestGSTReturnLog(FrappeTestCase):
         stored = get_raw_return_data(gstin, "GSTR1", period)
         self.assertEqual(stored["chksum"], "abc123")
         self.assertNotIn("b2b", stored)
+
+    def test_portal_system_failure_stops_gstr1_download(self):
+        """A failed section must not be saved as a section without documents."""
+        log = get_gst_return_log(f"GSTR1-062099-{self.GSTIN}", filing_preference="Monthly")
+
+        def portal_response(api, action=None, **kwargs):
+            error_code = "RET12501" if action == "CDNR" else "RET13510"
+            response = frappe._dict(
+                status_cd=0, error=frappe._dict(error_cd=error_code, message="System Failure")
+            )
+            api.handle_error_response(response)
+            return response
+
+        with (
+            patch.object(GSTR1API, "__init__", return_value=None),
+            patch.object(GSTR1API, "company_gstin", self.GSTIN, create=True),
+            patch.object(GSTR1API, "get", portal_response),
+            self.assertRaisesRegex(frappe.ValidationError, "System Failure"),
+        ):
+            download_gstr1_json_data(log)
+
+        self.assertFalse(log.unfiled)
 
     def test_reconcile_compares_amounts_the_portal_sent_as_null(self):
         """An amount can be None or missing. Books value must still show as a mismatch."""
