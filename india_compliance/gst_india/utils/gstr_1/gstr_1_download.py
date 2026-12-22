@@ -38,7 +38,7 @@ def download_gstr1_json_data(gstr1_log):
     gstin = gstr1_log.gstin
     return_period = gstr1_log.return_period
 
-    is_queued = False
+    queued_logs = []
     json_data = frappe._dict()
     api = GSTR1API(gstr1_log)
 
@@ -64,15 +64,13 @@ def download_gstr1_json_data(gstr1_log):
 
         # Queued
         if response.token:
-            create_import_log(
-                gstin,
-                return_type,
-                return_period,
-                classification=action,
-                request_id=response.token,
-                retry_after_mins=cint(response.est),
+            queued_logs.append(
+                {
+                    "classification": action,
+                    "request_id": response.token,
+                    "retry_after_mins": cint(response.est),
+                }
             )
-            is_queued = True
             continue
 
         if response.error_type:
@@ -80,7 +78,17 @@ def download_gstr1_json_data(gstr1_log):
 
         json_data.update(response)
 
+<<<<<<< HEAD
     gstr1_log.db_set("is_nil", json_data.isnil == "Y")
+=======
+    # a failed section must not leave a queued one behind: it would be saved as the full return
+    for log in queued_logs:
+        create_import_log(gstin, return_type, return_period, **log)
+
+    is_queued = bool(queued_logs)
+
+    gstr1_log.db_set("is_nil", cint(json_data.isnil == "Y"))
+>>>>>>> f3739ad (fix(gstr-1): keep no queued section when the download fails)
 
     if return_type == "GSTR1":
         store_raw_return_data(gstin, return_type, return_period, dict(json_data))
