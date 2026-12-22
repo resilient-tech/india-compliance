@@ -78,17 +78,13 @@ def download_gstr1_json_data(gstr1_log):
 
         json_data.update(response)
 
-<<<<<<< HEAD
-    gstr1_log.db_set("is_nil", json_data.isnil == "Y")
-=======
     # a failed section must not leave a queued one behind: it would be saved as the full return
     for log in queued_logs:
         create_import_log(gstin, return_type, return_period, **log)
 
     is_queued = bool(queued_logs)
 
-    gstr1_log.db_set("is_nil", cint(json_data.isnil == "Y"))
->>>>>>> f3739ad (fix(gstr-1): keep no queued section when the download fails)
+    gstr1_log.db_set("is_nil", json_data.isnil == "Y")
 
     if return_type == "GSTR1":
         store_raw_return_data(gstin, return_type, return_period, dict(json_data))
