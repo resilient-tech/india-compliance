@@ -740,6 +740,17 @@ class AutoReconcile:
 
 def auto_download_gstr():
     """Auto download GSTR 2A and 2B"""
+    # downloading 2A on every run can outlast the 5 minutes a scheduled job gets
+    frappe.enqueue(
+        download_gst_returns,
+        queue="long",
+        timeout=1800,
+        job_id="auto_download_gstr",
+        deduplicate=True,
+    )
+
+
+def download_gst_returns():
     AutoReconcile().download_gst_returns()
 
 
