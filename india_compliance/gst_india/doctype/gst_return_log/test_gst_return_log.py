@@ -147,6 +147,9 @@ class TestGSTReturnLog(IntegrationTestCase):
         log = get_gst_return_log(f"GSTR1-062099-{self.GSTIN}", filing_preference="Monthly")
 
         def portal_response(api, action=None, **kwargs):
+            if action == "B2B":
+                return frappe._dict(token="queued-b2b", est=1)
+
             error_code = "RET12501" if action == "CDNR" else "RET13510"
             response = frappe._dict(
                 status_cd=0, error=frappe._dict(error_cd=error_code, message="System Failure")
@@ -163,6 +166,7 @@ class TestGSTReturnLog(IntegrationTestCase):
             download_gstr1_json_data(log)
 
         self.assertFalse(log.unfiled)
+        self.assertFalse(frappe.db.exists("GSTR Import Log", {"request_id": "queued-b2b"}))
 
     def test_reconcile_compares_amounts_the_portal_sent_as_null(self):
         """An amount can be None or missing. Books value must still show as a mismatch."""
