@@ -19,6 +19,12 @@ add_to_apps_screen = [
     }
 ]
 
+# One page each, so they open in the GST India sidebar instead of a generated one of their own.
+code_only_modules = {
+    "Audit Trail": ["GST India"],
+    "VAT India": ["GST India"],
+}
+
 
 before_install = "india_compliance.patches.check_version_compatibility.execute"
 after_install = "india_compliance.install.after_install"
