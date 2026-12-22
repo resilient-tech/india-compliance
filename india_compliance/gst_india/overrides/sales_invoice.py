@@ -22,6 +22,8 @@ from india_compliance.gst_india.utils import (
 )
 from india_compliance.gst_india.utils.e_invoice import (
     get_e_invoice_info,
+    get_party_address_field,
+    is_rcm_self_invoice,
     validate_e_invoice_applicability,
 )
 from india_compliance.gst_india.utils.e_waybill import get_e_waybill_info
@@ -94,9 +96,16 @@ def validate_fields_and_set_status_for_e_invoice(doc, gst_settings=None):
         doc.einvoice_status = "Not Applicable"
         return
 
+    is_self_invoice = is_rcm_self_invoice(doc)
+    party_address_field = get_party_address_field(doc)
+
+    # NIC rejects a self-invoice whose name breaks the GST invoice number rules
+    if is_self_invoice:
+        validate_invoice_number(doc, throw=True)
+
     validate_mandatory_fields(
         doc,
-        "customer_address",
+        party_address_field,
         _("{0} is a mandatory field for generating e-Invoices"),
     )
 
@@ -107,8 +116,11 @@ def validate_fields_and_set_status_for_e_invoice(doc, gst_settings=None):
         message=_("Since HSN/SAC Code is mandatory for generating e-Invoices.<br>"),
     )
 
-    if is_foreign_doc(doc):
-        country = frappe.db.get_value("Address", doc.customer_address, "country")
+    # RCMIMP sends the supplier's country on every item
+    if is_foreign_doc(doc) or (is_self_invoice and doc.gst_category == "Overseas"):
+        country = frappe.db.get_value(
+            "Address", doc.get(party_address_field), "country"
+        )
         get_validated_country_code(country)
 
     if doc.docstatus == 1 and not doc.irn:
