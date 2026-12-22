@@ -130,14 +130,16 @@ class GSTReturnLog(GenerateGSTR1, FileGSTR1, Document):
             return False
 
         logs = [self]
-        period_end = period_to_date(self.return_period, "last")
+        month_end = period_to_date(self.return_period, "last")
+        is_quarter_end = month_end == get_quarter_ending(month_end)
 
         # books of the quarter's last month read the filed data of the first two
-        if self.filing_preference == "Quarterly" and period_end == get_quarter_ending(period_end):
-            quarter_periods = get_periods_between_dates(get_quarter_start(period_end), period_end)
+        if self.filing_preference == "Quarterly" and is_quarter_end:
+            quarter_start = get_quarter_start(month_end)
+            earlier_periods = get_periods_between_dates(quarter_start, month_end)[:2]
             earlier_logs = frappe.get_all(
                 DOCTYPE,
-                filters={"name": ("in", [f"GSTR1-{period}-{self.gstin}" for period in quarter_periods[:2]])},
+                filters={"name": ("in", [f"GSTR1-{period}-{self.gstin}" for period in earlier_periods])},
                 fields=["filing_status", "filing_preference", "filed", "unfiled"],
             )
 
