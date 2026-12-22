@@ -161,8 +161,10 @@ const E_INVOICE_EVENTS = {
     },
 };
 
-frappe.ui.form.on("Sales Invoice", E_INVOICE_EVENTS);
-frappe.ui.form.on("Purchase Invoice", E_INVOICE_EVENTS);
+// each doctype's own script calls this, so loading one form never adds handlers to the other
+function setup_e_invoice_actions(doctype) {
+    frappe.ui.form.on(doctype, E_INVOICE_EVENTS);
+}
 
 function is_irn_cancellable(frm) {
     const e_invoice_info = frm.doc.__onload && frm.doc.__onload.e_invoice_info;
