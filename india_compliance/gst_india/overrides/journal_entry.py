@@ -1,6 +1,5 @@
 import frappe
 from frappe import _
-from frappe.query_builder.functions import IfNull
 
 from india_compliance.gst_india.constants import ITC_VOUCHER_TYPES
 from india_compliance.gst_india.overrides.transaction import (
@@ -97,30 +96,3 @@ def validate_invoices_linked_for_itc(doc):
                     row.idx, row.reference_name, invoice.company_gstin
                 )
             )
-
-
-def prevent_cancel_of_invoice_linked_in_itc_entry(doc, method=None):
-    journal_entry = frappe.qb.DocType("Journal Entry")
-    journal_entry_account = frappe.qb.DocType("Journal Entry Account")
-
-    linked_itc_entries = (
-        frappe.qb.from_(journal_entry_account)
-        .join(journal_entry)
-        .on(journal_entry.name == journal_entry_account.parent)
-        .select(journal_entry.name)
-        .distinct()
-        .where(journal_entry.docstatus == 1)
-        .where(journal_entry.voucher_type.isin(ITC_VOUCHER_TYPES))
-        .where(journal_entry_account.reference_type == doc.doctype)
-        .where(journal_entry_account.reference_name == doc.name)
-        .where(IfNull(journal_entry_account.party_type, "") == "")
-        .run(pluck=True)
-    )
-
-    if linked_itc_entries:
-        frappe.throw(
-            _("Cancel ITC Journal Entry {0} before cancelling {1}").format(
-                ", ".join(linked_itc_entries), doc.name
-            ),
-            title=_("Linked ITC Journal Entry"),
-        )

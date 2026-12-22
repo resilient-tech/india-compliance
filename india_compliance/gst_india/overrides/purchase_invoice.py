@@ -1,12 +1,14 @@
 import frappe
 from frappe import _
 from frappe.model.meta import get_field_precision
+from frappe.query_builder.functions import IfNull
 from frappe.utils import flt
 
 from india_compliance.gst_india.constants import (
     GST_TAX_TYPES,
     IMPORT_GST_CATEGORIES,
     ISD_GST_CATEGORY,
+    ITC_VOUCHER_TYPES,
     SERVICE_HSN_PREFIX,
     VALID_HSN_LENGTHS,
 )
@@ -95,10 +97,39 @@ def on_submit(doc, method=None):
 
 
 def before_cancel(doc, method=None):
+    prevent_cancel_if_linked_in_itc_entry(doc)
+
     if not (doc.get("irn") or doc.get("ewaybill")):
         return
 
     before_invoice_cancel(doc)
+
+
+def prevent_cancel_if_linked_in_itc_entry(doc):
+    journal_entry = frappe.qb.DocType("Journal Entry")
+    journal_entry_account = frappe.qb.DocType("Journal Entry Account")
+
+    linked_itc_entries = (
+        frappe.qb.from_(journal_entry_account)
+        .join(journal_entry)
+        .on(journal_entry.name == journal_entry_account.parent)
+        .select(journal_entry.name)
+        .distinct()
+        .where(journal_entry.docstatus == 1)
+        .where(journal_entry.voucher_type.isin(ITC_VOUCHER_TYPES))
+        .where(journal_entry_account.reference_type == doc.doctype)
+        .where(journal_entry_account.reference_name == doc.name)
+        .where(IfNull(journal_entry_account.party_type, "") == "")
+        .run(pluck=True)
+    )
+
+    if linked_itc_entries:
+        frappe.throw(
+            _("Cancel ITC Journal Entry {0} before cancelling {1}").format(
+                ", ".join(linked_itc_entries), doc.name
+            ),
+            title=_("Linked ITC Journal Entry"),
+        )
 
 
 def before_update_after_submit(doc, method=None):
