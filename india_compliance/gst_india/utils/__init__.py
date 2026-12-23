@@ -1460,6 +1460,11 @@ def period_to_date(period: str, day: Literal["first", "last"] = "first") -> date
     return get_last_day(date) if day == "last" else date
 
 
+def period_sort_key(period: str) -> str:
+    """Convert MMYYYY → YYYYMM for natural string comparison."""
+    return period[2:] + period[:2]
+
+
 def is_outward_stock_entry(doc):
     if (
         doc.doctype == "Stock Entry"

@@ -5,11 +5,16 @@ from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase, change_settings
-from frappe.utils import add_days, get_quarter_start, getdate
+from frappe.utils import add_days, add_months, get_last_day, get_quarter_start, getdate
 
 from india_compliance.gst_india.api_classes.taxpayer_returns import GSTR1API
-from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import GSTReturnLog, get_gst_return_log
+from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
+    GSTReturnLog,
+    get_gst_return_log,
+    process_gstr_1_returns_info,
+)
 from india_compliance.gst_india.doctype.gst_settings.gst_settings import GSTSettings
+from india_compliance.gst_india.doctype.gstin.gstin import get_gstr_1_filed_upto
 from india_compliance.gst_india.doctype.gstr_1_beta.gstr_1_beta import GSTR1Beta, mark_as_unfiled
 from india_compliance.gst_india.doctype.gstr_1_beta.gstr_1_export import (
     GovExcel,
@@ -241,14 +246,30 @@ class TestGSTR1Beta(FrappeTestCase):
             f"GSTR1-{get_period(self.month_or_quarter, self.year)}-{self.company_gstin}",
             filing_status="Not Filed",
         )
+        previous_month_end = get_last_day(add_months(getdate(), -1))
+        process_gstr_1_returns_info(
+            self.company,
+            self.company_gstin,
+            [
+                {
+                    "rtntype": "GSTR1",
+                    "ret_prd": previous_month_end.strftime("%m%Y"),
+                    "status": "Filed",
+                    "arn": "AA2401260000002",
+                    "dof": getdate().strftime("%d-%m-%Y"),
+                }
+            ],
+        )
 
         with patch.object(GSTR1Beta, "generate_gstr1") as generate_gstr1:
             self.assertEqual(gstr1.mark_as_filed(), {"is_listed_on_portal": False})
             self.assertEqual(log.reload().filing_status, "Not Filed")
+            self.assertEqual(get_gstr_1_filed_upto(self.company_gstin), previous_month_end)
             generate_gstr1.assert_not_called()
 
             gstr1.mark_as_filed(force=True)
             self.assertEqual(log.reload().filing_status, "Filed")
+            self.assertEqual(get_gstr_1_filed_upto(self.company_gstin), get_last_day(getdate()))
             generate_gstr1.assert_called_once()
 
         # opening the return asks the portal again until the sync adds the ARN, even from cache
@@ -290,6 +311,31 @@ class TestGSTR1Beta(FrappeTestCase):
         self.assertDocumentEqual(
             {"filing_status": "Not Filed", "is_latest_data": 0, "filed": None, "unfiled": None}, log
         )
+        self.assertEqual(get_gstr_1_filed_upto(self.company_gstin), previous_month_end)
+
+        # a month with no log yet is still recorded as Filed, so it can be undone
+        next_month_end = get_last_day(add_months(getdate(), 1))
+        gstr1.update({"month_or_quarter": MONTHS[next_month_end.month - 1], "year": str(next_month_end.year)})
+        with patch.object(GSTR1Beta, "generate_gstr1"):
+            gstr1.mark_as_filed(force=True)
+
+        next_log = f"GSTR1-{next_month_end.strftime('%m%Y')}-{self.company_gstin}"
+        self.assertEqual(frappe.db.get_value("GST Return Log", next_log, "filing_status"), "Filed")
+        self.assertEqual(get_gstr_1_filed_upto(self.company_gstin), next_month_end)
+
+        # undo looks only before its own month, by GSTIN: a later month marked Filed before this fix
+        # (lock left behind) and an earlier month logged under another company
+        frappe.db.set_value("GSTIN", self.company_gstin, "gstr_1_filed_upto", get_last_day(getdate()))
+        frappe.db.set_value(
+            "GST Return Log",
+            f"GSTR1-{previous_month_end.strftime('%m%Y')}-{self.company_gstin}",
+            "company",
+            "_Test Company",
+        )
+        log.db_set("filing_status", "Filed")
+
+        mark_as_unfiled(filters, force=False)
+        self.assertEqual(get_gstr_1_filed_upto(self.company_gstin), previous_month_end)
 
 
 class TestGSTR1APIErrorHandling(FrappeTestCase):

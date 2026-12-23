@@ -18,10 +18,14 @@ from india_compliance.gst_india.doctype.gst_return_log.generate_gstr_1 import (
 from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
     get_gst_return_log,
 )
+from india_compliance.gst_india.doctype.gstin.gstin import update_gstr_1_filed_upto
 from india_compliance.gst_india.utils import (
     MONTHS,
     get_gst_accounts_by_type,
     get_period,
+    period_sort_key,
+    period_to_date,
+    validate_company_gstin_access,
     validate_gstin_permission,
 )
 from india_compliance.gst_india.utils.gstin_info import (
@@ -52,6 +56,8 @@ class GSTR1Beta(Document):
         """
         Permission check not required as user has access to doc.
         """
+        validate_company_gstin_access(self.company_gstin, "GST Return Log")
+
         period = get_period(self.month_or_quarter, self.year)
         return_status = get_gstr_1_return_status(self.company, self.company_gstin, period)
 
@@ -59,9 +65,8 @@ class GSTR1Beta(Document):
         if return_status != "Filed" and not force:
             return {"is_listed_on_portal": False}
 
-        frappe.db.set_value(
-            "GST Return Log", f"GSTR1-{period}-{self.company_gstin}", "filing_status", "Filed"
-        )
+        get_gst_return_log(f"GSTR1-{period}-{self.company_gstin}").db_set("filing_status", "Filed")
+        update_gstr_1_filed_upto(self.company_gstin, period)
 
         return self.generate_gstr1()
 
@@ -259,6 +264,7 @@ def mark_as_unfiled(filters: str | dict | frappe._dict, force: bool):
     frappe.has_permission("GST Return Log", "write", throw=True)
 
     filters = frappe._dict(frappe.parse_json(filters))
+    validate_company_gstin_access(filters.company_gstin, "GST Return Log")
     log_name = f"GSTR1-{get_period(filters.month_or_quarter, filters.year)}-{filters.company_gstin}"
 
     return_log = frappe.get_doc("GST Return Log", log_name, for_update=True)
@@ -275,6 +281,28 @@ def mark_as_unfiled(filters: str | dict | frappe._dict, force: bool):
         return_log.db_set("is_latest_data", 0)
 
     return_log.db_set("filing_status", "Not Filed")
+
+    # a forced Mark as Filed locked this month; hand the lock back to the last filed month before it
+    filed_upto = frappe.db.get_value("GSTIN", return_log.gstin, "gstr_1_filed_upto", for_update=True)
+    if not filed_upto or getdate(filed_upto) != period_to_date(return_log.return_period, "last"):
+        return
+
+    filed_periods = frappe.get_all(
+        "GST Return Log",
+        filters={"gstin": return_log.gstin, "return_type": "GSTR1", "filing_status": "Filed"},
+        pluck="return_period",
+    )
+    earlier_periods = [
+        period
+        for period in filed_periods
+        if period_sort_key(period) < period_sort_key(return_log.return_period)
+    ]
+    frappe.db.set_value(
+        "GSTIN",
+        return_log.gstin,
+        "gstr_1_filed_upto",
+        period_to_date(max(earlier_periods, key=period_sort_key), "last") if earlier_periods else None,
+    )
 
 
 @frappe.whitelist()
