@@ -28,6 +28,7 @@ from india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_re
     generate_excel_attachment,
     get_date_range_and_check_missing_documents,
 )
+from india_compliance.gst_india.utils import get_data_file_path
 from india_compliance.gst_india.utils.gstr_2 import save_gstr_2b
 from india_compliance.gst_india.utils.itc_claim import (
     ITC_CLAIM_PERIOD_DEFERRED,
@@ -677,6 +678,94 @@ class TestPurchaseReconciliationTool(FrappeTestCase):
         with self.set_user(test_user), self.freeze_time("2031-12-20"):
             result = get_date_range_and_check_missing_documents("Last Month", company, gstin)
         self.assertTrue(result["has_missing_2b_documents"])
+
+    def test_upload_is_saved_under_the_gstin_and_month_in_the_file(self):
+        gstin, other_gstin = "24AAQCA8719H3ZA", "24AAQCA8719H1ZC"
+        isd_gstin, another_company_gstin = "24AAQCA8719H2ZB", "29AAQCA8719H2Z1"
+        bill = {"bill_no": "S008400", "classification": "B2B", "company_gstin": gstin}
+        tool = frappe.get_doc("Purchase Reconciliation Tool")
+        tool.update({"company": "_Test Indian Registered Company", "company_gstin": "All"})
+
+        # refuse
+        file_2b = self.attach_2b(gstin, "112031")
+        for period, path, company_gstin, error in (
+            ("This Fiscal Year", file_2b, "All", "is not the one in the file"),
+            ("102031", file_2b, "All", "is not the one in the file"),
+            ("112031", self.attach_2b(gstin, None), "All", "is not the one in the file"),
+            ("112031", self.attach_2b(None, "112031"), "All", "Could not fetch GSTIN"),
+            ("112031", file_2b, other_gstin, f"{gstin}, but Company GSTIN is {other_gstin}"),
+            ("112031", self.attach_2b(isd_gstin, "112031"), "All", "not in the Company GSTIN list"),
+            ("112031", self.attach_2b(another_company_gstin, "112031"), "All", "not in the Company GSTIN"),
+        ):
+            with self.subTest(error=error, period=period, company_gstin=company_gstin):
+                self.assertRaisesRegex(
+                    frappe.ValidationError, error, tool.upload_gstr, "GSTR2b", period, path, company_gstin
+                )
+        self.assertFalse(frappe.db.exists("GSTR Import Log", {"return_period": "112031"}))
+
+        # refuse gstr-1
+        gstr_1 = {"gstin": gstin, "fp": "122031"}
+        suppliers = [{"ctin": "29AABCR1718E1ZL", "inv": []}]
+        for sections in ({"b2b": suppliers}, {"b2ba": suppliers}, {"cdnr": []}, {"hsn": {}}, {"gt": 0}):
+            with self.subTest(sections=sections):
+                file_1 = self.attach_json({**gstr_1, **sections})
+                self.assertIsNone(tool.get_return_period_from_file("GSTR2a", file_1))
+                self.assertRaisesRegex(
+                    frappe.ValidationError,
+                    "is not the one in the file",
+                    tool.upload_gstr,
+                    "GSTR2a",
+                    "122031",
+                    file_1,
+                    "All",
+                )
+        self.assertFalse(frappe.db.exists("GSTR Import Log", {"return_period": "122031"}))
+
+        # a 2A with no bills is still accepted
+        self.assertEqual(
+            tool.get_return_period_from_file("GSTR2a", self.attach_json({**gstr_1, "b2b": []})), "122031"
+        )
+
+        # upload
+        file_2a = self.attach_json(
+            {**self.get_portal_data("test_gstr_2a.json"), "gstin": gstin, "fp": "122031"}
+        )
+        for return_type, path, period, company_gstin, saved in (
+            ("GSTR2b", file_2b, "112031", "All", {"return_period_2b": "112031", "is_downloaded_from_2b": 1}),
+            ("GSTR2b", file_2b, "112031", gstin, {"return_period_2b": "112031", "is_downloaded_from_2b": 1}),
+            ("GSTR2a", file_2a, "122031", "All", {"is_downloaded_from_2a": 1}),
+        ):
+            with self.subTest(return_type=return_type, company_gstin=company_gstin):
+                frappe.db.delete("GST Inward Supply", bill)
+                self.assertEqual(tool.get_return_period_from_file(return_type, path), period)
+                tool.upload_gstr(return_type, period, path, company_gstin)
+
+                self.assertTrue(frappe.db.exists("GST Inward Supply", {**bill, **saved}))
+                self.assertTrue(
+                    frappe.db.exists(
+                        "GSTR Import Log",
+                        {"gstin": gstin, "return_type": return_type, "return_period": period},
+                    )
+                )
+
+    def get_portal_data(self, file_name):
+        return frappe.get_file_json(get_data_file_path(file_name))
+
+    def attach_2b(self, gstin, period):
+        data = self.get_portal_data("test_gstr_2b_v4_0.json")["data"]
+        return self.attach_json({"data": {**data, "gstin": gstin, "rtnprd": period}})
+
+    def attach_json(self, content):
+        file = frappe.get_doc(
+            {
+                "doctype": "File",
+                "file_name": "returns.json",
+                "is_private": 1,
+                "content": json.dumps(content),
+            }
+        ).insert()
+        self.addCleanup(file.delete)
+        return file.file_url
 
     def test_itc_claim_period_deferred_on_rejected_ims(self):
         """
