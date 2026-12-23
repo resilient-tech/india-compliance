@@ -281,6 +281,7 @@ class PurchaseReconciliationTool extends reconciliation.reconciliation_tabs {
                     "Suggested Match",
                     "Mismatch",
                     "Manual Match",
+                    "Matched but Not in 2B",
                     "Only in 2A/2B",
                     "Only in Books",
                 ],

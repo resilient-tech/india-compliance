@@ -29,7 +29,7 @@ from india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_re
     get_date_range_and_check_missing_documents,
 )
 from india_compliance.gst_india.utils import get_data_file_path
-from india_compliance.gst_india.utils.gstr_2 import save_gstr_2b
+from india_compliance.gst_india.utils.gstr_2 import save_gstr_2a, save_gstr_2b
 from india_compliance.gst_india.utils.itc_claim import (
     ITC_CLAIM_PERIOD_DEFERRED,
     format_period,
@@ -1601,6 +1601,249 @@ class TestPurchaseReconciliationTool(FrappeTestCase):
         exported_fields = {column["fieldname"] for column in BuildExcel(prt, {}).invoice_header}
         self.assertNotIn("purchase_company_gstin", exported_fields)
         self.assertNotIn("inward_supply_company_gstin", exported_fields)
+
+    def test_matched_invoice_missing_from_2b_is_shown(self):
+        # book, report in 2A and match
+        september, october = (
+            create_purchase_invoice(bill_no=bill_no, bill_date=date, posting_date=date)
+            for bill_no, date in (("NOT-2B-09", "2023-09-11"), ("NOT-2B-10", "2023-10-11"))
+        )
+        self.import_2a("092023", september)
+        self.import_2a("102023", october)
+
+        both = "Both GSTR 2A & 2B"
+        september_to_october = ("2023-09-01", "2023-10-31")
+        matched = {"NOT-2B-09": "Exact Match", "NOT-2B-10": "Exact Match"}
+        self.assertEqual(self.get_match_statuses(both, *september_to_october), matched)
+
+        # not in 2B
+        self.assertEqual(
+            self.get_match_statuses("GSTR 2B", *september_to_october),
+            {"NOT-2B-09": "Matched but Not in 2B", "NOT-2B-10": "Matched but Not in 2B"},
+        )
+        self.assertEqual(
+            self.get_match_statuses("GSTR 2B", "2023-10-01", "2023-10-31"),
+            {"NOT-2B-10": "Matched but Not in 2B"},
+        )
+        self.assertEqual(self.get_match_statuses(both, *september_to_october), matched)
+
+        # both sides stay on the row
+        tool = self.get_tool("GSTR 2B", *september_to_october)
+        row = next(row for row in tool.reconcile_and_generate_data() if row.bill_no == "NOT-2B-09")
+        self.assertEqual(row.purchase_invoice_name, september.name)
+        self.assertEqual((row.taxable_value_difference, row.tax_difference, row.differences), (0, 0, ""))
+        details = tool.get_invoice_details(row.purchase_invoice_name, row.inward_supply_name)
+        self.assertEqual(details._inward_supply.bill_no, "NOT-2B-09")
+        self.assertEqual(details.match_status, "Matched but Not in 2B")
+        self.assertEqual(
+            frappe.db.get_value("GST Inward Supply", row.inward_supply_name, "match_status"), "Exact Match"
+        )
+
+        # reported late, in the October 2B
+        self.import_2b("102023", september, october)
+        self.assertEqual(self.get_match_statuses("GSTR 2B", *september_to_october), matched)
+        self.assertEqual(self.get_match_statuses("GSTR 2B", "2023-09-01", "2023-09-30"), {})
+
+        # dropped on a later download
+        self.import_2b("102023", september)
+        self.assertEqual(
+            self.get_match_statuses("GSTR 2B", *september_to_october),
+            {"NOT-2B-09": "Exact Match", "NOT-2B-10": "Matched but Not in 2B"},
+        )
+
+        # ignored purchase
+        tool.apply_action(
+            [{"purchase_invoice_name": october.name, "purchase_doctype": "Purchase Invoice"}], "Ignore"
+        )
+        self.assertEqual(
+            self.get_match_statuses("GSTR 2B", *september_to_october), {"NOT-2B-09": "Exact Match"}
+        )
+
+    def test_match_missing_from_2b_shows_in_the_month_the_supplier_reported_it(self):
+        pinv = create_purchase_invoice(
+            bill_no="NOT-2B-LATE", bill_date="2023-04-11", posting_date="2023-04-11"
+        )
+        self.import_2a("052023", pinv)
+        april, may = ("2023-04-01", "2023-04-30"), ("2023-05-01", "2023-05-31")
+        self.assertEqual(self.get_match_statuses("Both GSTR 2A & 2B", *may), {"NOT-2B-LATE": "Exact Match"})
+
+        self.assertEqual(self.get_match_statuses("GSTR 2B", *may), {"NOT-2B-LATE": "Matched but Not in 2B"})
+        self.assertEqual(self.get_match_statuses("GSTR 2B", *april), {})
+
+    def test_linking_a_2b_invoice_replaces_the_match_missing_from_2b(self):
+        pinv = create_purchase_invoice(
+            bill_no="NOT-2B-LINK", bill_date="2023-07-11", posting_date="2023-07-11"
+        )
+        self.import_2a("072023", pinv)
+        july = ("2023-07-01", "2023-07-31")
+        self.get_match_statuses("Both GSTR 2A & 2B", *july)
+
+        # same invoice under another number
+        pinv.bill_no = "NOT-2B-OTHER"
+        self.import_2b("072023", pinv)
+        self.assertEqual(
+            self.get_match_statuses("GSTR 2B", *july),
+            {"NOT-2B-LINK": "Matched but Not in 2B", "NOT-2B-OTHER": "Only in 2A/2B"},
+        )
+
+        # unlink
+        tool = self.get_tool("GSTR 2B", *july)
+        in_2a, in_2b = (
+            frappe.db.get_value("GST Inward Supply", {"bill_no": bill_no})
+            for bill_no in ("NOT-2B-LINK", "NOT-2B-OTHER")
+        )
+        rows = tool.unlink_documents(
+            [
+                {
+                    "purchase_invoice_name": pinv.name,
+                    "inward_supply_name": in_2a,
+                    "purchase_doctype": "Purchase Invoice",
+                }
+            ]
+        )
+        self.assertEqual([row.match_status for row in rows], ["Only in Books"])
+
+        # link the one in 2B
+        rows = tool.link_documents(pinv.name, in_2b, "Purchase Invoice")
+        self.assertEqual([row.match_status for row in rows], ["Manual Match"])
+
+        self.assertEqual(self.get_match_statuses("GSTR 2B", *july), {"NOT-2B-LINK": "Manual Match"})
+        self.assertEqual(
+            frappe.get_all("GST Inward Supply", filters={"link_name": pinv.name}, pluck="name"), [in_2b]
+        )
+
+    def test_amendment_missing_from_2b_is_not_shown(self):
+        pinv = create_purchase_invoice(
+            bill_no="NOT-2B-AMD", bill_date="2023-06-11", posting_date="2023-06-11"
+        )
+        self.import_2a("062023", pinv)
+        self.import_2b("062023", pinv)
+        june = ("2023-06-01", "2023-06-30")
+        self.assertEqual(self.get_match_statuses("GSTR 2B", *june), {"NOT-2B-AMD": "Exact Match"})
+
+        amendment = create_gst_inward_supply(
+            bill_no="NOT-2B-AMD",
+            bill_date="2023-06-11",
+            classification="B2BA",
+            original_bill_no="NOT-2B-AMD",
+            original_bill_date="2023-06-11",
+            return_period_2b="",
+            gen_date_2b=None,
+        )
+        self.assertEqual(amendment.link_name, pinv.name)
+        self.assertEqual(self.get_match_statuses("GSTR 2B", *june), {})
+
+    @change_settings("GST Settings", {"enable_overseas_transactions": 1})
+    def test_matched_bill_of_entry_and_isd_invoice_missing_from_2b_are_shown(self):
+        boe = create_boe(bill_no="NOT-2B-BOE", bill_date="2023-12-11")
+        isd = self.create_recipient_invoice("NOT-2B-ISD")
+
+        for doc, classification, doc_type, supplier_gstin, month in (
+            (boe, "IMPG", "Bill of Entry", "", ("2023-12-01", "2023-12-31")),
+            (isd, "ISD", "ISD Invoice", self.isd_address.gstin, ("2023-08-01", "2023-08-31")),
+        ):
+            inward_supply = create_gst_inward_supply(
+                bill_no=f"NOT-2B-{classification}",
+                bill_date=doc.posting_date,
+                classification=classification,
+                doc_type=doc_type,
+                supplier_gstin=supplier_gstin,
+                sup_return_period=getdate(month[0]).strftime("%m%Y"),
+                return_period_2b="",
+                gen_date_2b=None,
+            )
+            tool = self.get_tool("GSTR 2B", *month)
+            tool.link_documents(doc.name, inward_supply.name, doc.doctype)
+
+            row = next(
+                row for row in tool.reconcile_and_generate_data() if row.purchase_invoice_name == doc.name
+            )
+            self.assertEqual(row.match_status, "Matched but Not in 2B", doc.doctype)
+            self.assertEqual(row.inward_supply_name, inward_supply.name)
+
+    def import_2a(self, period, *invoices):
+        filed_in = datetime.datetime.strptime(period, "%m%Y").strftime("%b-%y")
+        save_gstr_2a(
+            "24AAQCA8719H1ZC",
+            period,
+            {
+                "gstin": "24AAQCA8719H1ZC",
+                "fp": period,
+                "b2b": [
+                    {
+                        "ctin": "24AABCR6898M1ZN",
+                        "cfs": "Y",
+                        "cfs3b": "Y",
+                        "fldtr1": f"25-{filed_in}",
+                        "flprdr1": filed_in,
+                        "inv": [
+                            {
+                                "inum": invoice.bill_no,
+                                "idt": formatdate(invoice.bill_date, "dd-MM-yyyy"),
+                                "val": 11800,
+                                "pos": "24",
+                                "rchrg": "N",
+                                "inv_typ": "R",
+                                "itms": [
+                                    {
+                                        "num": 1,
+                                        "itm_det": {"rt": 18, "txval": 10000, "camt": 900, "samt": 900},
+                                    }
+                                ],
+                            }
+                            for invoice in invoices
+                        ],
+                    }
+                ],
+            },
+        )
+
+    def import_2b(self, period, *invoices):
+        b2b = [
+            {
+                "ctin": "24AABCR6898M1ZN",
+                "supprd": period,
+                "inv": [
+                    {
+                        "inum": invoice.bill_no,
+                        "dt": formatdate(invoice.bill_date, "dd-MM-yyyy"),
+                        "typ": "R",
+                        "val": 11800,
+                        "pos": "24",
+                        "rev": "N",
+                        "itcavl": "Y",
+                        "txval": 10000,
+                        "cgst": 900,
+                        "sgst": 900,
+                    }
+                    for invoice in invoices
+                ],
+            }
+        ]
+        docdata = {"b2b": b2b} if invoices else {}
+        save_gstr_2b(
+            "24AAQCA8719H1ZC",
+            period,
+            frappe._dict(data=frappe._dict(gstin="24AAQCA8719H1ZC", docdata=docdata)),
+        )
+
+    def get_tool(self, gst_return, from_date, to_date):
+        return frappe.get_doc(
+            {
+                "doctype": "Purchase Reconciliation Tool",
+                "company": "_Test Indian Registered Company",
+                "company_gstin": "24AAQCA8719H1ZC",
+                "period": "Custom",
+                "from_date": from_date,
+                "to_date": to_date,
+                "gst_return": gst_return,
+                "include_ignored": 0,
+            }
+        )
+
+    def get_match_statuses(self, gst_return, from_date, to_date):
+        rows = self.get_tool(gst_return, from_date, to_date).reconcile_and_generate_data()
+        return {row.bill_no: row.match_status for row in rows if row.bill_no.startswith("NOT-2B")}
 
     @change_settings("GST Settings", {"enable_overseas_transactions": 1})
     def test_linked_bill_of_entry_on_another_company_gstin_is_shown(self):
