@@ -68,18 +68,7 @@ from india_compliance.gst_india.utils.tests import (
     create_sales_invoice,
     create_transaction,
 )
-<<<<<<< HEAD
-from india_compliance.patches.v16 import set_out_of_scope_of_gst
-=======
-from india_compliance.income_tax_india.overrides.company import (
-    TDS_ACCOUNT_NAME,
-    create_tds_account,
-)
-from india_compliance.income_tax_india.overrides.test_tax_withholding_category import (
-    create_tax_withholding_category,
-)
 from india_compliance.patches.post_install import set_out_of_scope_of_gst
->>>>>>> 701796f (refactor: move the out of scope patch to post_install)
 
 
 @parameterized_class(
