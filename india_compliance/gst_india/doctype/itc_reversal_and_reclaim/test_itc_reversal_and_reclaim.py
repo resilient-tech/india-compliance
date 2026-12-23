@@ -460,7 +460,7 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
         )
 
     def test_ignored_invoice_is_left_out_of_reversal(self):
-        """An ignored invoice still shows as Reversal Required, can be reversed, leaves no trail, or isn't counted when skipped."""
+        """An ignored invoice still shows as Reversal Required, leaves no trail, or can be reversed alone or with others."""
         invoice = self.make_invoice()
 
         with time_machine.travel("2025-08-05", tick=False):
@@ -483,24 +483,24 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
                     },
                 )
             )
-            with self.assertRaisesRegex(
-                frappe.ValidationError, "1 of the selected invoice\\(s\\) are ignored"
-            ):
+            with self.assertRaisesRegex(frappe.ValidationError, f"Ignored for ITC reversal: {invoice.name}"):
                 self.post("July", REVERSAL_REQUIRED, invoice, "2025-07-31")
 
             other_invoice = self.make_invoice()
-            result = create_journal_entry(
-                COMPANY,
-                self.gstin,
-                "July",
-                "2025",
-                REVERSAL_REQUIRED,
-                [invoice.name, other_invoice.name],
-                REVERSAL_ACCOUNT,
-                "2025-07-31",
+            with self.assertRaisesRegex(frappe.ValidationError, f"Ignored for ITC reversal: {invoice.name}"):
+                create_journal_entry(
+                    COMPANY,
+                    self.gstin,
+                    "July",
+                    "2025",
+                    REVERSAL_REQUIRED,
+                    [invoice.name, other_invoice.name],
+                    REVERSAL_ACCOUNT,
+                    "2025-07-31",
+                )
+            self.assertFalse(
+                frappe.db.exists("Journal Entry Account", {"reference_name": other_invoice.name})
             )
-            self.assertEqual(len(result["journal_entries"]), 1)
-            self.assertEqual(result["ignored_invoices"], 1)
 
     def test_ignore_needs_write_access_to_each_invoice(self):
         """A user ignores an invoice of a supplier they can't see."""
@@ -528,9 +528,7 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
 
             ignore_invoices(COMPANY, self.gstin, "August", "2025", [invoice.name])
             self.assertEqual(self.summary("August")[RECLAIM_AVAILABLE]["total"], 0)
-            with self.assertRaisesRegex(
-                frappe.ValidationError, "1 of the selected invoice\\(s\\) are ignored"
-            ):
+            with self.assertRaisesRegex(frappe.ValidationError, f"Ignored for ITC reversal: {invoice.name}"):
                 self.post("August", RECLAIM_AVAILABLE, invoice, "2025-08-31")
 
     def set_tax_rows(self, invoice, rows):

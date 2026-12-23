@@ -408,6 +408,9 @@ class ITCReversalAndReclaim {
             ...categories.map((category) => ({
                 ...summary[category],
                 cess: (summary[category].cess || 0) + (summary[category].cess_non_advol || 0),
+                ignored_invoices: this.can_act_on(category)
+                    ? this.data.rows.filter((row) => row.is_ignored && row.totals[category]).length
+                    : "",
                 indent: 1,
             })),
         ]);
@@ -423,7 +426,6 @@ class ITCReversalAndReclaim {
                     ...amounts,
                     cess: (amounts.cess || 0) + (amounts.cess_non_advol || 0),
                     total: row.totals[category],
-                    is_ignored: row.is_ignored ? __("Yes") : __("No"),
                     ...Object.fromEntries(
                         Object.entries(row.totals).map(([name, value]) => [frappe.scrub(name), value]),
                     ),
@@ -439,12 +441,16 @@ class ITCReversalAndReclaim {
         this.$tab.find(".report-actions").empty();
 
         categories
-            .filter((category) => this.can_act_on(category) && this.get_category_rows(category).length)
+            .filter(
+                (category) =>
+                    this.can_act_on(category) &&
+                    this.get_category_rows(category).some((row) => !row.is_ignored),
+            )
             .forEach((category) =>
                 this.add_action(
                     ACTIONS[category][scope],
                     () => get_rows(category),
-                    (rows) => this.show_action_dialog(category, rows),
+                    (rows, ignored_count) => this.show_action_dialog(category, rows, ignored_count),
                 ),
             );
     }
@@ -459,7 +465,13 @@ class ITCReversalAndReclaim {
                     return;
                 }
 
-                action(rows);
+                const postable_rows = rows.filter((row) => !row.is_ignored);
+                if (!postable_rows.length) {
+                    frappe.msgprint(__("Select one or more invoices that aren't ignored"));
+                    return;
+                }
+
+                action(postable_rows, rows.length - postable_rows.length);
             });
     }
 
@@ -494,7 +506,7 @@ class ITCReversalAndReclaim {
         );
     }
 
-    async show_action_dialog(category, rows) {
+    async show_action_dialog(category, rows, ignored_count = 0) {
         const { frm } = this;
         const gst_accounts = await india_compliance.get_account_options(frm.doc.company);
         const period_end = this.data.as_on;
@@ -503,6 +515,9 @@ class ITCReversalAndReclaim {
         const posting_note = __("A submitted Journal Entry will be created for each of the {0} invoice(s).", [
             rows.length,
         ]);
+        const ignored_note = ignored_count
+            ? " " + __("{0} ignored invoice(s) are left out.", [ignored_count])
+            : "";
         const filed_warning = __("GSTR-3B for {0} {1} is already filed. Do you still want to proceed?", [
             __(frm.doc.month),
             frm.doc.year,
@@ -541,7 +556,7 @@ class ITCReversalAndReclaim {
                 },
                 {
                     fieldtype: "HTML",
-                    options: `<p class="text-muted">${posting_note}</p>`,
+                    options: `<p class="text-muted">${posting_note}${ignored_note}</p>`,
                 },
             ],
             primary_action_label: __("Create Journal Entry"),
@@ -641,6 +656,16 @@ class ITCReversalAndReclaim {
         return [
             { name: __("Description"), fieldname: "description", width: 300 },
             { name: __("No. of Invoices"), fieldname: "no_of_invoices", width: 130, align: "center" },
+            ...(this.frm.doc.include_ignored_invoices
+                ? [
+                      {
+                          name: __("Ignored Invoices"),
+                          fieldname: "ignored_invoices",
+                          width: 140,
+                          align: "center",
+                      },
+                  ]
+                : []),
             ...TAX_FIELDS.map(([fieldname, label]) => ({ name: label, fieldname, _fieldtype: "Currency" })),
             { name: __("Total"), fieldname: "total", _fieldtype: "Currency" },
         ].map((column) => ({ width: 150, ...column, _value: format }));
@@ -674,8 +699,15 @@ class ITCReversalAndReclaim {
                 fieldtype: "Currency",
                 width: 180,
             },
-            ...(this.frm.doc.include_ignored_invoices
-                ? [{ name: __("Is Ignored"), fieldname: "is_ignored", width: 100 }]
+            ...(this.frm.doc.include_ignored_invoices && this.can_act_on(category)
+                ? [
+                      {
+                          name: __("Is Ignored"),
+                          fieldname: "is_ignored",
+                          width: 100,
+                          _value: (value, column, row) => (row ? (value ? __("Yes") : __("No")) : ""),
+                      },
+                  ]
                 : []),
             ...DETAILED_TOTALS[category].map((name) => ({
                 name: CATEGORY_LABEL[name],
