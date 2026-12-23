@@ -10,6 +10,7 @@ from frappe.utils.data import getdate
 
 from india_compliance.gst_india.api_classes.taxpayer_returns import GSTR1API
 from india_compliance.gst_india.constants import STATUS_CODE_MAP
+from india_compliance.gst_india.doctype.gstin.gstin import update_gstr_1_filed_upto
 from india_compliance.gst_india.doctype.gstr_action.gstr_action import set_gstr_actions
 from india_compliance.gst_india.utils.gstin_info import get_and_update_filing_preference
 from india_compliance.gst_india.utils.gstr_1 import (
@@ -1040,6 +1041,7 @@ class FileGSTR1:
                     "acknowledgement_number": response.get("ack_num"),
                 }
             )
+            update_gstr_1_filed_upto(self.gstin, self.return_period)
 
             set_gstr_actions(
                 self,
