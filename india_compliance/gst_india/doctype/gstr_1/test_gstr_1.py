@@ -5,11 +5,7 @@ from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase, change_settings
-<<<<<<< HEAD
-from frappe.utils import add_days, get_quarter_start, getdate
-=======
-from frappe.utils import add_days, add_months, flt, get_last_day, get_quarter_start, getdate
->>>>>>> ec6faa3 (fix(gstr-1): move the filed upto lock on Mark as Filed and Unfiled)
+from frappe.utils import add_days, add_months, get_last_day, get_quarter_start, getdate
 
 from india_compliance.gst_india.api_classes.taxpayer_returns import GSTR1API
 from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
@@ -18,17 +14,8 @@ from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
     process_gstr_1_returns_info,
 )
 from india_compliance.gst_india.doctype.gst_settings.gst_settings import GSTSettings
-<<<<<<< HEAD
-from india_compliance.gst_india.doctype.gstr_1.gstr_1 import GSTR1, mark_as_unfiled
-=======
 from india_compliance.gst_india.doctype.gstin.gstin import get_gstr_1_filed_upto
-from india_compliance.gst_india.doctype.gstr_1.gstr_1 import (
-    GSTR1,
-    get_journal_entries,
-    make_journal_entry,
-    mark_as_unfiled,
-)
->>>>>>> ec6faa3 (fix(gstr-1): move the filed upto lock on Mark as Filed and Unfiled)
+from india_compliance.gst_india.doctype.gstr_1.gstr_1 import GSTR1, mark_as_unfiled
 from india_compliance.gst_india.doctype.gstr_1.gstr_1_export import (
     GovExcel,
     _filter_data_by_sections,

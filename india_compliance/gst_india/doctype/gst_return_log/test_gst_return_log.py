@@ -255,31 +255,6 @@ class TestGSTReturnLog(IntegrationTestCase):
         rows = [[cell.value for cell in row] for row in sheet.iter_rows()]
         column = rows[1].index("Tax Difference")
         self.assertEqual(sorted(row[column] for row in rows[2:]), [0, 18])
-<<<<<<< HEAD
-=======
-
-    def test_comment_names_the_user_by_email(self):
-        from frappe.core.doctype.user.test_user import test_user
-
-        doc = frappe._dict(
-            {
-                "posting_date": getdate(self.POSTING_DATE),
-                "company_gstin": self.GSTIN,
-                "doctype": "Purchase Invoice",
-                "name": "PINV-TEST-0002",
-            }
-        )
-        with test_user(roles=["System Manager"], generated_id=True) as user:
-            with self.set_user(user.name):
-                add_comment_to_gst_return_log(doc, "submitted")
-
-        content = frappe.get_value(
-            "Comment",
-            {"reference_doctype": "GST Return Log", "reference_name": self.log_name},
-            "content",
-            order_by="creation desc",
-        )
-        self.assertIn(f"has been submitted by {user.email}", content)
 
     @patch("india_compliance.gst_india.doctype.gst_return_log.generate_gstr_1.GSTR1API")
     def test_filed_gstr1_moves_the_filed_upto_lock(self, mock_api):
@@ -308,4 +283,3 @@ class TestGSTReturnLog(IntegrationTestCase):
         process_gstr_1_returns_info(log.company, self.GSTIN, e_filed_list)
         self.assertEqual(get_gstr_1_filed_upto(self.GSTIN), getdate("2098-10-31"))
         self.assertEqual(log.reload().acknowledgement_number, arn)
->>>>>>> 22ad173 (fix(gstr-1): move the filed upto lock for returns filed through the app)
