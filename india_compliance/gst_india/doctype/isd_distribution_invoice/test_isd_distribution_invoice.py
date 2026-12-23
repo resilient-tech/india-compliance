@@ -827,6 +827,7 @@ class IntegrationTestISDDistributionInvoice(FrappeTestCase):
 
         # as saved before the patch
         frappe.db.set_value("Purchase Invoice", restricted.name, "is_isd_applicable", 0)
+        frappe.db.set_value("Purchase Invoice", opening.name, "is_out_of_scope_of_gst", 0)
         set_isd_applicable_for_purchase_invoices.execute()
 
         for pi, expected in ((restricted, 1), (out_of_scope, 0), (opening, 0)):
