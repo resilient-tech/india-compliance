@@ -258,18 +258,19 @@ class TestGSTReturnLog(IntegrationTestCase):
 
     @patch("india_compliance.gst_india.doctype.gst_return_log.generate_gstr_1.GSTR1API")
     def test_filed_gstr1_moves_the_filed_upto_lock(self, mock_api):
+        gstin = "24AAQCA8719H1ZC"
         arn = "AA2410980000001"
-        log = get_gst_return_log(f"GSTR1-102098-{self.GSTIN}")
-        frappe.db.set_value("GSTIN", self.GSTIN, "gstr_1_filed_upto", None)
+        log = get_gst_return_log(f"GSTR1-102098-{gstin}")
+        frappe.db.set_value("GSTIN", gstin, "gstr_1_filed_upto", None)
 
         # file through the app
         mock_api.return_value.request_id = "test-request-id"
         mock_api.return_value.file_gstr_1.return_value = frappe._dict(ack_num=arn)
         log.file_gstr1(pan="AAQCA8719H", otp="123456", force=False)
-        self.assertEqual(get_gstr_1_filed_upto(self.GSTIN), getdate("2098-10-31"))
+        self.assertEqual(get_gstr_1_filed_upto(gstin), getdate("2098-10-31"))
 
         # sync: a site stuck before this fix moves on a return it already knows
-        frappe.db.set_value("GSTIN", self.GSTIN, "gstr_1_filed_upto", None)
+        frappe.db.set_value("GSTIN", gstin, "gstr_1_filed_upto", None)
         e_filed_list = [
             {"rtntype": "GSTR1", "ret_prd": "102098", "status": "Filed", "arn": arn, "dof": "11-11-2098"},
             {
@@ -280,6 +281,6 @@ class TestGSTReturnLog(IntegrationTestCase):
                 "dof": "11-10-2098",
             },
         ]
-        process_gstr_1_returns_info(log.company, self.GSTIN, e_filed_list)
-        self.assertEqual(get_gstr_1_filed_upto(self.GSTIN), getdate("2098-10-31"))
+        process_gstr_1_returns_info(log.company, gstin, e_filed_list)
+        self.assertEqual(get_gstr_1_filed_upto(gstin), getdate("2098-10-31"))
         self.assertEqual(log.reload().acknowledgement_number, arn)
