@@ -63,6 +63,7 @@ from india_compliance.gst_india.utils.gstr_2 import (
     ReturnType,
     download_gstr_2a,
     download_gstr_2b,
+    is_gstr_1_file,
     save_gstr_2a,
     save_gstr_2b,
 )
@@ -265,7 +266,7 @@ class PurchaseReconciliationTool(Document):
         try:
             json_data = get_json_from_file(file_path)
             if return_type == ReturnType.GSTR2A:
-                return json_data.get("fp")
+                return None if is_gstr_1_file(json_data) else json_data.get("fp")
 
             if return_type == ReturnType.GSTR2B:
                 return json_data.get("data").get("rtnprd")
