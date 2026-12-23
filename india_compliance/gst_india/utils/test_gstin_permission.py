@@ -222,7 +222,7 @@ class TestGstinPermission(IntegrationTestCase):
             with patch(f"{PURCHASE_RECO}.get_json_from_file", return_value=file):
                 tool.upload_gstr("GSTR2b", "112031", "file.json", company_gstin)
 
-        with patch(f"{PURCHASE_RECO}.save_gstr_2b") as save_gstr_2b, self.set_user(self.user):
+        with patch(f"{PURCHASE_RECO}.save_gstr_2b") as save_gstr_2b, self.set_user(TEST_USER):
             for company_gstin in ("All", "", OTHER_GSTIN):
                 with self.assertRaises(frappe.PermissionError):
                     upload(self.other_company, OTHER_GSTIN, company_gstin)
