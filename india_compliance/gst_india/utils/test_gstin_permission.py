@@ -5,6 +5,9 @@ from erpnext.accounts.utils import get_fiscal_year
 from frappe.tests import IntegrationTestCase
 from frappe.utils import flt, getdate
 
+from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import get_gst_return_log
+from india_compliance.gst_india.doctype.gstin.gstin import get_gstr_1_filed_upto
+from india_compliance.gst_india.doctype.gstr_1.gstr_1 import mark_as_unfiled
 from india_compliance.gst_india.report.gst_balance.gst_balance import (
     execute,
     get_pending_voucher_types,
@@ -188,6 +191,33 @@ class TestGstinPermission(IntegrationTestCase):
 
         api.return_value.request_otp.assert_called_once()
         api.return_value.autheticate_with_otp.assert_called_once_with("123456")
+
+    @patch(
+        "india_compliance.gst_india.doctype.gstr_1.gstr_1.get_gstr_1_return_status",
+        return_value="Filed",
+    )
+    def test_gstr_1_filing_marks_check_the_gstin_company(self, _):
+        gstr1 = frappe.get_doc("GSTR-1")
+        gstr1.update(
+            {
+                "company": self.other_company,
+                "company_gstin": OTHER_GSTIN,
+                "month_or_quarter": "January",
+                "year": "2098",
+            }
+        )
+        filters = {"company_gstin": OTHER_GSTIN, "month_or_quarter": "January", "year": "2098"}
+        log = get_gst_return_log(f"GSTR1-012098-{OTHER_GSTIN}", filing_status="Not Filed")
+        self.restrict_user_to_own_company()
+
+        with self.set_user(self.user):
+            self.assertRaises(frappe.PermissionError, gstr1.mark_as_filed, force=True)
+            self.assertEqual(log.reload().filing_status, "Not Filed")
+            log.db_set("filing_status", "Filed")
+            self.assertRaises(frappe.PermissionError, mark_as_unfiled, filters, force=False)
+
+        self.assertEqual(log.reload().filing_status, "Filed")
+        self.assertIsNone(get_gstr_1_filed_upto(OTHER_GSTIN))
 
     def test_gst_balance_follows_company_access(self):
         own_company = "_Test Indian Registered Company"

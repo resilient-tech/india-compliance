@@ -1487,6 +1487,11 @@ def period_to_date(period: str, day: Literal["first", "last"] = "first") -> date
     return get_last_day(date) if day == "last" else date
 
 
+def period_sort_key(period: str) -> str:
+    """Convert MMYYYY → YYYYMM for natural string comparison."""
+    return period[2:] + period[:2]
+
+
 def update_dashboard_with_gst_logs(doctype, data, *log_doctypes):
     """Add a GST Logs section to a doctype's dashboard.
 
