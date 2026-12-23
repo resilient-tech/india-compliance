@@ -35,12 +35,13 @@ from india_compliance.gst_india.utils.itc_reversal.queries import CLAIM_PERIOD_B
 
 DOCTYPE = "ITC Reversal and Reclaim"
 GENERATED_EVENT = "itc_reversal_and_reclaim_generated"
+POSTING_EVENT = "itc_reversal_and_reclaim_posting"
 ACTIONS = {
     REVERSAL_REQUIRED: (REVERSAL_VOUCHER_TYPE, "credit_in_account_currency"),
     RECLAIM_AVAILABLE: (RECLAIM_VOUCHER_TYPE, "debit_in_account_currency"),
 }
-# posting is one request and about 27 ms an invoice, so this stays well inside the 120s timeout
-POSTING_LIMIT = 1000
+BACKGROUND_POSTING_ABOVE = 500
+POSTING_BATCH_SIZE = 50
 
 
 class ITCReversalandReclaim(Document):
@@ -53,9 +54,11 @@ def get_report(
 ) -> dict:
     frappe.has_permission(DOCTYPE, "read", throw=True)
     report = get_report_context(company, company_gstin, month, year, period_basis)
-    result = {"filing_status": report.filing_status, "posting_limit": POSTING_LIMIT}
+    result = {"filing_status": report.filing_status}
 
-    if is_job_enqueued(report.job_id):
+    if is_job_enqueued(report.posting_job_id):
+        result["posting_status"] = "In Process"
+    elif is_job_enqueued(report.job_id):
         result["generation_status"] = "In Process"
     elif file := get_report_file(report):
         data = get_decompressed_data(file.get_content(encodings=[]))
@@ -82,10 +85,13 @@ def enqueue_generation(report):
     )
 
 
-def generate(report):
+def generate(report, posting=None):
     filters = {"company_gstin": report.company_gstin, "month": report.month, "year": report.year}
 
     try:
+        if posting:
+            filters.update(post_in_batches(report, **posting))
+
         save_data(
             report,
             {
@@ -94,8 +100,12 @@ def generate(report):
                 "generated_on": now_datetime(),
             },
         )
-    except Exception:
-        frappe.publish_realtime(GENERATED_EVENT, {**filters, "is_failed": True}, user=frappe.session.user)
+    except Exception as e:
+        frappe.publish_realtime(
+            GENERATED_EVENT,
+            {**filters, "is_failed": True, "posting_error": str(e) if posting else None},
+            user=frappe.session.user,
+        )
         raise
 
     frappe.publish_realtime(GENERATED_EVENT, filters, user=frappe.session.user, after_commit=True)
@@ -176,6 +186,7 @@ def get_report_context(company, company_gstin, month, year, period_basis=CLAIM_P
         filing_status=filing_status or "Not Filed",
         data_key=data_key,
         job_id=f"itc_reversal_and_reclaim:{data_key}",
+        posting_job_id=f"itc_reversal_and_reclaim_posting:{data_key}",
     )
 
 
@@ -190,19 +201,13 @@ def create_journal_entry(
     reversal_account: str,
     posting_date: str,
     period_basis: str = CLAIM_PERIOD_BASIS,
-) -> list[str]:
+) -> dict:
     if category not in ACTIONS:
         frappe.throw(_("Invalid action {0}").format(category))
 
     invoices = frappe.parse_json(invoices)
     if not invoices:
         frappe.throw(_("Select at least one invoice"))
-
-    if len(invoices) > POSTING_LIMIT:
-        frappe.throw(
-            _("Up to {0} invoices can be posted at a time").format(POSTING_LIMIT),
-            title=_("Too Many Invoices"),
-        )
 
     frappe.has_permission(DOCTYPE, "write", throw=True)
     frappe.has_permission("Journal Entry", "create", throw=True)
@@ -217,9 +222,6 @@ def create_journal_entry(
             ),
             title=_("Invalid Posting Date"),
         )
-
-    for invoice in invoices:
-        frappe.has_permission("Purchase Invoice", "read", invoice, throw=True)
 
     account = frappe.get_cached_value(
         "Account", reversal_account, ("company", "account_currency", "account_type"), as_dict=True
@@ -242,22 +244,89 @@ def create_journal_entry(
     if reversal_account in get_all_gst_accounts(report.company):
         frappe.throw(_("Reversal Account cannot be a GST account"), title=_("Invalid Reversal Account"))
 
-    rows = [
-        row
-        for row in get_rows_for_period_basis(
-            get_invoice_rows(report, invoice_names=invoices, for_update=True), report.period_basis
-        )
-        if row["totals"][category]
-    ]
-    if not rows:
-        frappe.throw(_("Nothing to post for the selected invoices"), title=_("No Amount Due"))
+    posting = {
+        "category": category,
+        "invoices": invoices,
+        "reversal_account": reversal_account,
+        "posting_date": posting_date,
+    }
+    if len(invoices) > BACKGROUND_POSTING_ABOVE:
+        if is_job_enqueued(report.posting_job_id):
+            frappe.throw(
+                _("Journal Entries for this period are already being created in the background"),
+                title=_("Posting In Progress"),
+            )
 
-    journal_entries = [
-        make_journal_entry(report, category, row, reversal_account, posting_date) for row in rows
-    ]
+        frappe.enqueue(
+            generate,
+            queue="long",
+            job_id=report.posting_job_id,
+            deduplicate=True,
+            report=report,
+            posting=posting,
+        )
+        return {"is_enqueued": True}
+
+    journal_entries = post_journal_entries(report, **posting)
     enqueue_generation(report)
 
-    return journal_entries
+    return {"journal_entries": journal_entries}
+
+
+def post_journal_entries(report, category, invoices, reversal_account, posting_date):
+    due_rows = get_due_rows(report, category, invoices, for_update=True)
+    validate_due_rows(invoices, due_rows)
+
+    return [make_journal_entry(report, category, row, reversal_account, posting_date) for row in due_rows]
+
+
+def post_in_batches(report, category, invoices, reversal_account, posting_date):
+    due_rows = get_due_rows(report, category, invoices)
+    validate_due_rows(invoices, due_rows)
+
+    due_invoices = [row["purchase_invoice"] for row in due_rows]
+    journal_entries = failed_invoices = 0
+    for start in range(0, len(due_invoices), POSTING_BATCH_SIZE):
+        batch = due_invoices[start : start + POSTING_BATCH_SIZE]
+
+        for row in get_due_rows(report, category, batch, for_update=True):
+            frappe.db.savepoint("itc_posting")
+            try:
+                make_journal_entry(report, category, row, reversal_account, posting_date)
+            except (frappe.ValidationError, frappe.PermissionError):
+                frappe.db.rollback(save_point="itc_posting")
+                failed_invoices += 1
+            else:
+                frappe.db.release_savepoint("itc_posting")
+                journal_entries += 1
+
+        frappe.db.commit()
+        frappe.publish_realtime(
+            POSTING_EVENT,
+            {
+                "company_gstin": report.company_gstin,
+                "month": report.month,
+                "year": report.year,
+                "done": start + len(batch),
+                "total": len(due_invoices),
+            },
+            user=frappe.session.user,
+        )
+
+    return {"journal_entries": journal_entries, "failed_invoices": failed_invoices}
+
+
+def get_due_rows(report, category, invoices, for_update=False):
+    rows = get_invoice_rows(report, invoice_names=invoices, for_update=for_update)
+    return [row for row in get_rows_for_period_basis(rows, report.period_basis) if row["totals"][category]]
+
+
+def validate_due_rows(invoices, due_rows):
+    for invoice in invoices:
+        frappe.has_permission("Purchase Invoice", "read", invoice, throw=True)
+
+    if not due_rows:
+        frappe.throw(_("Nothing to post for the selected invoices"), title=_("No Amount Due"))
 
 
 def make_journal_entry(report, category, row, reversal_account, posting_date):
@@ -285,7 +354,6 @@ def make_journal_entry(report, category, row, reversal_account, posting_date):
             "company": report.company,
             "company_gstin": report.company_gstin,
             "posting_date": posting_date,
-            # ERPNext's own remark reads like a payment against the bill
             "custom_remark": 1,
             "remark": remark.format(row["purchase_invoice"], _(report.month), report.year),
         }
