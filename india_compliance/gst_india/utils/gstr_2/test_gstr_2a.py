@@ -7,7 +7,7 @@ from frappe.tests.utils import FrappeTestCase
 from frappe.utils import get_datetime
 
 from india_compliance.gst_india.api_classes.taxpayer_base import FilesAPI
-from india_compliance.gst_india.api_classes.taxpayer_returns import ReturnsAPI
+from india_compliance.gst_india.api_classes.taxpayer_returns import GSTR2aAPI, ReturnsAPI
 from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
     get_raw_return_data,
     store_raw_return_data,
@@ -450,6 +450,37 @@ class TestGSTR2a(TestGSTRMixin, FrappeTestCase):
         self.assertLessEqual({"tcs", "isda"}, set(raw))
         self.assertFalse(log.request_id)
         self.assertTrue(log.data_not_found)
+
+    def test_portal_system_failure_keeps_saved_documents(self):
+        period = "122020"
+        supplier = {
+            "ctin": "01AAAAP1208Q1ZS",
+            "flprdr1": "Dec-20",
+            "nt": [{"ntty": "C", "nt_num": "FAILED-CN-1", "nt_dt": "24-12-2020", "val": 100}],
+        }
+        save_gstr_2a(self.gstin, period, frappe._dict(gstin=self.gstin, fp=period, cdn=[supplier]))
+        self.addCleanup(
+            frappe.db.delete, self.doctype, {"company_gstin": self.gstin, "sup_return_period": period}
+        )
+        cdn = self.get_doc(GSTRCategory.CDNR, bill_no="FAILED-CN-1")
+
+        def portal_response(api, action=None, **kwargs):
+            error_code = "RET12501" if action == "CDN" else "RET13510"
+            response = frappe._dict(
+                status_cd=0, error=frappe._dict(error_cd=error_code, message="System Failure")
+            )
+            api.handle_error_response(response)
+            return response
+
+        with (
+            patch.object(GSTR2aAPI, "__init__", return_value=None),
+            patch.object(GSTR2aAPI, "company_gstin", self.gstin, create=True),
+            patch.object(GSTR2aAPI, "get", portal_response),
+            self.assertRaisesRegex(frappe.ValidationError, "System Failure"),
+        ):
+            download_gstr_2a(self.gstin, [period])
+
+        self.assertTrue(frappe.db.exists(self.doctype, cdn.name))
 
     def retry_queued_cdn(self, period, portal_response, files=None):
         log = frappe.get_last_doc(

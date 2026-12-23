@@ -11,11 +11,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
-from india_compliance.gst_india.constants import (
-    SERVICE_HSN_PREFIX,
-    STATE_NUMBERS,
-    UOM_MAP,
-)
+from india_compliance.gst_india.constants import STATE_NUMBERS
 from india_compliance.gst_india.utils import get_party_for_gstin
 from india_compliance.gst_returns.fields.gstr1 import DocField as doc
 from india_compliance.gst_returns.fields.gstr1 import ItemField as item
@@ -111,31 +107,6 @@ def date_from_gov(value):
 
 def date_to_gov(value):
     return datetime.strptime(value, "%Y-%m-%d").strftime("%d-%m-%Y")
-
-
-def uom_from_gov(uom):
-    """ "BOX" -> "BOX-BOX". Unknown units report as other."""
-    return _uom(uom)
-
-
-def uom_to_gov(uom, hsn_code=None):
-    """ "BOX-BOX" -> "BOX". Services have no unit."""
-    if "-" in uom.upper() and hsn_code and hsn_code.startswith(SERVICE_HSN_PREFIX):
-        return "NA"
-
-    return _uom(uom)
-
-
-def _uom(uom):
-    uom = uom.upper()
-
-    if "-" in uom:
-        return uom.split("-")[0]
-
-    if uom in UOM_MAP:
-        return f"{uom}-{UOM_MAP[uom]}"
-
-    return f"OTH-{UOM_MAP.get('OTH')}"
 
 
 def customer_name(gstin, cache):

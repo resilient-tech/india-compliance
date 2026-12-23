@@ -1,6 +1,6 @@
 from typing import ClassVar
 
-from india_compliance.gst_india.constants import UOM_MAP
+from india_compliance.gst_india.utils import uom_from_gov, uom_to_gov
 from india_compliance.gst_india.utils.gstr_mapper_utils import GovDataMapper
 from india_compliance.gst_india.utils.itc_04 import (
     GovDataField_SE,
@@ -43,16 +43,11 @@ class ITC04DataMapper(GovDataMapper):
     def __init__(self):
         super().__init__()
 
-    def map_uom(self, uom, *args):
-        uom = uom.upper()
+    def map_uom_from_gov(self, uom, *args):
+        return uom_from_gov(uom)
 
-        if "-" in uom:
-            return uom.split("-")[0]
-
-        if uom in UOM_MAP:
-            return f"{uom}-{UOM_MAP[uom]}"
-
-        return f"OTH-{UOM_MAP.get('OTH')}"
+    def map_uom_to_gov(self, uom, *args):
+        return uom_to_gov(uom)
 
     def convert_to_gov_data_format(self, input_data, **kwargs):
         output = []
@@ -89,15 +84,15 @@ class FGReceived(ITC04DataMapper):
 
         self.value_formatters_for_internal = {
             RawField.ITEMS.value: self.format_item_for_internal,
-            RawField.UOM.value: self.map_uom,
-            RawField.LOST_UOM.value: self.map_uom,
+            RawField.UOM.value: self.map_uom_from_gov,
+            RawField.LOST_UOM.value: self.map_uom_from_gov,
             RawField.JOB_WORKER_STATE_CODE.value: self.map_place_of_supply,
         }
 
         self.value_formatters_for_gov = {
             ITC04_DataField.ITEMS.value: self.format_item_for_gov,
-            ITC04_ItemField.UOM.value: self.map_uom,
-            ITC04_ItemField.LOST_UOM.value: self.map_uom,
+            ITC04_ItemField.UOM.value: self.map_uom_to_gov,
+            ITC04_ItemField.LOST_UOM.value: self.map_uom_to_gov,
             ITC04_DataField.JOB_WORKER_STATE_CODE.value: self.map_place_of_supply,
         }
 
@@ -179,13 +174,13 @@ class RMSent(ITC04DataMapper):
 
         self.value_formatters_for_internal = {
             GovDataField_SE.ITEMS.value: self.format_item_for_internal,
-            RawField.UOM.value: self.map_uom,
+            RawField.UOM.value: self.map_uom_from_gov,
             RawField.JOB_WORKER_STATE_CODE.value: self.map_place_of_supply,
         }
 
         self.value_formatters_for_gov = {
             ITC04_DataField.ITEMS.value: self.format_item_for_gov,
-            ITC04_ItemField.UOM.value: self.map_uom,
+            ITC04_ItemField.UOM.value: self.map_uom_to_gov,
             ITC04_DataField.JOB_WORKER_STATE_CODE.value: self.map_place_of_supply,
         }
 

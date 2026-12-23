@@ -3,6 +3,7 @@
 
 import datetime
 import json
+from unittest.mock import patch
 
 import frappe
 from frappe.test_runner import make_test_objects
@@ -11,6 +12,9 @@ from frappe.utils import formatdate, getdate
 
 from india_compliance.gst_india.doctype.bill_of_entry.bill_of_entry import (
     make_bill_of_entry,
+)
+from india_compliance.gst_india.doctype.gstr_import_log.gstr_import_log import (
+    create_import_log,
 )
 from india_compliance.gst_india.doctype.isd_distribution_invoice.test_isd_distribution_invoice import (
     create_recipient_invoice,
@@ -22,8 +26,10 @@ from india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_re
     AutoReconcile,
     BuildExcel,
     generate_excel_attachment,
+    get_date_range_and_check_missing_documents,
 )
-from india_compliance.gst_india.utils.gstr_2 import save_gstr_2b
+from india_compliance.gst_india.utils import get_data_file_path
+from india_compliance.gst_india.utils.gstr_2 import save_gstr_2a, save_gstr_2b
 from india_compliance.gst_india.utils.itc_claim import (
     ITC_CLAIM_PERIOD_DEFERRED,
     format_period,
@@ -571,6 +577,40 @@ class TestPurchaseReconciliationTool(FrappeTestCase):
         )
         self.assertEqual(frappe.db.get_singles_dict("Purchase Reconciliation Tool"), stored_tool)
 
+    def test_auto_download_downloads_2a_again_until_3b_is_filed(self):
+        gstin = "24AAQCA8719H1ZC"
+        tool_module = (
+            "india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_reconciliation_tool"
+        )
+        for period in ("102032", "112032", "122032"):
+            create_import_log(gstin, "GSTR2a", period, classification="B2B")
+            create_import_log(gstin, "GSTR2b", period)
+
+        def download(gstin, periods):
+            for period in periods:
+                create_import_log(gstin, "GSTR2a", period, classification="B2B")
+
+        with (
+            self.freeze_time("2032-12-20"),
+            change_settings("GST Settings", {"inward_supply_period": 3}),
+            gstr_3b_filed_on_portal(gstin, "102032"),
+            patch.object(AutoReconcile, "is_reconciliation_enabled", return_value=True),
+            patch.object(AutoReconcile, "get_gstins_with_valid_credentials", return_value={gstin}),
+            patch(f"{tool_module}.update_gstr_returns_info"),
+            patch(f"{tool_module}.download_gstr_2b") as download_gstr_2b,
+            patch(f"{tool_module}.download_gstr_2a", side_effect=download) as download_gstr_2a,
+        ):
+            AutoReconcile().download_gst_returns()
+            # a filed month that was never downloaded is still fetched once
+            frappe.db.delete(
+                "GSTR Import Log", {"gstin": gstin, "return_period": "102032", "return_type": "GSTR2a"}
+            )
+            AutoReconcile().download_gst_returns()
+
+        downloaded_periods = [set(call.args[1]) for call in download_gstr_2a.call_args_list]
+        self.assertEqual(downloaded_periods, [{"112032", "122032"}, {"112032", "122032"}, {"102032"}])
+        download_gstr_2b.assert_not_called()
+
     def test_import_history_lists_only_generated_2b_months(self):
         tool = frappe.get_doc("Purchase Reconciliation Tool")
 
@@ -583,6 +623,149 @@ class TestPurchaseReconciliationTool(FrappeTestCase):
                 history = tool.get_import_history("24AAQCA8719H1ZC", "GSTR2b", date_range)
 
             self.assertEqual(history["pending_download"], expected, f"today {today}, range {date_range}")
+
+    def test_missing_2b_alert_follows_custom_dates(self):
+        gstin = "24AAQCA8719H1ZC"
+        company = "_Test Indian Registered Company"
+        save_gstr_2b(gstin, "102031", frappe._dict(data=frappe._dict(gstin=gstin, docdata={})))
+
+        for period, date_range, expected in (
+            ("Custom", ["2031-10-01", "2031-11-30"], True),
+            ("Custom", ["2031-10-01", "2031-10-31"], False),
+            ("Custom", ["2031-10-01", None], None),
+            ("Last Month", [None, None], True),
+        ):
+            with self.freeze_time("2031-12-20"):
+                result = get_date_range_and_check_missing_documents(period, company, gstin, *date_range)
+
+            if expected is None:
+                self.assertIsNone(result, date_range)
+                continue
+
+            if period != "Custom":
+                date_range = [datetime.date(2031, 11, 1), datetime.date(2031, 11, 30)]
+
+            self.assertEqual(list(result["date_range"]), date_range, period)
+            self.assertEqual(result["has_missing_2b_documents"], expected, date_range)
+
+        # gstin access
+        test_user = frappe.get_doc("User", {"email": "test@example.com"}).name
+        user_permission = frappe.get_doc(
+            {
+                "doctype": "User Permission",
+                "user": test_user,
+                "allow": "Company",
+                "for_value": "_Test Indian Unregistered Company",
+            }
+        ).insert(ignore_permissions=True)
+        self.addCleanup(frappe.clear_cache, user=test_user)
+        self.addCleanup(user_permission.delete, ignore_permissions=True)
+        frappe.clear_cache(user=test_user)
+
+        with self.set_user(test_user), self.freeze_time("2031-12-20"):
+            for company_gstin in (gstin, "All"):
+                self.assertRaises(
+                    frappe.PermissionError,
+                    get_date_range_and_check_missing_documents,
+                    "Last Month",
+                    company,
+                    company_gstin,
+                )
+
+        user_permission.db_set("for_value", company)
+        frappe.clear_cache(user=test_user)
+
+        with self.set_user(test_user), self.freeze_time("2031-12-20"):
+            result = get_date_range_and_check_missing_documents("Last Month", company, gstin)
+        self.assertTrue(result["has_missing_2b_documents"])
+
+    def test_upload_is_saved_under_the_gstin_and_month_in_the_file(self):
+        gstin, other_gstin = "24AAQCA8719H3ZA", "24AAQCA8719H1ZC"
+        isd_gstin, another_company_gstin = "24AAQCA8719H2ZB", "29AAQCA8719H2Z1"
+        bill = {"bill_no": "S008400", "classification": "B2B", "company_gstin": gstin}
+        tool = frappe.get_doc("Purchase Reconciliation Tool")
+        tool.update({"company": "_Test Indian Registered Company", "company_gstin": "All"})
+
+        # refuse
+        file_2b = self.attach_2b(gstin, "112031")
+        for period, path, company_gstin, error in (
+            ("This Fiscal Year", file_2b, "All", "is not the one in the file"),
+            ("102031", file_2b, "All", "is not the one in the file"),
+            ("112031", self.attach_2b(gstin, None), "All", "is not the one in the file"),
+            ("112031", self.attach_2b(None, "112031"), "All", "Could not fetch GSTIN"),
+            ("112031", file_2b, other_gstin, f"{gstin}, but Company GSTIN is {other_gstin}"),
+            ("112031", self.attach_2b(isd_gstin, "112031"), "All", "not in the Company GSTIN list"),
+            ("112031", self.attach_2b(another_company_gstin, "112031"), "All", "not in the Company GSTIN"),
+        ):
+            with self.subTest(error=error, period=period, company_gstin=company_gstin):
+                self.assertRaisesRegex(
+                    frappe.ValidationError, error, tool.upload_gstr, "GSTR2b", period, path, company_gstin
+                )
+        self.assertFalse(frappe.db.exists("GSTR Import Log", {"return_period": "112031"}))
+
+        # refuse gstr-1
+        gstr_1 = {"gstin": gstin, "fp": "122031"}
+        suppliers = [{"ctin": "29AABCR1718E1ZL", "inv": []}]
+        for sections in ({"b2b": suppliers}, {"b2ba": suppliers}, {"cdnr": []}, {"hsn": {}}, {"gt": 0}):
+            with self.subTest(sections=sections):
+                file_1 = self.attach_json({**gstr_1, **sections})
+                self.assertIsNone(tool.get_return_period_from_file("GSTR2a", file_1))
+                self.assertRaisesRegex(
+                    frappe.ValidationError,
+                    "is not the one in the file",
+                    tool.upload_gstr,
+                    "GSTR2a",
+                    "122031",
+                    file_1,
+                    "All",
+                )
+        self.assertFalse(frappe.db.exists("GSTR Import Log", {"return_period": "122031"}))
+
+        # a 2A with no bills is still accepted
+        self.assertEqual(
+            tool.get_return_period_from_file("GSTR2a", self.attach_json({**gstr_1, "b2b": []})), "122031"
+        )
+
+        # upload
+        file_2a = self.attach_json(
+            {**self.get_portal_data("test_gstr_2a.json"), "gstin": gstin, "fp": "122031"}
+        )
+        for return_type, path, period, company_gstin, saved in (
+            ("GSTR2b", file_2b, "112031", "All", {"return_period_2b": "112031", "is_downloaded_from_2b": 1}),
+            ("GSTR2b", file_2b, "112031", gstin, {"return_period_2b": "112031", "is_downloaded_from_2b": 1}),
+            ("GSTR2a", file_2a, "122031", "All", {"is_downloaded_from_2a": 1}),
+        ):
+            with self.subTest(return_type=return_type, company_gstin=company_gstin):
+                frappe.db.delete("GST Inward Supply", bill)
+                self.assertEqual(tool.get_return_period_from_file(return_type, path), period)
+                tool.upload_gstr(return_type, period, path, company_gstin)
+
+                self.assertTrue(frappe.db.exists("GST Inward Supply", {**bill, **saved}))
+                self.assertTrue(
+                    frappe.db.exists(
+                        "GSTR Import Log",
+                        {"gstin": gstin, "return_type": return_type, "return_period": period},
+                    )
+                )
+
+    def get_portal_data(self, file_name):
+        return frappe.get_file_json(get_data_file_path(file_name))
+
+    def attach_2b(self, gstin, period):
+        data = self.get_portal_data("test_gstr_2b_v4_0.json")["data"]
+        return self.attach_json({"data": {**data, "gstin": gstin, "rtnprd": period}})
+
+    def attach_json(self, content):
+        file = frappe.get_doc(
+            {
+                "doctype": "File",
+                "file_name": "returns.json",
+                "is_private": 1,
+                "content": json.dumps(content),
+            }
+        ).insert()
+        self.addCleanup(file.delete)
+        return file.file_url
 
     def test_itc_claim_period_deferred_on_rejected_ims(self):
         """
@@ -1418,6 +1601,267 @@ class TestPurchaseReconciliationTool(FrappeTestCase):
         exported_fields = {column["fieldname"] for column in BuildExcel(prt, {}).invoice_header}
         self.assertNotIn("purchase_company_gstin", exported_fields)
         self.assertNotIn("inward_supply_company_gstin", exported_fields)
+
+    def test_matched_invoice_missing_from_2b_is_shown(self):
+        # book, report in 2A and match
+        september, october = (
+            create_purchase_invoice(bill_no=bill_no, bill_date=date, posting_date=date)
+            for bill_no, date in (("NOT-2B-09", "2023-09-11"), ("NOT-2B-10", "2023-10-11"))
+        )
+        self.import_2a("092023", september)
+        self.import_2a("102023", october)
+
+        both = "Both GSTR 2A & 2B"
+        september_to_october = ("2023-09-01", "2023-10-31")
+        matched = {"NOT-2B-09": "Exact Match", "NOT-2B-10": "Exact Match"}
+        self.assertEqual(self.get_match_statuses(both, *september_to_october), matched)
+
+        # not in 2B
+        self.assertEqual(
+            self.get_match_statuses("GSTR 2B", *september_to_october),
+            {"NOT-2B-09": "Matched but Not in 2B", "NOT-2B-10": "Matched but Not in 2B"},
+        )
+        self.assertEqual(
+            self.get_match_statuses("GSTR 2B", "2023-10-01", "2023-10-31"),
+            {"NOT-2B-10": "Matched but Not in 2B"},
+        )
+        self.assertEqual(self.get_match_statuses(both, *september_to_october), matched)
+
+        # both sides stay on the row
+        tool = self.get_tool("GSTR 2B", *september_to_october)
+        row = next(row for row in tool.reconcile_and_generate_data() if row.bill_no == "NOT-2B-09")
+        self.assertEqual(row.purchase_invoice_name, september.name)
+        self.assertEqual((row.taxable_value_difference, row.tax_difference, row.differences), (0, 0, ""))
+        details = tool.get_invoice_details(row.purchase_invoice_name, row.inward_supply_name)
+        self.assertEqual(details._inward_supply.bill_no, "NOT-2B-09")
+        self.assertEqual(details.match_status, "Matched but Not in 2B")
+        self.assertEqual(
+            frappe.db.get_value("GST Inward Supply", row.inward_supply_name, "match_status"), "Exact Match"
+        )
+
+        # reported late, in the October 2B
+        self.import_2b("102023", september, october)
+        self.assertEqual(self.get_match_statuses("GSTR 2B", *september_to_october), matched)
+        self.assertEqual(self.get_match_statuses("GSTR 2B", "2023-09-01", "2023-09-30"), {})
+
+        # dropped on a later download
+        self.import_2b("102023", september)
+        self.assertEqual(
+            self.get_match_statuses("GSTR 2B", *september_to_october),
+            {"NOT-2B-09": "Exact Match", "NOT-2B-10": "Matched but Not in 2B"},
+        )
+
+        # ignored purchase
+        tool.apply_action(
+            [{"purchase_invoice_name": october.name, "purchase_doctype": "Purchase Invoice"}], "Ignore"
+        )
+        self.assertEqual(
+            self.get_match_statuses("GSTR 2B", *september_to_october), {"NOT-2B-09": "Exact Match"}
+        )
+
+    def test_match_missing_from_2b_shows_in_the_month_the_supplier_reported_it(self):
+        pinv = create_purchase_invoice(
+            bill_no="NOT-2B-LATE", bill_date="2023-04-11", posting_date="2023-04-11"
+        )
+        self.import_2a("052023", pinv)
+        april, may = ("2023-04-01", "2023-04-30"), ("2023-05-01", "2023-05-31")
+        self.assertEqual(self.get_match_statuses("Both GSTR 2A & 2B", *may), {"NOT-2B-LATE": "Exact Match"})
+
+        self.assertEqual(self.get_match_statuses("GSTR 2B", *may), {"NOT-2B-LATE": "Matched but Not in 2B"})
+        self.assertEqual(self.get_match_statuses("GSTR 2B", *april), {})
+
+    def test_linking_a_2b_invoice_replaces_the_match_missing_from_2b(self):
+        pinv = create_purchase_invoice(
+            bill_no="NOT-2B-LINK", bill_date="2023-07-11", posting_date="2023-07-11"
+        )
+        self.import_2a("072023", pinv)
+        july = ("2023-07-01", "2023-07-31")
+        self.get_match_statuses("Both GSTR 2A & 2B", *july)
+
+        # same invoice under another number
+        pinv.bill_no = "NOT-2B-OTHER"
+        self.import_2b("072023", pinv)
+        self.assertEqual(
+            self.get_match_statuses("GSTR 2B", *july),
+            {"NOT-2B-LINK": "Matched but Not in 2B", "NOT-2B-OTHER": "Only in 2A/2B"},
+        )
+
+        # unlink
+        tool = self.get_tool("GSTR 2B", *july)
+        in_2a, in_2b = (
+            frappe.db.get_value("GST Inward Supply", {"bill_no": bill_no})
+            for bill_no in ("NOT-2B-LINK", "NOT-2B-OTHER")
+        )
+        rows = tool.unlink_documents(
+            [
+                {
+                    "purchase_invoice_name": pinv.name,
+                    "inward_supply_name": in_2a,
+                    "purchase_doctype": "Purchase Invoice",
+                }
+            ]
+        )
+        self.assertEqual([row.match_status for row in rows], ["Only in Books"])
+
+        # each view offers its own documents, the 2B view only those of its months
+        august = ("2023-08-01", "2023-08-31")
+        for gst_return, period, expected in (
+            ("GSTR 2B", july, {in_2b}),
+            ("GSTR 2B", august, set()),
+            ("Both GSTR 2A & 2B", july, {in_2a, in_2b}),
+        ):
+            options = self.get_tool(gst_return, *period).get_link_options(
+                "GST Inward Supply",
+                {
+                    "supplier_gstin": pinv.supplier_gstin,
+                    "purchase_doctype": "Purchase Invoice",
+                    "from_date": july[0],
+                    "to_date": july[1],
+                },
+            )["options"]
+            self.assertEqual({option.name for option in options}, expected, (gst_return, period))
+
+        # link the one in 2B
+        rows = tool.link_documents(pinv.name, in_2b, "Purchase Invoice")
+        self.assertEqual([row.match_status for row in rows], ["Manual Match"])
+
+        self.assertEqual(self.get_match_statuses("GSTR 2B", *july), {"NOT-2B-LINK": "Manual Match"})
+        self.assertEqual(
+            frappe.get_all("GST Inward Supply", filters={"link_name": pinv.name}, pluck="name"), [in_2b]
+        )
+
+    def test_amendment_missing_from_2b_is_not_shown(self):
+        pinv = create_purchase_invoice(
+            bill_no="NOT-2B-AMD", bill_date="2023-06-11", posting_date="2023-06-11"
+        )
+        self.import_2a("062023", pinv)
+        self.import_2b("062023", pinv)
+        june = ("2023-06-01", "2023-06-30")
+        self.assertEqual(self.get_match_statuses("GSTR 2B", *june), {"NOT-2B-AMD": "Exact Match"})
+
+        amendment = create_gst_inward_supply(
+            bill_no="NOT-2B-AMD",
+            bill_date="2023-06-11",
+            classification="B2BA",
+            original_bill_no="NOT-2B-AMD",
+            original_bill_date="2023-06-11",
+            return_period_2b="",
+            gen_date_2b=None,
+        )
+        self.assertEqual(amendment.link_name, pinv.name)
+        self.assertEqual(self.get_match_statuses("GSTR 2B", *june), {})
+
+    @change_settings("GST Settings", {"enable_overseas_transactions": 1})
+    def test_matched_bill_of_entry_and_isd_invoice_missing_from_2b_are_shown(self):
+        boe = create_boe(bill_no="NOT-2B-BOE", bill_date="2023-12-11")
+        isd = self.create_recipient_invoice("NOT-2B-ISD")
+
+        for doc, classification, doc_type, supplier_gstin, month in (
+            (boe, "IMPG", "Bill of Entry", "", ("2023-12-01", "2023-12-31")),
+            (isd, "ISD", "ISD Invoice", self.isd_address.gstin, ("2023-08-01", "2023-08-31")),
+        ):
+            inward_supply = create_gst_inward_supply(
+                bill_no=f"NOT-2B-{classification}",
+                bill_date=doc.posting_date,
+                classification=classification,
+                doc_type=doc_type,
+                supplier_gstin=supplier_gstin,
+                sup_return_period=getdate(month[0]).strftime("%m%Y"),
+                return_period_2b="",
+                gen_date_2b=None,
+            )
+            tool = self.get_tool("GSTR 2B", *month)
+            tool.link_documents(doc.name, inward_supply.name, doc.doctype)
+
+            row = next(
+                row for row in tool.reconcile_and_generate_data() if row.purchase_invoice_name == doc.name
+            )
+            self.assertEqual(row.match_status, "Matched but Not in 2B", doc.doctype)
+            self.assertEqual(row.inward_supply_name, inward_supply.name)
+
+    def import_2a(self, period, *invoices):
+        filed_in = datetime.datetime.strptime(period, "%m%Y").strftime("%b-%y")
+        save_gstr_2a(
+            "24AAQCA8719H1ZC",
+            period,
+            {
+                "gstin": "24AAQCA8719H1ZC",
+                "fp": period,
+                "b2b": [
+                    {
+                        "ctin": "24AABCR6898M1ZN",
+                        "cfs": "Y",
+                        "cfs3b": "Y",
+                        "fldtr1": f"25-{filed_in}",
+                        "flprdr1": filed_in,
+                        "inv": [
+                            {
+                                "inum": invoice.bill_no,
+                                "idt": formatdate(invoice.bill_date, "dd-MM-yyyy"),
+                                "val": 11800,
+                                "pos": "24",
+                                "rchrg": "N",
+                                "inv_typ": "R",
+                                "itms": [
+                                    {
+                                        "num": 1,
+                                        "itm_det": {"rt": 18, "txval": 10000, "camt": 900, "samt": 900},
+                                    }
+                                ],
+                            }
+                            for invoice in invoices
+                        ],
+                    }
+                ],
+            },
+        )
+
+    def import_2b(self, period, *invoices):
+        b2b = [
+            {
+                "ctin": "24AABCR6898M1ZN",
+                "supprd": period,
+                "inv": [
+                    {
+                        "inum": invoice.bill_no,
+                        "dt": formatdate(invoice.bill_date, "dd-MM-yyyy"),
+                        "typ": "R",
+                        "val": 11800,
+                        "pos": "24",
+                        "rev": "N",
+                        "itcavl": "Y",
+                        "txval": 10000,
+                        "cgst": 900,
+                        "sgst": 900,
+                    }
+                    for invoice in invoices
+                ],
+            }
+        ]
+        docdata = {"b2b": b2b} if invoices else {}
+        save_gstr_2b(
+            "24AAQCA8719H1ZC",
+            period,
+            frappe._dict(data=frappe._dict(gstin="24AAQCA8719H1ZC", docdata=docdata)),
+        )
+
+    def get_tool(self, gst_return, from_date, to_date):
+        return frappe.get_doc(
+            {
+                "doctype": "Purchase Reconciliation Tool",
+                "company": "_Test Indian Registered Company",
+                "company_gstin": "24AAQCA8719H1ZC",
+                "period": "Custom",
+                "from_date": from_date,
+                "to_date": to_date,
+                "gst_return": gst_return,
+                "include_ignored": 0,
+            }
+        )
+
+    def get_match_statuses(self, gst_return, from_date, to_date):
+        rows = self.get_tool(gst_return, from_date, to_date).reconcile_and_generate_data()
+        return {row.bill_no: row.match_status for row in rows if row.bill_no.startswith("NOT-2B")}
 
     @change_settings("GST Settings", {"enable_overseas_transactions": 1})
     def test_linked_bill_of_entry_on_another_company_gstin_is_shown(self):

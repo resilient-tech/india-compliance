@@ -17,6 +17,7 @@ from india_compliance.gst_india.overrides.unreconcile_payment import (
 )
 from india_compliance.gst_india.utils import (
     are_goods_supplied,
+    get_changed_fields,
     is_api_enabled,
     run_after_response_or_enqueue,
     validate_invoice_number,
@@ -169,7 +170,7 @@ def is_e_waybill_applicable(doc, gst_settings=None):
 
     if (
         not gst_settings.enable_e_waybill
-        or doc.company_gstin == doc.billing_address_gstin
+        or doc.is_out_of_scope_of_gst
         or doc.ewaybill
         or not are_goods_supplied(doc)
     ):
@@ -181,6 +182,16 @@ def is_e_waybill_applicable(doc, gst_settings=None):
         return False
 
     return abs(doc.base_grand_total) >= threshold
+
+
+def validate_shipping_fields_after_submit(doc, method=None):
+    if ignore_gst_validations(doc) or not get_changed_fields(
+        doc, ("port_code", "shipping_bill_number", "shipping_bill_date")
+    ):
+        return
+
+    # GSTR-1 reports the shipping bill, so a filed period stays closed and saved data is rebuilt
+    validate_backdated_transaction(doc, action="update")
 
 
 def on_update_after_submit(doc, method=None):

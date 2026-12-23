@@ -6,8 +6,11 @@ from erpnext.accounts.doctype.payment_reconciliation.test_payment_reconciliation
 )
 from erpnext.accounts.utils import get_fiscal_year
 from frappe.tests.utils import FrappeTestCase
-from frappe.utils import getdate
+from frappe.utils import flt, getdate
 
+from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import get_gst_return_log
+from india_compliance.gst_india.doctype.gstin.gstin import get_gstr_1_filed_upto
+from india_compliance.gst_india.doctype.gstr_1_beta.gstr_1_beta import mark_as_unfiled
 from india_compliance.gst_india.report.gst_balance.gst_balance import (
     execute,
     get_pending_voucher_types,
@@ -15,6 +18,7 @@ from india_compliance.gst_india.report.gst_balance.gst_balance import (
 )
 from india_compliance.gst_india.utils import (
     get_all_gst_accounts,
+    get_gst_accounts_by_type,
     validate_company_gstin_access,
     validate_gstin_permission,
 )
@@ -22,6 +26,7 @@ from india_compliance.gst_india.utils.gstr_utils import authenticate_otp, reques
 from india_compliance.gst_india.utils.tests import create_journal_entry, create_sales_invoice
 from india_compliance.patches.post_install.update_company_gstin import toggle_allow_on_submit
 
+PURCHASE_RECO = "india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_reconciliation_tool"
 OWN_GSTIN = "24AAQCA8719H1ZC"  # _Test Indian Registered Company (user is permitted)
 OTHER_GSTIN = "29AAQCA8719H1Z1"  # another company (user is not permitted)
 SECOND_OWN_GSTIN = "24AAQCA8719H3ZA"
@@ -182,8 +187,56 @@ class TestGstinPermission(FrappeTestCase):
         api.return_value.request_otp.assert_called_once()
         api.return_value.autheticate_with_otp.assert_called_once_with("123456")
 
+    @patch(
+        "india_compliance.gst_india.doctype.gstr_1_beta.gstr_1_beta.get_gstr_1_return_status",
+        return_value="Filed",
+    )
+    def test_gstr_1_filing_marks_check_the_gstin_company(self, _):
+        gstr1 = frappe.get_doc("GSTR-1 Beta")
+        gstr1.update(
+            {
+                "company": self.other_company,
+                "company_gstin": OTHER_GSTIN,
+                "month_or_quarter": "January",
+                "year": "2098",
+            }
+        )
+        filters = {"company_gstin": OTHER_GSTIN, "month_or_quarter": "January", "year": "2098"}
+        log = get_gst_return_log(f"GSTR1-012098-{OTHER_GSTIN}", filing_status="Not Filed")
+        self.restrict_user_to_own_company()
+
+        with self.set_user(TEST_USER):
+            self.assertRaises(frappe.PermissionError, gstr1.mark_as_filed, force=True)
+            self.assertEqual(log.reload().filing_status, "Not Filed")
+            log.db_set("filing_status", "Filed")
+            self.assertRaises(frappe.PermissionError, mark_as_unfiled, filters, force=False)
+
+        self.assertEqual(log.reload().filing_status, "Filed")
+        self.assertIsNone(get_gstr_1_filed_upto(OTHER_GSTIN))
+
+    def test_2b_upload_checks_the_gstin_in_the_file(self):
+        tool = frappe.get_doc("Purchase Reconciliation Tool")
+        self.restrict_user_to_own_company(applicable_for="GST Inward Supply")
+
+        def upload(company, gstin, company_gstin):
+            tool.company = company
+            file = frappe._dict(data={"gstin": gstin, "rtnprd": "112031"})
+            with patch(f"{PURCHASE_RECO}.get_json_from_file", return_value=file):
+                tool.upload_gstr("GSTR2b", "112031", "file.json", company_gstin)
+
+        with patch(f"{PURCHASE_RECO}.save_gstr_2b") as save_gstr_2b, self.set_user(TEST_USER):
+            for company_gstin in ("All", "", OTHER_GSTIN):
+                with self.assertRaises(frappe.PermissionError):
+                    upload(self.other_company, OTHER_GSTIN, company_gstin)
+            save_gstr_2b.assert_not_called()
+
+            upload("_Test Indian Registered Company", OWN_GSTIN, "All")
+            save_gstr_2b.assert_called_once()
+
     def test_gst_balance_follows_company_access(self):
         own_company = "_Test Indian Registered Company"
+
+        # missing gstin
         invoice = create_sales_invoice(is_in_state=1, qty=1, rate=1000)
         frappe.db.set_value(
             "GL Entry",
@@ -196,6 +249,7 @@ class TestGstinPermission(FrappeTestCase):
         invoice.company_gstin = SECOND_OWN_GSTIN
         self.assertRaises(frappe.UpdateAfterSubmitError, invoice.save)
 
+        # restricted user
         self.restrict_user_to_own_company()
         filters = frappe._dict(company=own_company, from_date=getdate(), to_date=getdate())
 
@@ -217,6 +271,7 @@ class TestGstinPermission(FrappeTestCase):
         invoice.company_gstin = SECOND_OWN_GSTIN
         invoice.save()
 
+        # auditor
         with self.set_user(AUDITOR_USER):
             self.assertEqual(get_pending_voucher_types(own_company)[0], ["Sales Invoice"])
             with self.assertRaises(frappe.PermissionError):
@@ -224,6 +279,7 @@ class TestGstinPermission(FrappeTestCase):
             with self.assertRaises(frappe.PermissionError):
                 update_company_gstin()
 
+        # update gstin
         with self.set_user(TEST_USER), patch("frappe.db.commit"):
             skipped = update_company_gstin()
 
@@ -236,6 +292,55 @@ class TestGstinPermission(FrappeTestCase):
         invoice = frappe.get_doc("Sales Invoice", invoice.name)
         invoice.company_gstin = SECOND_OWN_GSTIN
         self.assertRaises(frappe.UpdateAfterSubmitError, invoice.save)
+
+        # cost center
+        if not frappe.db.exists("Cost Center", "_Test GST Balance Branch - _TIRC"):
+            frappe.get_doc(
+                {
+                    "doctype": "Cost Center",
+                    "cost_center_name": "_Test GST Balance Branch",
+                    "company": own_company,
+                    "parent_cost_center": "_Test Indian Registered Company - _TIRC",
+                }
+            ).insert()
+        frappe.get_doc(
+            {
+                "doctype": "User Permission",
+                "user": TEST_USER,
+                "allow": "Cost Center",
+                "for_value": "Main - _TIRC",
+            }
+        ).insert(ignore_permissions=True)
+        frappe.clear_cache(user=TEST_USER)
+
+        cgst_account = get_gst_accounts_by_type(own_company, "Output").cgst_account
+
+        def cgst_balances():
+            trial_balance = next(row for row in execute(filters)[1] if row.account == cgst_account)
+            summary = next(
+                row
+                for row in execute(frappe._dict(filters, show_summary=1))[1]
+                if row.account == cgst_account
+            )
+            return (
+                flt(trial_balance.closing_credit) - flt(trial_balance.closing_debit),
+                -flt(summary[f"gstin_{OWN_GSTIN}"]),
+            )
+
+        all_before = cgst_balances()
+        with self.set_user(TEST_USER):
+            permitted_before = cgst_balances()
+
+        invoice = create_sales_invoice(is_in_state=1, qty=1, rate=1000, do_not_submit=True)
+        for tax in invoice.taxes:
+            tax.cost_center = "_Test GST Balance Branch - _TIRC"
+        invoice.submit()
+
+        trial_balance, summary = cgst_balances()
+        self.assertEqual(trial_balance - all_before[0], 90)
+        self.assertEqual(summary - all_before[1], 90)
+        with self.set_user(TEST_USER):
+            self.assertEqual(cgst_balances(), permitted_before)
 
     def test_gst_edit_switch_stays_open_while_another_company_is_pending(self):
         own_company = "_Test Indian Registered Company"

@@ -239,6 +239,24 @@ class TestGSTR2b(TestGSTRMixin, FrappeTestCase):
             doc,
         )
 
+        # the supplier amends the same note again in a later month
+        original = self.get_doc(GSTRCategory.CDNR)
+        supplier = self.test_data["data"]["docdata"]["cdnra"][0]
+        docdata = {"cdnra": [{**supplier, "nt": [{**supplier["nt"][0], "ntnum": "533515-A2"}]}]}
+        save_gstr_2b(
+            self.gstin,
+            "042020",
+            frappe._dict(
+                data=frappe._dict(gstin=self.gstin, gendt=self.test_data["data"]["gendt"], docdata=docdata)
+            ),
+        )
+
+        latest = self.get_doc(GSTRCategory.CDNRA, bill_no="533515-A2")
+        original.reload()
+        doc.reload()
+        self.assertEqual(original.link_name, latest.name)
+        self.assertEqual((doc.match_status, doc.link_name), ("Amended", latest.name))
+
     def test_gstr2b_isd(self):
         doc = self.get_doc(GSTRCategory.ISD, supplier_gstin="16DEFPS8555D1Z7")
         self.assertDocumentEqual(
@@ -593,6 +611,73 @@ class TestGSTR2b(TestGSTRMixin, FrappeTestCase):
 
         self.assert_every_file_kept(period)
 
+    @patch("india_compliance.gst_india.utils.gstr_2.GSTR2bAPI")
+    @patch("india_compliance.gst_india.utils.gstr_2.is_gstr_3b_filed_on_portal", return_value=False)
+    def test_unhandled_portal_answer_is_reported_not_skipped(self, _, gstr_2b_api):
+        not_generated, unknown_answer, downloaded, before_cutoff = "102020", "112020", "122020", "012021"
+        supplier = self.test_data["data"]["docdata"]["b2b"][0]
+        data = frappe._dict(
+            gstin=self.gstin,
+            gendt=self.test_data["data"]["gendt"],
+            docdata={
+                "b2b": [{**supplier, "inv": [{**supplier["inv"][0], "inum": "AFTER-UNHANDLED-ANSWER"}]}]
+            },
+        )
+        answers = {
+            not_generated: frappe._dict(error_type="not_generated"),
+            unknown_answer: frappe._dict(
+                error_type="unknown_portal_error", error=frappe._dict(message="Unexpected reply")
+            ),
+            downloaded: frappe._dict(data=data),
+            before_cutoff: frappe._dict(error_type="requested_before_cutoff_date"),
+        }
+        gstr_2b_api.return_value.get_data.side_effect = answers.get
+
+        with patch("frappe.publish_realtime") as publish:
+            download_gstr_2b(self.gstin, list(answers))
+
+        events = {call.args[0]: call.args[1] for call in publish.call_args_list}
+        messages = {
+            call.args[1]["indicator"]: call.args[1]["message"]
+            for call in publish.call_args_list
+            if call.args[0] == "gstr_2a_2b_download_message"
+        }
+        self.assertIn(
+            f"return period {unknown_answer} from the GST Portal: Unexpected reply", messages["red"]
+        )
+        self.assertNotIn(before_cutoff, messages["red"])
+        self.assertIn(before_cutoff, messages["orange"])
+        self.assertEqual(events["regenerate_gstr_2b"], {"gstin": self.gstin, "return_period": not_generated})
+        self.assertTrue(events["update_2a_2b_transactions_progress"]["is_last_period"])
+
+        self.assertEqual(
+            frappe.db.get_value(self.doctype, {"bill_no": "AFTER-UNHANDLED-ANSWER"}, "return_period_2b"),
+            downloaded,
+        )
+        self.assertFalse(
+            frappe.db.exists(
+                self.log_doctype,
+                {
+                    "gstin": self.gstin,
+                    "return_type": ReturnType.GSTR2B.value,
+                    "return_period": ("in", [unknown_answer, before_cutoff]),
+                },
+            )
+        )
+
+        # the form shows success 1s after the last month first reaches 100%, so the warning must come first
+        with patch("frappe.publish_realtime") as publish:
+            download_gstr_2b(self.gstin, [unknown_answer, downloaded])
+
+        sent = [
+            (call.args[0], call.args[1].get("return_period"), call.args[1].get("current_progress"))
+            for call in publish.call_args_list
+        ]
+        self.assertLess(
+            sent.index(("gstr_2a_2b_download_message", None, None)),
+            sent.index(("update_2a_2b_transactions_progress", downloaded, 100)),
+        )
+
     def assert_every_file_kept(self, period):
         self.assertEqual(
             dict(
@@ -692,6 +777,39 @@ class TestGSTR2b(TestGSTRMixin, FrappeTestCase):
             download("10-03-2019", "10-03-2020"), {date(2019, 3, 10): period, date(2020, 3, 10): period}
         )
         self.assertEqual(download("10-03-2020"), {date(2019, 3, 10): "", date(2020, 3, 10): period})
+
+    def test_rejecting_an_amended_invoice_keeps_its_amendment(self):
+        supplier = self.test_data["data"]["docdata"]["b2b"][0]
+        amended_supplier = self.test_data["data"]["docdata"]["b2ba"][0]
+        invoice = {**supplier["inv"][0], "inum": "AMENDED-NO-1"}
+        amendment = {**amended_supplier["inv"][0], "oinum": "AMENDED-NO-1", "inum": "AMENDED-NO-1"}
+
+        def download(period, docdata, rejected=None):
+            save_gstr_2b(
+                self.gstin,
+                period,
+                frappe._dict(
+                    data=frappe._dict(
+                        gstin=self.gstin,
+                        gendt=self.test_data["data"]["gendt"],
+                        docdata=docdata,
+                        docRejdata=rejected,
+                    )
+                ),
+            )
+
+        # file and amend
+        download("062021", {"b2b": [{**supplier, "inv": [invoice]}]})
+        download("072021", {"b2ba": [{**amended_supplier, "inv": [amendment]}]})
+        original = self.get_doc(GSTRCategory.B2B, bill_no="AMENDED-NO-1")
+        amended = self.get_doc(GSTRCategory.B2BA, bill_no="AMENDED-NO-1")
+        self.assertEqual((original.link_doctype, original.link_name), (self.doctype, amended.name))
+
+        # reject in IMS
+        download("062021", {}, {"b2b": [{**supplier, "inv": [invoice]}]})
+
+        self.assertFalse(frappe.db.exists(self.doctype, original.name))
+        self.assertTrue(frappe.db.exists(self.doctype, amended.name))
 
 
 class TestEmptyPeriodProgress(FrappeTestCase):

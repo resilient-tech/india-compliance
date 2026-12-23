@@ -194,6 +194,7 @@ def _get_source_items_from_purchase_invoice(purchase_invoice: str, is_ineligible
     return source_items
 
 
+# Law: Rule 39(1)(b) CGST Rules; Notfn 12/2024-CT dt 10.07.2024, w.e.f. 01.04.2025
 def get_purchase_doc(purchase_invoice: str):
     if not purchase_invoice:
         frappe.throw(_("Purchase Invoice is required."))
@@ -209,6 +210,7 @@ def get_purchase_doc(purchase_invoice: str):
             "billing_address",
             "docstatus",
             "is_isd_applicable",
+            "ineligibility_reason",
             "is_return",
         ],
         as_dict=True,
@@ -220,6 +222,14 @@ def get_purchase_doc(purchase_invoice: str):
 
     if not doc.is_isd_applicable:
         frappe.throw(_("Purchase Invoice {0} is not ISD applicable.").format(pi_link))
+
+    # GSTR-6 Table 4 leaves this credit out of the ITC available for distribution
+    if doc.ineligibility_reason == "ITC restricted due to PoS rules":
+        frappe.throw(
+            _(
+                "Purchase Invoice {0} has ITC restricted due to PoS rules, so its credit cannot be distributed."
+            ).format(pi_link)
+        )
 
     return doc
 

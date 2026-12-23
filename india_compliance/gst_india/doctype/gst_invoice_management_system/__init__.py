@@ -31,8 +31,11 @@ class IMSReconciler(Reconciler):
         for row in self.CATEGORIES:
             filters["doc_type"], self.category = row.values()
 
-            purchases = PurchaseInvoice().get_unmatched(filters)
             inward_supplies = InwardSupply().get_unmatched(filters)
+            if not inward_supplies:
+                continue
+
+            purchases = PurchaseInvoice().get_unmatched(filters)
 
             # GSTIN Level matching
             self.reconcile_for_rules(GSTIN_RULES, purchases, inward_supplies)
@@ -237,7 +240,7 @@ class PurchaseInvoice:
             )
             .where(self.PI.docstatus == 1)
             .where(IfNull(self.PI.reconciliation_status, "") != "Not Applicable")
-            .where(self.PI.is_opening == "No")
+            .where(self.PI.is_out_of_scope_of_gst == 0)
             .where(self.PI_ITEM.parenttype == "Purchase Invoice")
             .where(self.PI.is_reverse_charge == 0)  # for IMS
             .groupby(self.PI.name)

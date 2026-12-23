@@ -28,6 +28,7 @@ for (const doctype of TRANSACTION_DOCTYPES) {
     fetch_gst_details(doctype);
     validate_overseas_gst_category(doctype);
     set_and_validate_gstin_status(doctype);
+    show_out_of_scope_reason(doctype);
 }
 
 for (const doctype of HSN_CODE_DOCTYPES) {
@@ -52,7 +53,13 @@ for (const doctype of [...TRANSACTION_DOCTYPES, "POS Invoice", "Stock Entry"]) {
 }
 
 function fetch_gst_details(doctype) {
-    const event_fields = ["tax_category", "company_gstin", "place_of_supply", "is_reverse_charge"];
+    const event_fields = [
+        "tax_category",
+        "company_gstin",
+        "place_of_supply",
+        "is_reverse_charge",
+        "is_out_of_scope_of_gst",
+    ];
 
     // we are using address below to prevent multiple event triggers
     if (frappe.boot.sales_doctypes.includes(doctype)) {
@@ -136,6 +143,8 @@ async function update_gst_details(frm, event) {
         "company_gstin",
         "place_of_supply",
         "is_reverse_charge",
+        "is_out_of_scope_of_gst",
+        "out_of_scope_reason",
     ];
 
     if (frappe.boot.sales_doctypes.includes(frm.doc.doctype)) {
@@ -323,23 +332,17 @@ function validate_gstin_status(gstin_doc, frm, gstin_field_name) {
         });
 }
 
-function show_gst_invoice_no_banner(frm) {
-    frm.dashboard.clear_headline();
-    if (!is_invoice_no_validation_required(frm.doc.transaction_type || frm.doc.document_type)) return;
-
-    frm.dashboard.set_headline_alert(
-        `Naming Series should <strong>not</strong> exceed 16 characters for GST. <a href="https://docs.indiacompliance.app/docs/miscellaneous/transaction_validations#document-name" target="_blank">Know more</a>`,
-        "blue",
-    );
+function show_out_of_scope_reason(doctype) {
+    frappe.ui.form.on(doctype, {
+        refresh: set_out_of_scope_description,
+        is_out_of_scope_of_gst: set_out_of_scope_description,
+    });
 }
 
-function is_invoice_no_validation_required(transaction_type) {
-    return (
-        transaction_type === "Sales Invoice" ||
-        (transaction_type === "Purchase Invoice" && gst_settings.enable_e_waybill_from_pi) ||
-        (transaction_type === "Delivery Note" && gst_settings.enable_e_waybill_from_dn) ||
-        (transaction_type === "Purchase Receipt" && gst_settings.enable_e_waybill_from_pr)
-    );
+function set_out_of_scope_description(frm) {
+    // the reason is set on save; a box the user can tick only ever reads Marked by User
+    const reason = frm.doc.is_out_of_scope_of_gst && (frm.doc.out_of_scope_reason || "Marked by User");
+    frm.set_df_property("is_out_of_scope_of_gst", "description", reason ? __(reason) : "");
 }
 
 function set_virtual_fields(doctype) {

@@ -58,6 +58,7 @@ class MatchStatus(Enum):
     SUGGESTED_MATCH = "Suggested Match"
     MISMATCH = "Mismatch"
     MANUAL_MATCH = "Manual Match"
+    NOT_IN_2B = "Matched but Not in 2B"
     ONLY_IN_2A_2B = "Only in 2A/2B"
     ONLY_IN_BOOKS = "Only in Books"
 
@@ -283,7 +284,7 @@ class InwardSupply:
         self.GSTR2 = frappe.qb.DocType("GST Inward Supply")
 
     def get_all(self, additional_fields=None, names=None, only_names=False):
-        query = self.with_period_filter(additional_fields)
+        query = self.with_period_filter(additional_fields, include_not_in_2b=True)
         if only_names and not names:
             return
 
@@ -309,12 +310,23 @@ class InwardSupply:
 
         return BaseUtil.get_dict_for_key("supplier_gstin", data)
 
-    def with_period_filter(self, additional_fields=None):
+    def with_period_filter(self, additional_fields=None, include_not_in_2b=False):
         query = self.get_query(additional_fields)
         periods = BaseUtil._get_periods(self.from_date, self.to_date)
 
         if self.gst_return == "GSTR 2B":
-            query = query.where(self.GSTR2.return_period_2b.isin(periods))
+            condition = self.GSTR2.return_period_2b.isin(periods)
+
+            if include_not_in_2b:
+                # linked but in no 2B; an amendment's original may already be in 2B
+                condition |= (
+                    (IfNull(self.GSTR2.return_period_2b, "") == "")
+                    & (self.GSTR2.is_amended == 0)
+                    & (IfNull(self.GSTR2.link_name, "") != "")
+                    & self.GSTR2.sup_return_period.isin(periods)
+                )
+
+            query = query.where(condition)
         else:
             query = query.where(
                 (self.GSTR2.return_period_2b.isin(periods))
@@ -428,7 +440,7 @@ class PurchaseInvoice:
             .on(self.PI_ITEM.parent == self.PI.name)
             .where(self.PI.docstatus == 1)
             .where(IfNull(self.PI.reconciliation_status, "") != "Not Applicable")
-            .where(self.PI.is_opening == "No")
+            .where(self.PI.is_out_of_scope_of_gst == 0)
             .where(self.PI_ITEM.parenttype == "Purchase Invoice")
             .where(self.PI_ITEM.gst_treatment.isin(TAXABLE_GST_TREATMENTS))
             .groupby(self.PI.name)
@@ -833,8 +845,11 @@ class Reconciler(BaseReconciliation):
 
         for doc_type, is_return in DOC_TYPES_BY_CATEGORY.get(category, ((None, 0),)):
             # GSTIN Level matching
-            purchases = self.get_unmatched_purchase_or_bill_of_entry(category, is_return)
             inward_supplies = self.get_unmatched_inward_supply(category, amended_category, doc_type)
+            if not inward_supplies:
+                continue
+
+            purchases = self.get_unmatched_purchase_or_bill_of_entry(category, is_return)
             self.reconcile_for_rules(GSTIN_RULES, purchases, inward_supplies)
 
             # GST is not reported in 2A for IMPG, and for ISD both sides are same-PAN by
@@ -1095,14 +1110,13 @@ class ReconciledData(BaseReconciliation):
 
         reconciliation_data = []
         for doc in inward_supplies:
-            reconciliation_data.append(
-                frappe._dict(
-                    {
-                        "_inward_supply": doc,
-                        "_purchase_invoice": purchases_and_bill_of_entry.pop(doc.link_name, frappe._dict()),
-                    }
-                )
-            )
+            purchase = purchases_and_bill_of_entry.pop(doc.link_name, frappe._dict())
+
+            # not in 2B and its purchase is not loaded, as when cancelled or ignored
+            if doc.is_not_in_2b and not purchase:
+                continue
+
+            reconciliation_data.append(frappe._dict({"_inward_supply": doc, "_purchase_invoice": purchase}))
 
         for doc in purchases_and_bill_of_entry.values():
             reconciliation_data.append(frappe._dict({"_purchase_invoice": doc}))
@@ -1132,7 +1146,13 @@ class ReconciledData(BaseReconciliation):
             "return_period_2b",
         ]
 
-        return super().get_all_inward_supply(inward_supply_fields, names, only_names) or []
+        inward_supplies = super().get_all_inward_supply(inward_supply_fields, names, only_names) or []
+
+        if self.gst_return == "GSTR 2B":
+            for doc in inward_supplies:
+                doc.is_not_in_2b = not doc.return_period_2b
+
+        return inward_supplies
 
     def get_all_purchase_invoice_and_bill_of_entry(self, inward_supplies, purchase_names, only_names=False):
         purchase_fields = [
@@ -1242,6 +1262,10 @@ class ReconciledData(BaseReconciliation):
             self.update_fields(data, purchase, inward_supply)
             self.update_amount_difference(data, purchase, inward_supply)
             self.update_differences(data, purchase, inward_supply)
+
+            # after update_differences, which skips rows that are not matched
+            if inward_supply.get("is_not_in_2b"):
+                data.match_status = MatchStatus.NOT_IN_2B.value
 
             if retain_doc and purchase:
                 BaseUtil.update_cess_amount(purchase)

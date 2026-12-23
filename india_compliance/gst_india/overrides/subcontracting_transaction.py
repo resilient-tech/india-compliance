@@ -265,7 +265,7 @@ def validate(doc, method=None):
         return
 
     if doc.doctype in ("Stock Entry", "Subcontracting Receipt"):
-        validate_transaction_name(doc)
+        validate_transaction_name(doc, throw=False)
 
     set_gst_tax_type(doc)
     validate_taxes(doc)

@@ -6,6 +6,7 @@ Both shapes are read.
 
 from frappe.utils import flt
 
+from india_compliance.gst_india.utils import uom_from_gov, uom_to_gov
 from india_compliance.gst_india.utils.gstr_1 import truncate_hsn_description
 from india_compliance.gst_returns.fields.gstr1 import DocField as doc
 from india_compliance.gst_returns.fields.gstr1 import ItemField as item
@@ -53,7 +54,7 @@ def group_key(entry):
     return " - ".join(
         (
             entry.get(raw.HSN_CODE, ""),
-            s.uom_from_gov(entry.get(raw.UOM, "")),
+            uom_from_gov(entry.get(raw.UOM, "")),
             str(flt(entry.get(raw.TAX_RATE))),
         )
     )
@@ -78,7 +79,7 @@ def to_canonical(gov_data):
             for entry in entries:
                 row = s.with_defaults(s.pick(entry, KEYS), {**errors, doc.DOC_TYPE: subcategory})
 
-                s.convert(row, doc.UOM, s.uom_from_gov)
+                s.convert(row, doc.UOM, uom_from_gov)
                 row[doc.DOC_VALUE] = s.sum_money(row, VALUE_PARTS)
 
                 # errors come per line, so name the code
@@ -104,7 +105,7 @@ def to_gov(rows, company_gstin=""):
 
         out = s.round_money(s.with_defaults(s.pick_back(row, KEYS), {raw.INDEX: counts[section]}), MONEY)
 
-        s.convert(out, raw.UOM, lambda uom: s.uom_to_gov(uom, row.get(doc.HSN_CODE)))
+        s.convert(out, raw.UOM, lambda uom: uom_to_gov(uom, row.get(doc.HSN_CODE)))
         s.convert(out, raw.DESCRIPTION, truncate_hsn_description)
 
         output.setdefault(section, []).append(out)

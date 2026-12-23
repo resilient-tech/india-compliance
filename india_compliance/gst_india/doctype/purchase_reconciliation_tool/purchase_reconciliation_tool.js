@@ -104,15 +104,24 @@ frappe.ui.form.on(DOCTYPE, {
 
     async company_gstin(frm) {
         render_empty_state(frm);
-        await fetch_date_range(frm, "get_date_range_and_check_missing_documents");
+        await fetch_date_range(frm);
         add_gstr2b_alert(frm);
     },
 
     async period(frm) {
         render_empty_state(frm);
-        await fetch_date_range(frm, "get_date_range_and_check_missing_documents");
+        await fetch_date_range(frm);
         set_date_range_description(frm);
         add_gstr2b_alert(frm);
+    },
+
+    from_date(frm) {
+        // other periods set these dates themselves and check in period()
+        if (frm.doc.period == "Custom") frm.trigger("period");
+    },
+
+    to_date(frm) {
+        frm.trigger("from_date");
     },
 
     gst_return: render_empty_state,
@@ -120,6 +129,7 @@ frappe.ui.form.on(DOCTYPE, {
     include_ignored: render_empty_state,
 
     show_progress(frm, type) {
+        frm.download_incomplete = false;
         if (type == "download") {
             frappe.run_serially([
                 () => frm.events.update_progress(frm, "update_2a_2b_api_progress"),
@@ -150,7 +160,7 @@ frappe.ui.form.on(DOCTYPE, {
                 setTimeout(() => {
                     frm.dashboard.hide();
                     frm.refresh();
-                    frm.dashboard.set_headline("Successfully Imported");
+                    if (!frm.download_incomplete) frm.dashboard.set_headline("Successfully Imported");
                     setTimeout(() => {
                         frm.dashboard.clear_headline();
                         frm.trigger("company_gstin");
@@ -163,6 +173,8 @@ frappe.ui.form.on(DOCTYPE, {
     handle_download_message(frm) {
         frappe.realtime.on("gstr_2a_2b_download_message", (message) => {
             frm.dashboard.hide();
+            // msgprint colours an uncoloured message blue, on the object both forms' listeners share
+            if (["orange", "red"].includes(message.indicator)) frm.download_incomplete = true;
             frappe.msgprint(message);
         });
     },
@@ -269,6 +281,7 @@ class PurchaseReconciliationTool extends reconciliation.reconciliation_tabs {
                     "Suggested Match",
                     "Mismatch",
                     "Manual Match",
+                    "Matched but Not in 2B",
                     "Only in 2A/2B",
                     "Only in Books",
                 ],
@@ -913,7 +926,7 @@ class ImportDialog {
         } else {
             this.dialog.set_primary_action(__("Upload"), () => {
                 const file_path = this.dialog.get_value("attach_file");
-                const period = this.dialog.get_value("period");
+                const period = this.dialog.get_value("upload_period");
                 if (!file_path) frappe.throw(__("Please select a file first!"));
                 if (!period)
                     frappe.throw(
@@ -1007,6 +1020,7 @@ class ImportDialog {
         this.frm.events.show_progress(this.frm, "upload");
         this.frm._call("upload_gstr", {
             return_type: this.return_type,
+            company_gstin: this.company_gstin,
             period,
             file_path,
         });
@@ -1211,14 +1225,24 @@ class EmailDialog {
     }
 }
 
-async function fetch_date_range(frm, method) {
-    const { period } = frm.doc;
-    if (!period || period == "Custom") return;
+async function fetch_date_range(frm) {
+    const { company, company_gstin, period, from_date, to_date } = frm.doc;
+    if (!period) return;
 
-    const { message } = await frm._call(method || "get_date_range", { period });
+    const check = (frm.date_range_check = (frm.date_range_check || 0) + 1);
+    const { message } = await frappe.call({
+        method: `${RECO_MODULE}.get_date_range_and_check_missing_documents`,
+        args: { period, company, company_gstin, from_date, to_date },
+    });
 
-    frm.set_value("from_date", message[0]);
-    frm.set_value("to_date", message[1]);
+    // a later change or import has sent its own check
+    if (check != frm.date_range_check) return;
+
+    frm.doc.__onload = { ...frm.doc.__onload, has_missing_2b_documents: message?.has_missing_2b_documents };
+    if (!message || period == "Custom") return;
+
+    frm.set_value("from_date", message.date_range[0]);
+    frm.set_value("to_date", message.date_range[1]);
 }
 
 function set_date_range_description(frm) {
