@@ -13,6 +13,10 @@ from india_compliance.gst_india.constants.custom_fields import (
     E_WAYBILL_FIELDS,
     SALES_REVERSE_CHARGE_FIELDS,
 )
+from india_compliance.gst_india.constants.e_invoice import (
+    E_INVOICE_DOCTYPES,
+    E_INVOICE_FROM_PI_START_DATE,
+)
 from india_compliance.gst_india.doctype.gstin.gstin import get_gstr_1_filed_upto
 from india_compliance.gst_india.page.india_compliance_account import (
     _disable_api_promo,
@@ -58,21 +62,37 @@ class GSTSettings(Document):
             "enable_e_invoice",
             "e_invoice_applicable_from",
             "apply_e_invoice_only_for_selected_companies",
+            "e_invoice_from_pi_applicable_from",
         )
 
-        has_value_changed = False
-        for field in fields_to_check:
-            if previous_doc.get(field) != self.get(field):
-                has_value_changed = True
-                break
+        changed_fields = {
+            field
+            for field in fields_to_check
+            if previous_doc.get(field) != self.get(field)
+        }
+        companies_changed = not self.is_child_table_same(
+            "e_invoice_applicable_companies"
+        )
 
-        if not (
-            has_value_changed
-            or not self.is_child_table_same("e_invoice_applicable_companies")
-        ):
+        if not (changed_fields or companies_changed):
             return
 
-        frappe.enqueue(update_e_invoice_status, queue="long", timeout=6000)
+        # the Purchase Invoice date alone doesn't change any Sales Invoice status
+        doctypes = E_INVOICE_DOCTYPES
+        if (
+            changed_fields == {"e_invoice_from_pi_applicable_from"}
+            and not companies_changed
+        ):
+            doctypes = ("Purchase Invoice",)
+
+        # the job reads GST Settings, so it must see this save
+        frappe.enqueue(
+            update_e_invoice_status,
+            queue="long",
+            timeout=6000,
+            enqueue_after_commit=True,
+            doctypes=doctypes,
+        )
 
     def clear_api_auth_session(self):
         if self.has_value_changed("api_secret") and self.api_secret:
@@ -81,6 +101,12 @@ class GSTSettings(Document):
     def update_dependant_fields(self):
         if self.attach_e_waybill_print:
             self.fetch_e_waybill_data = 1
+
+        if self.enable_e_invoice and not self.e_invoice_from_pi_applicable_from:
+            self.e_invoice_from_pi_applicable_from = max(
+                getdate(E_INVOICE_FROM_PI_START_DATE),
+                getdate(self.e_invoice_applicable_from or E_INVOICE_FROM_PI_START_DATE),
+            )
 
     def on_update(self):
         self.update_custom_fields()
@@ -449,34 +475,41 @@ def update_gst_category():
     frappe.db.set_global("has_missing_gst_category", None)
 
 
-def update_e_invoice_status():
+def update_e_invoice_status(doctypes=E_INVOICE_DOCTYPES):
     """
     - Update e-Invoice status based on Applicability
     - Update "Pending" and "Not Applicable" Status
     """
 
     gst_settings = frappe.get_cached_doc("GST Settings")
-    if not gst_settings.enable_e_invoice:
-        return update_not_applicable_status()
 
-    if not gst_settings.apply_e_invoice_only_for_selected_companies:
-        e_invoice_applicability_date = gst_settings.e_invoice_applicable_from
-        update_pending_status(e_invoice_applicability_date)
-        update_not_applicable_status(e_invoice_applicability_date)
-        return
-
-    companies = frappe.get_all("Company", filters={"country": "India"}, pluck="name")
-
-    for company in companies:
-        e_invoice_applicability_date = get_e_invoice_applicability_date(
-            company, gst_settings, throw=False
+    companies = [None]
+    if gst_settings.apply_e_invoice_only_for_selected_companies:
+        companies = frappe.get_all(
+            "Company", filters={"country": "India"}, pluck="name"
         )
 
-        update_pending_status(e_invoice_applicability_date, company)
-        update_not_applicable_status(e_invoice_applicability_date, company)
+    for doctype in doctypes:
+        if not gst_settings.enable_e_invoice:
+            update_not_applicable_status(doctype=doctype)
+            continue
+
+        for company in companies:
+            e_invoice_applicability_date = get_e_invoice_applicability_date(
+                company, gst_settings, throw=False, doctype=doctype
+            )
+
+            if not e_invoice_applicability_date:
+                update_not_applicable_status(company=company, doctype=doctype)
+                continue
+
+            update_pending_status(e_invoice_applicability_date, company, doctype)
+            update_not_applicable_status(e_invoice_applicability_date, company, doctype)
 
 
-def get_e_invoice_applicability_date(company, settings=None, throw=True):
+def get_e_invoice_applicability_date(
+    company, settings=None, throw=True, doctype="Sales Invoice"
+):
     if not settings:
         settings = frappe.get_cached_doc("GST Settings")
 
@@ -491,56 +524,76 @@ def get_e_invoice_applicability_date(company, settings=None, throw=True):
         else:
             return
 
-    return e_invoice_applicable_from
+    if doctype != "Purchase Invoice" or not e_invoice_applicable_from:
+        return e_invoice_applicable_from
+
+    if not settings.e_invoice_from_pi_applicable_from:
+        return
+
+    # self-invoices need both the company's e-Invoice date and the Purchase Invoice date to have passed
+    return max(
+        getdate(e_invoice_applicable_from),
+        getdate(settings.e_invoice_from_pi_applicable_from),
+    )
 
 
-def update_pending_status(e_invoice_applicability_date, company=None):
+def update_pending_status(
+    e_invoice_applicability_date, company=None, doctype="Sales Invoice"
+):
     if not e_invoice_applicability_date:
         return
 
-    sales_invoice = frappe.qb.DocType("Sales Invoice")
-    sales_invoice_item = frappe.qb.DocType("Sales Invoice Item")
+    invoice = frappe.qb.DocType(doctype)
+    invoice_item = frappe.qb.DocType(f"{doctype} Item")
 
     query = (
-        frappe.qb.update(sales_invoice)
-        .join(sales_invoice_item)
-        .on(sales_invoice_item.parent == sales_invoice.name)
-        .set(sales_invoice.einvoice_status, "Pending")
-        .where(
-            IfNull(sales_invoice.billing_address_gstin, "")
-            != IfNull(sales_invoice.company_gstin, "")
-        )
-        .where(IfNull(sales_invoice.irn, "") == "")
-        .where(sales_invoice_item.gst_treatment.isin(("Taxable", "Zero-Rated")))
-        .where(
-            (IfNull(sales_invoice.place_of_supply, "") == "96-Other Countries")
-            | (IfNull(sales_invoice.billing_address_gstin, "") != "")
-        )
-        .where(sales_invoice.posting_date >= e_invoice_applicability_date)
-        .where(sales_invoice.docstatus == 1)
-        .where(IfNull(sales_invoice.company_gstin, "") != "")
-        .where(sales_invoice.is_opening != "Yes")
+        frappe.qb.update(invoice)
+        .join(invoice_item)
+        .on(invoice_item.parent == invoice.name)
+        .set(invoice.einvoice_status, "Pending")
+        .where(IfNull(invoice.irn, "") == "")
+        .where(invoice_item.gst_treatment.isin(("Taxable", "Zero-Rated")))
+        .where(invoice.posting_date >= e_invoice_applicability_date)
+        .where(invoice.docstatus == 1)
+        .where(IfNull(invoice.company_gstin, "") != "")
+        .where(invoice.is_opening != "Yes")
     )
 
+    # a self-invoice: reverse charge from a supplier without a GSTIN
+    if doctype == "Purchase Invoice":
+        query = query.where(invoice.is_reverse_charge == 1).where(
+            IfNull(invoice.supplier_gstin, "") == ""
+        )
+    else:
+        query = query.where(
+            IfNull(invoice.billing_address_gstin, "")
+            != IfNull(invoice.company_gstin, "")
+        ).where(
+            (IfNull(invoice.place_of_supply, "") == "96-Other Countries")
+            | (IfNull(invoice.billing_address_gstin, "") != "")
+        )
+
     if company:
-        query = query.where(sales_invoice.company == company)
+        query = query.where(invoice.company == company)
 
     query.run()
 
 
-def update_not_applicable_status(e_invoice_applicability_date=None, company=None):
-    sales_invoice = frappe.qb.DocType("Sales Invoice")
+def update_not_applicable_status(
+    e_invoice_applicability_date=None, company=None, doctype="Sales Invoice"
+):
+    invoice = frappe.qb.DocType(doctype)
     query = (
-        frappe.qb.update(sales_invoice)
-        .set(sales_invoice.einvoice_status, "Not Applicable")
-        .where(IfNull(sales_invoice.einvoice_status, "") == "Pending")
-        .where(sales_invoice.docstatus == 1)
+        frappe.qb.update(invoice)
+        .set(invoice.einvoice_status, "Not Applicable")
+        .where(IfNull(invoice.einvoice_status, "") == "Pending")
+        .where(invoice.docstatus == 1)
     )
     if e_invoice_applicability_date:
-        query = query.where(sales_invoice.posting_date < e_invoice_applicability_date)
+        query = query.where(invoice.posting_date < e_invoice_applicability_date)
 
     if company:
-        company = query.where(sales_invoice.company == company)
+        query = query.where(invoice.company == company)
 
     query.run()
 

@@ -6,9 +6,14 @@ from frappe.utils import flt
 from india_compliance.gst_india.constants import GST_TAX_TYPES
 from india_compliance.gst_india.overrides.sales_invoice import (
     update_dashboard_with_gst_logs,
+    validate_fields_and_set_status_for_e_invoice,
 )
-from india_compliance.gst_india.overrides.transaction import validate_transaction
+from india_compliance.gst_india.overrides.transaction import (
+    ignore_gst_validations,
+    validate_transaction,
+)
 from india_compliance.gst_india.utils import is_api_enabled, validate_invoice_number
+from india_compliance.gst_india.utils.e_invoice import get_e_invoice_info
 from india_compliance.gst_india.utils.e_waybill import get_e_waybill_info
 
 
@@ -25,7 +30,7 @@ def onload(doc, method=None):
             ),
         )
 
-    if not doc.get("ewaybill"):
+    if not (doc.get("ewaybill") or doc.get("irn")):
         return
 
     gst_settings = frappe.get_cached_doc("GST Settings")
@@ -36,23 +41,34 @@ def onload(doc, method=None):
     if (
         gst_settings.enable_e_waybill
         and gst_settings.enable_e_waybill_from_pi
-        and doc.ewaybill
+        and doc.get("ewaybill")
     ):
         doc.set_onload("e_waybill_info", get_e_waybill_info(doc))
+
+    if gst_settings.enable_e_invoice and doc.get("irn"):
+        doc.set_onload("e_invoice_info", get_e_invoice_info(doc))
 
 
 def validate(doc, method=None):
     if validate_transaction(doc) is False:
         return
 
-    if doc.is_reverse_charge and not doc.supplier_gstin:
-        validate_invoice_number(doc)
-
     set_ineligibility_reason(doc)
     update_itc_totals(doc)
     validate_supplier_invoice_number(doc)
     validate_with_inward_supply(doc)
     set_reconciliation_status(doc)
+    validate_fields_and_set_status_for_e_invoice(doc)
+
+    if doc.is_reverse_charge and not doc.supplier_gstin:
+        validate_invoice_number(doc)
+
+
+def before_cancel(doc, method=None):
+    if not doc.get("irn") or ignore_gst_validations(doc):
+        return
+
+    validate_fields_and_set_status_for_e_invoice(doc)
 
 
 def on_cancel(doc, method=None):

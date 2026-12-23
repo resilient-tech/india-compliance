@@ -45,6 +45,7 @@ doctype_js = {
     "Journal Entry": "gst_india/client_scripts/journal_entry.js",
     "Payment Entry": "gst_india/client_scripts/payment_entry.js",
     "Purchase Invoice": [
+        "gst_india/client_scripts/e_invoice_actions.js",
         "gst_india/client_scripts/e_waybill_actions.js",
         "gst_india/client_scripts/purchase_invoice.js",
     ],
@@ -151,6 +152,7 @@ doc_events = {
             "india_compliance.gst_india.overrides.transaction.update_gst_details",
         ],
         "after_mapping": "india_compliance.gst_india.overrides.transaction.after_mapping",
+        "before_cancel": "india_compliance.gst_india.overrides.purchase_invoice.before_cancel",
         "on_cancel": "india_compliance.gst_india.overrides.purchase_invoice.on_cancel",
     },
     "Purchase Order": {
