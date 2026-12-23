@@ -24,7 +24,12 @@ from india_compliance.gst_india.doctype.gst_return_log.generate_gstr_1 import (
     GenerateGSTR1,
 )
 from india_compliance.gst_india.doctype.gstin.gstin import update_gstr_1_filed_upto
-from india_compliance.gst_india.utils import get_party_for_gstin, get_periods_between_dates, period_to_date
+from india_compliance.gst_india.utils import (
+    get_party_for_gstin,
+    get_periods_between_dates,
+    period_sort_key,
+    period_to_date,
+)
 
 DOCTYPE = "GST Return Log"
 
@@ -261,8 +266,6 @@ def process_gstr_1_returns_info(company, gstin, e_filed_list):
         ).insert()
 
     # lock even on an unchanged log: filing through the app stores the ARN before this sync
-    from india_compliance.gst_india.utils.itc_claim import period_sort_key
-
     filed_periods = [info["ret_prd"] for info in return_info.values() if info["status"] == "Filed"]
     if filed_periods:
         update_gstr_1_filed_upto(gstin, max(filed_periods, key=period_sort_key))
