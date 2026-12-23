@@ -1,4 +1,5 @@
 import json
+from functools import cached_property
 
 import frappe
 import jwt
@@ -545,7 +546,7 @@ def is_rcm_self_invoice(doc):
         doc.doctype == "Purchase Invoice"
         and doc.is_reverse_charge
         and not doc.supplier_gstin
-        and doc.is_opening != "Yes"
+        and not doc.is_out_of_scope_of_gst
     )
 
 
@@ -568,6 +569,13 @@ def validate_e_invoice_applicability(doc, gst_settings=None, throw=True):
             exc=AlreadyGeneratedError,
         )
 
+    if doc.is_out_of_scope_of_gst:
+        return _throw(
+            _("e-Invoice is not applicable for transactions Out of Scope of GST ({0})").format(
+                _(doc.out_of_scope_reason)
+            )
+        )
+
     if not gst_settings:
         gst_settings = frappe.get_cached_doc("GST Settings")
 
@@ -579,9 +587,6 @@ def validate_e_invoice_applicability(doc, gst_settings=None, throw=True):
                     " from unregistered suppliers or for import of services"
                 )
             )
-
-    elif doc.company_gstin == doc.billing_address_gstin:
-        return _throw(_("e-Invoice is not applicable for invoices with same company and billing GSTIN"))
 
     elif not (doc.place_of_supply == "96-Other Countries" or doc.billing_address_gstin):
         return _throw(_("e-Invoice is not applicable for B2C invoices"))
@@ -638,14 +643,8 @@ def validate_fields_and_set_status_for_e_invoice(doc, gst_settings=None):
     is_self_invoice = is_rcm_self_invoice(doc)
     party_address_field = get_party_address_field(doc)
 
-    if is_self_invoice and not validate_invoice_number(doc, throw=False):
-        frappe.throw(
-            _(
-                "Transaction Name must be 16 characters or fewer, start with a letter or digit and"
-                " contain only letters, digits, dash (-) and slash (/) to generate an e-Invoice"
-            ),
-            title=_("Invalid GST Transaction Name"),
-        )
+    if is_self_invoice:
+        validate_invoice_number(doc)
 
     validate_mandatory_fields(
         doc,
@@ -811,6 +810,21 @@ class EInvoiceData(GSTTransactionData):
         validate_e_invoice_doctype(doc.doctype)
         self.is_self_invoice = is_rcm_self_invoice(doc)
 
+    @cached_property
+    def batch_expiry_dates(self):
+        batch_nos = {item.batch_no for item in self._items if item.get("batch_no")}
+        if not batch_nos:
+            return {}
+
+        return dict(
+            frappe.get_all(
+                "Batch",
+                filters={"name": ("in", batch_nos)},
+                fields=["name", "expiry_date"],
+                as_list=True,
+            )
+        )
+
     def get_data(self):
         self.validate_transaction()
         self.set_transaction_details()
@@ -855,11 +869,12 @@ class EInvoiceData(GSTTransactionData):
         )
 
         if batch_no := self.sanitize_value(item.batch_no, max_length=20, truncate=False):
-            batch_expiry_date = frappe.db.get_value("Batch", item.batch_no, "expiry_date")
             item_details.update(
                 {
                     "batch_no": batch_no,
-                    "batch_expiry_date": format_date(batch_expiry_date, self.DATE_FORMAT),
+                    "batch_expiry_date": format_date(
+                        self.batch_expiry_dates.get(item.batch_no), self.DATE_FORMAT
+                    ),
                 }
             )
 
@@ -922,13 +937,18 @@ class EInvoiceData(GSTTransactionData):
         # the seller is paid: the supplier on a self-invoice
         payee_name = self.transaction_details.party_name if self.is_self_invoice else self.doc.company
 
+        # erpnext keeps the outstanding in the invoice currency when the party account is in it
+        outstanding_amount = self.doc.outstanding_amount
+        if self.doc.party_account_currency == self.doc.currency:
+            outstanding_amount *= self.doc.conversion_rate
+
         self.transaction_details.update(
             {
                 "payee_name": (self.sanitize_value(payee_name) if paid_amount else ""),
                 "mode_of_payment": self.get_mode_of_payment(),
                 "paid_amount": paid_amount,
                 "credit_days": credit_days,
-                "outstanding_amount": abs(self.rounded(self.doc.outstanding_amount)),
+                "outstanding_amount": abs(self.rounded(outstanding_amount)),
                 "payment_terms": self.sanitize_value(self.doc.payment_terms_template),
             }
         )

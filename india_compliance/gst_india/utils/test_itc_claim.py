@@ -7,7 +7,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import getdate
 
-from india_compliance.gst_india.utils import get_periods_between_dates
+from india_compliance.gst_india.utils import get_periods_between_dates, period_sort_key, period_to_date
 from india_compliance.gst_india.utils.itc_claim import (
     ITC_CLAIM_PERIOD_DEFERRED,
     _calculate_itc_claim_period,
@@ -20,8 +20,6 @@ from india_compliance.gst_india.utils.itc_claim import (
     format_period,
     get_gst_fy_start,
     get_itc_period_options,
-    period_sort_key,
-    period_to_date,
 )
 from india_compliance.gst_india.utils.tests import gstr_3b_filed_on_portal
 
@@ -261,6 +259,12 @@ class TestITCClaim(IntegrationTestCase):
         """IMS Accepted → ims_period."""
         doc = self._make_doc(itc_claim_period="012024")
         result = _calculate_itc_claim_period(doc, ims_action="Accepted", ims_period="122024")
+        self.assertEqual(result, "122024")
+
+    def test_calc_ims_no_action(self):
+        """IMS No Action → ims_period, as the portal deems it accepted."""
+        doc = self._make_doc(itc_claim_period=ITC_CLAIM_PERIOD_DEFERRED)
+        result = _calculate_itc_claim_period(doc, ims_action="No Action", ims_period="122024")
         self.assertEqual(result, "122024")
 
     def test_calc_inward_supply_rejected(self):

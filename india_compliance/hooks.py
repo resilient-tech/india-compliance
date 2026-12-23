@@ -2,7 +2,7 @@ app_name = "india_compliance"
 app_title = "India Compliance"
 app_publisher = "Resilient Tech"
 app_description = "ERPNext app to simplify compliance with Indian Rules and Regulations"
-app_icon = "octicon octicon-file-directory"
+app_icon = "folder"
 app_color = "grey"
 app_email = "hello@indiacompliance.app"
 app_license = "GNU General Public License (v3)"
@@ -18,6 +18,12 @@ add_to_apps_screen = [
         "has_permission": "india_compliance.check_app_permission",
     }
 ]
+
+# One page each, so they open in the GST India sidebar instead of a generated one of their own.
+code_only_modules = {
+    "Audit Trail": ["GST India"],
+    "VAT India": ["GST India"],
+}
 
 
 before_install = "india_compliance.patches.check_version_compatibility.execute"
@@ -265,6 +271,7 @@ doc_events = {
         "before_update_after_submit": [
             "india_compliance.gst_india.overrides.transaction.validate_transporter_fields_after_submit",
             "india_compliance.gst_india.overrides.transaction.sync_address_dependent_fields_after_submit",
+            "india_compliance.gst_india.overrides.sales_invoice.validate_shipping_fields_after_submit",
         ],
         "on_update_after_submit": [
             "india_compliance.gst_india.overrides.sales_invoice.on_update_after_submit",
@@ -501,7 +508,7 @@ scheduler_events = {
             "india_compliance.gst_india.utils.gstr_utils.download_queued_request",
         ],
         "*/10 * * * *": [
-            "india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_reconciliation_tool.auto_refresh_authtoken",
+            "india_compliance.gst_india.utils.gstr_utils.auto_refresh_authtoken",
         ],
         "0 2 * * *": [
             "india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_reconciliation_tool.auto_download_gstr",

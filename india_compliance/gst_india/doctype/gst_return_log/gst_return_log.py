@@ -10,8 +10,9 @@ from frappe.model.document import Document
 from frappe.utils import (
     get_datetime,
     get_datetime_str,
-    get_last_day,
     get_link_to_form,
+    get_quarter_ending,
+    get_quarter_start,
     getdate,
 )
 from frappe.utils.response import json_handler
@@ -21,7 +22,13 @@ from india_compliance.gst_india.doctype.gst_return_log.generate_gstr_1 import (
     FileGSTR1,
     GenerateGSTR1,
 )
-from india_compliance.gst_india.utils import get_party_for_gstin
+from india_compliance.gst_india.doctype.gstin.gstin import update_gstr_1_filed_upto
+from india_compliance.gst_india.utils import (
+    get_party_for_gstin,
+    get_periods_between_dates,
+    period_sort_key,
+    period_to_date,
+)
 
 DOCTYPE = "GST Return Log"
 
@@ -126,10 +133,42 @@ class GSTReturnLog(GenerateGSTR1, FileGSTR1, Document):
         if not settings.is_gstr1_api_enabled(self.gstin):
             return False
 
-        if not self.unfiled or self.filing_status != "Filed":
-            return True
+        logs = [self]
+        month_end = period_to_date(self.return_period, "last")
+        is_quarter_end = month_end == get_quarter_ending(month_end)
 
-        if not self.filed:
+        # books of the quarter's last month read the filed data of the first two
+        if self.filing_preference == "Quarterly" and is_quarter_end:
+            quarter_start = get_quarter_start(month_end)
+            earlier_periods = get_periods_between_dates(quarter_start, month_end)[:2]
+            earlier_logs = frappe.get_all(
+                DOCTYPE,
+                filters={"name": ("in", [f"GSTR1-{period}-{self.gstin}" for period in earlier_periods])},
+                fields=["filing_status", "filing_preference", "filed", "unfiled"],
+            )
+
+            # a month without a log has no known status
+            if len(earlier_logs) < 2:
+                return True
+
+            logs += earlier_logs
+
+        for log in logs:
+            # only the filed data is read from an earlier month
+            if log is not self and log.filed:
+                continue
+
+            # fetched first, and the status decides what is downloaded
+            if not log.filing_status or not log.filing_preference:
+                return True
+
+            if log.filing_status == "Filed":
+                if log.filed:
+                    continue
+
+            elif log.unfiled or not settings.compare_unfiled_data:
+                continue
+
             return True
 
         return False
@@ -199,17 +238,6 @@ def process_gstr_1_returns_info(company, gstin, e_filed_list):
         )
     )
 
-    # update gstr-1 filed upto
-    if frappe.db.exists("GSTIN", gstin):
-        gstin_doc = frappe.get_doc("GSTIN", gstin)
-    else:
-        gstin_doc = frappe.new_doc("GSTIN", gstin=gstin, status="Active")
-
-    def _update_gstr_1_filed_upto(filing_date):
-        if not gstin_doc.gstr_1_filed_upto or filing_date > getdate(gstin_doc.gstr_1_filed_upto):
-            gstin_doc.gstr_1_filed_upto = filing_date
-            gstin_doc.save(ignore_permissions=True)
-
     # create or update filed logs
     for key, info in return_info.items():
         filing_details = {
@@ -219,12 +247,9 @@ def process_gstr_1_returns_info(company, gstin, e_filed_list):
             "filing_date": datetime.strptime(info["dof"], "%d-%m-%Y").date(),
         }
 
-        filed_upto = get_last_day(getdate(f"{info['ret_prd'][2:]}-{info['ret_prd'][0:2]}-01"))
-
         if key in gstr1_logs:
             if gstr1_logs[key] != info["arn"]:
                 frappe.db.set_value(DOCTYPE, key, filing_details)
-                _update_gstr_1_filed_upto(filed_upto)
 
             # No updates if status is same
             continue
@@ -238,7 +263,11 @@ def process_gstr_1_returns_info(company, gstin, e_filed_list):
                 **filing_details,
             }
         ).insert()
-        _update_gstr_1_filed_upto(filed_upto)
+
+    # lock even on an unchanged log: filing through the app stores the ARN before this sync
+    filed_periods = [info["ret_prd"] for info in return_info.values() if info["status"] == "Filed"]
+    if filed_periods:
+        update_gstr_1_filed_upto(gstin, max(filed_periods, key=period_sort_key))
 
 
 def process_gstr_3b_returns_info(company, gstin, e_filed_list):

@@ -19,7 +19,8 @@ def execute(filters: dict | None = None):
 class IndiaComplianceAPIUsageReport:
     def __init__(self, filters: dict | None = None):
         self.from_data = filters.from_date
-        self.to_date = filters.to_date
+        # creation has a time, so run to the end of the day
+        self.to_date = f"{filters.to_date} 23:59:59.999999"
         self.report_by = filters.report_by
 
     def get_columns(self) -> list[dict]:
@@ -106,14 +107,12 @@ class IndiaComplianceAPIUsageReport:
         integration_requests = frappe.qb.DocType("Integration Request")
 
         query = (
-            frappe.qb.from_(integration_requests)
+            self._get_api_requests_query(integration_requests)
             .select(
                 # Replace base url for all API endpoints
                 Replace(integration_requests.url, BASE_URL, "").as_("endpoint"),
                 Count("*").as_("api_requests_count"),
             )
-            .where(integration_requests.creation >= self.from_data)
-            .where(integration_requests.creation <= self.to_date)
             .groupby(integration_requests.url)
         )
 
@@ -123,13 +122,11 @@ class IndiaComplianceAPIUsageReport:
         integration_requests = frappe.qb.DocType("Integration Request")
 
         query = (
-            frappe.qb.from_(integration_requests)
+            self._get_api_requests_query(integration_requests)
             .select(
                 Date(integration_requests.creation).as_("date"),
                 Count("*").as_("api_requests_count"),
             )
-            .where(integration_requests.creation >= self.from_data)
-            .where(integration_requests.creation <= self.to_date)
             .groupby("date")
         )
 
@@ -139,14 +136,12 @@ class IndiaComplianceAPIUsageReport:
         integration_requests = frappe.qb.DocType("Integration Request")
 
         query = (
-            frappe.qb.from_(integration_requests)
+            self._get_api_requests_query(integration_requests)
             .select(
                 integration_requests.reference_doctype.as_("reference_doctype"),
                 integration_requests.reference_docname.as_("reference_docname"),
                 Count("*").as_("api_requests_count"),
             )
-            .where(integration_requests.creation >= self.from_data)
-            .where(integration_requests.creation <= self.to_date)
             .groupby(
                 integration_requests.reference_doctype,
                 integration_requests.reference_docname,
@@ -154,3 +149,12 @@ class IndiaComplianceAPIUsageReport:
         )
 
         return query.run(as_dict=True)
+
+    def _get_api_requests_query(self, integration_requests):
+        return (
+            frappe.qb.from_(integration_requests)
+            # other apps log their requests here too
+            .where(integration_requests.integration_request_service == "India Compliance API")
+            .where(integration_requests.creation >= self.from_data)
+            .where(integration_requests.creation <= self.to_date)
+        )

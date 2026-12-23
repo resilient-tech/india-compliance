@@ -17,6 +17,10 @@ from india_compliance.gst_india.constants import (
     GST_REFUND_TAX_TYPES,
     GST_TAX_TYPES,
     ISD_GST_CATEGORY,
+    OUT_OF_SCOPE_MARKED_BY_USER,
+    OUT_OF_SCOPE_OPENING_ENTRY,
+    OUT_OF_SCOPE_REASONS_SET_BY_IC,
+    OUT_OF_SCOPE_SAME_GSTIN,
     SALES_DOCTYPES,
     SUBCONTRACTING_DOCTYPES,
     TAX_TYPES,
@@ -320,6 +324,7 @@ class GSTAccounts:
 
         self.validate_invalid_account_for_transaction()  # Sales / Purchase
         self.validate_for_same_party_gstin()
+        self.validate_for_out_of_scope()
         self.validate_reverse_charge_accounts()
         self.validate_sales_transaction()
         self.validate_purchase_transaction()
@@ -374,6 +379,16 @@ class GSTAccounts:
             )
         )
 
+    def validate_for_out_of_scope(self):
+        if not self.doc.get("is_out_of_scope_of_gst"):
+            return
+
+        self._throw(
+            _("Cannot charge GST in Row #{0} since the transaction is Out of Scope of GST ({1})").format(
+                self.first_gst_idx, _(self.doc.out_of_scope_reason)
+            )
+        )
+
     def validate_reverse_charge_accounts(self):
         """
         - RCM accounts should not be used in transactions without Reverse Charge
@@ -425,7 +440,7 @@ class GSTAccounts:
         - Intra-State supplies should not have IGST account
         - If Intra-State, ensure both CGST and SGST accounts are used
         """
-        company_gst_category = frappe.db.get_value(
+        company_gst_category = frappe.get_cached_value(
             "Address", self.doc.get(self._company_address_field), "gst_category"
         )
 
@@ -890,9 +905,18 @@ def get_gst_details(
     if doctype == "Payment Entry":
         return gst_details
 
+    # IC's ticks: same GSTIN below, opening keeps GST
+    is_marked_out_of_scope = (
+        party_details.get("is_out_of_scope_of_gst")
+        and party_details.get("out_of_scope_reason") not in OUT_OF_SCOPE_REASONS_SET_BY_IC
+    )
+    if is_marked_out_of_scope:
+        untick_gst_payment(gst_details, frappe.get_meta(doctype))
+
     # Taxes Not Applicable
     if (
-        (
+        is_marked_out_of_scope
+        or (
             not allow_same_gstin
             and (
                 party_details.get(company_gstin_field)
@@ -1515,6 +1539,10 @@ class ItemGSTTreatment:
     def set(self):
         is_sales_transaction = self.doc.doctype in SALES_DOCTYPES
 
+        if self.doc.get("is_out_of_scope_of_gst"):
+            self.set_for_out_of_scope()
+            return
+
         if is_sales_transaction and is_overseas_doc(self.doc):
             self.set_for_overseas()
             return
@@ -1536,6 +1564,10 @@ class ItemGSTTreatment:
         self.update_gst_treatment_map()
         self.set_default_treatment()
 
+    def set_for_out_of_scope(self):
+        for item in self._items:
+            item.gst_treatment = "Out of Scope"
+
     def set_for_overseas(self):
         for item in self._items:
             item.gst_treatment = "Zero-Rated"
@@ -1545,15 +1577,18 @@ class ItemGSTTreatment:
             item.gst_treatment = "Taxable"
 
     def set_for_no_taxes(self):
+        self.update_gst_treatment_map()
+
         for item in self._items:
-            if item.gst_treatment not in ("Exempted", "Non-GST"):
-                item.gst_treatment = "Nil-Rated"
+            # item's may still say Out of Scope
+            treatment = self.gst_treatment_map.get(item.item_tax_template) or item.gst_treatment
+            item.gst_treatment = treatment if treatment in ("Exempted", "Non-GST") else "Nil-Rated"
 
     def update_gst_treatment_map(self):
-        item_templates = set()
-
-        for item in self._items:
-            item_templates.add(item.item_tax_template)
+        self.gst_treatment_map = frappe._dict()
+        item_templates = {item.item_tax_template for item in self._items if item.item_tax_template}
+        if not item_templates:
+            return
 
         self.gst_treatment_map = frappe._dict(
             frappe.get_all(
@@ -1606,7 +1641,7 @@ def set_reverse_charge_as_per_gst_settings(doc):
         not gst_settings.enable_rcm_for_unregistered_supplier
         or not doc.gst_category == "Unregistered"
         or (doc.grand_total and doc.grand_total <= gst_settings.rcm_threshold)
-        or doc.get("is_opening") == "Yes"
+        or doc.get("is_out_of_scope_of_gst")
         or not doc.get("place_of_supply")
     ):
         return
@@ -1629,8 +1664,6 @@ def set_reverse_charge(doc):
     if not default_tax:
         return
 
-    template = get_taxes_and_charges("Purchase Taxes and Charges Template", default_tax) or []
-
     # compare accounts
     all_gst_accounts, applicable_gst_accounts = get_applicable_gst_accounts(
         doc.company,
@@ -1651,7 +1684,7 @@ def set_reverse_charge(doc):
         return
 
     doc.taxes_and_charges = default_tax
-    doc.set("taxes", template)
+    doc.set("taxes", get_taxes_and_charges("Purchase Taxes and Charges Template", default_tax) or [])
 
 
 def validate_gstin_status(gstin, doc):
@@ -1724,6 +1757,8 @@ def clear_e_invoice_e_waybill_on_amend(doc, method=None):
 
 
 def before_validate_transaction(doc, method=None):
+    set_out_of_scope_of_gst(doc)
+
     if ignore_gst_validations(doc):
         return False
 
@@ -1775,6 +1810,9 @@ def validate_transaction(doc, method=None):
 
     if doc.is_new():
         _update_place_of_supply_and_taxes(doc)
+
+    # ERPNext fills missing addresses, and with them the GSTINs, after before_validate
+    set_out_of_scope_of_gst(doc)
 
     set_gst_tax_type(doc)
     update_item_gst_treatment(doc)
@@ -1924,6 +1962,21 @@ def after_mapping(target_doc, method=None, source_doc=None):
     if not source_doc:
         return
 
+    # the last source's tick carries over; IC's own reasons come from this document
+    set_out_of_scope_of_gst(target_doc)
+
+    # mapping refetched GST taxes
+    if (
+        target_doc.get("is_out_of_scope_of_gst")
+        and target_doc.out_of_scope_reason != OUT_OF_SCOPE_OPENING_ENTRY
+    ):
+        gst_accounts = get_gst_account_gst_tax_type_map()
+        target_doc.taxes_and_charges = ""
+        # ponytail: charges assumed Actual or On Net Total, remap row_id if not
+        for row in [row for row in target_doc.taxes if row.account_head in gst_accounts]:
+            target_doc.remove(row)  # renumbers idx, unlike set()
+        target_doc.calculate_taxes_and_totals()
+
     reset_gst_details_on_cross_mapping(target_doc, source_doc)
 
     # Copy e-Waybill fields only from DN to SI
@@ -1979,6 +2032,59 @@ def reset_gst_details_on_cross_mapping(target_doc, source_doc):
 def ignore_gst_validations(doc):
     if not is_indian_registered_company(doc) or doc.get("is_opening") == "Yes":
         return True
+
+
+def set_out_of_scope_of_gst(doc):
+    if not doc.meta.has_field("out_of_scope_reason"):
+        return
+
+    doc.is_out_of_scope_of_gst, doc.out_of_scope_reason = get_out_of_scope(doc)
+
+    # opening keeps its GST
+    if not doc.is_out_of_scope_of_gst or doc.out_of_scope_reason == OUT_OF_SCOPE_OPENING_ENTRY:
+        # ERPNext's opening tool sets the flag too, so give back only ours
+        if doc.flags.pop("out_of_scope_skips_taxes", None):
+            doc.flags.dont_auto_add_taxes = False
+        return
+
+    # no GST from templates on save
+    if not doc.flags.dont_auto_add_taxes:
+        doc.flags.dont_auto_add_taxes = doc.flags.out_of_scope_skips_taxes = True
+    untick_gst_payment(doc, doc.meta)
+
+
+def get_out_of_scope(doc):
+    # invoices only: a same-GSTIN Delivery Note needs its e-Waybill
+    if doc.doctype in ("Sales Invoice", "Purchase Invoice") and is_indian_registered_company(doc):
+        if doc.is_opening == "Yes":
+            return 1, OUT_OF_SCOPE_OPENING_ENTRY
+
+        # Law: CGST Act s.25(4), Sch. I para 2; one GSTIN is one person
+        address_fields = _get_address_fields(doc.doctype)
+        company_gstin = doc.get(address_fields.company_gstin_field)
+        if company_gstin and company_gstin == doc.get(address_fields.party_gstin_field):
+            return 1, OUT_OF_SCOPE_SAME_GSTIN
+
+    # returns follow their original
+    if doc.get("return_against"):
+        original_reason = frappe.db.get_value(doc.doctype, doc.return_against, "out_of_scope_reason")
+        return (1, OUT_OF_SCOPE_MARKED_BY_USER) if original_reason == OUT_OF_SCOPE_MARKED_BY_USER else (0, "")
+
+    # IC's rule no longer holds
+    if doc.out_of_scope_reason in OUT_OF_SCOPE_REASONS_SET_BY_IC or not doc.is_out_of_scope_of_gst:
+        return 0, ""
+
+    return 1, OUT_OF_SCOPE_MARKED_BY_USER
+
+
+def untick_gst_payment(target, meta):
+    target.update(
+        {
+            fieldname: 0
+            for fieldname in ("is_reverse_charge", "is_export_with_gst")
+            if meta.has_field(fieldname)
+        }
+    )
 
 
 def on_change_item(doc, method=None):
@@ -2056,6 +2162,20 @@ def sync_address_dependent_fields_after_submit(doc, method=None):
         return
 
     changed_fields = get_changed_fields(doc, ADDRESS_DEPENDENT_FIELDS)
+    if changed_fields:
+        sync_gst_details_from_address(doc, changed_fields)
+
+    if (
+        doc.meta.has_field("is_out_of_scope_of_gst")
+        and get_out_of_scope(doc)[0] != doc.is_out_of_scope_of_gst
+    ):
+        frappe.throw(
+            _(
+                "This change would move the document into or out of the scope of GST, which isn't"
+                " allowed after submit. Cancel and amend it instead."
+            ),
+            title=_("Cannot Update After Submit"),
+        )
 
     if not changed_fields and not has_changed(doc, "place_of_supply"):
         return
@@ -2071,9 +2191,6 @@ def sync_address_dependent_fields_after_submit(doc, method=None):
 
     if doc.doctype == "Sales Invoice":
         validate_backdated_transaction(doc, action="update")
-
-    if changed_fields:
-        sync_gst_details_from_address(doc, changed_fields)
 
     is_sales_transaction = doc.doctype in SALES_DOCTYPES
     gstin = doc.billing_address_gstin if is_sales_transaction else doc.supplier_gstin

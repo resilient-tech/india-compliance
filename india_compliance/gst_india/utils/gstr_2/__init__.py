@@ -24,7 +24,9 @@ from india_compliance.gst_india.utils import (
 from india_compliance.gst_india.utils.gstin_info import get_fy, update_gstr_returns_info
 from india_compliance.gst_india.utils.gstr_2 import gstr_2a, gstr_2b, ims
 from india_compliance.gst_india.utils.gstr_utils import ReturnType
+from india_compliance.gst_returns.fields.gstr1 import JsonKey
 from india_compliance.gst_returns.fields.gstr2 import Category as GSTRCategory
+from india_compliance.gst_returns.fields.gstr2 import RawField2a
 from india_compliance.setup_wizard import can_fetch_gstin_info
 
 GSTR_2A_ACTIONS = {
@@ -39,6 +41,14 @@ GSTR_2A_ACTIONS = {
     "ECOMA": GSTRCategory.ECOMA,
     "TDS": GSTRCategory.TDS,
     "TCS": GSTRCategory.TCS,
+}
+
+# the last four are return details the portal adds to a GSTR-1 file
+GSTR_1_ONLY_KEYS = {key.value for key in JsonKey if key != JsonKey.B2B} | {
+    "fil_dt",
+    "filing_typ",
+    "gt",
+    "cur_gt",
 }
 
 IMS_ACTIONS = {
@@ -215,7 +225,34 @@ def download_gstr_2b(gstin, return_periods):
             queued_message = True
             continue
 
+        # sent now, so the form sees it before a later month reaches 100%
+        if response.error_type == "requested_before_cutoff_date":
+            frappe.publish_realtime(
+                "gstr_2a_2b_download_message",
+                {
+                    "title": _("GSTR-2B Not Available Yet"),
+                    "message": _(
+                        "GSTR-2B for return period {0} is not available on the GST Portal yet."
+                        " Please download it again later."
+                    ).format(return_period),
+                    "indicator": "orange",
+                },
+                user=frappe.session.user,
+            )
+            continue
+
         if response.error_type:
+            frappe.publish_realtime(
+                "gstr_2a_2b_download_message",
+                {
+                    "title": _("GSTR-2B Download Failed"),
+                    "message": _(
+                        "Could not download GSTR-2B for GSTIN {0} and return period {1} from the GST Portal: {2}"
+                    ).format(gstin, return_period, response.error.message),
+                    "indicator": "red",
+                },
+                user=frappe.session.user,
+            )
             continue
 
         has_data = True
@@ -321,6 +358,18 @@ def download_ims_invoices(gstin, for_upload=False):
         )
 
     return has_queued_invoices
+
+
+def is_gstr_1_file(json_data):
+    if GSTR_1_ONLY_KEYS.intersection(json_data):
+        return True
+
+    # GSTR-1 shares b2b and b2ba with 2A, but only 2A rows have the supplier's filing status
+    return any(
+        RawField2a.GSTR_1_FILING_STATUS not in supplier
+        for section in ("b2b", "b2ba")
+        for supplier in json_data.get(section) or []
+    )
 
 
 def save_gstr_2a(gstin, return_period, json_data, skip=()):

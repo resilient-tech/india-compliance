@@ -142,10 +142,11 @@ class ITCAvailedData:
                 doc_item.gst_hsn_code,
             )
             .where(
-                (doc.company_gstin != IfNull(doc.supplier_gstin, ""))
-                & (doc.is_opening == "No")
-                & (doc.is_boe_applicable == 0)
+                (doc.is_boe_applicable == 0)
                 & (IfNull(doc.is_isd_applicable, 0) == 0)
+                & (doc.is_out_of_scope_of_gst == 0)
+                # never availed, GSTR-3B leaves it out of ITC Available too
+                & (IfNull(doc.ineligibility_reason, "") != "ITC restricted due to PoS rules")
             )
         )
 

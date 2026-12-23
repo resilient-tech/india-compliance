@@ -16,6 +16,7 @@ from india_compliance.gst_india.constants.custom_fields import (
     EDUCATION_CUSTOM_FIELDS,
     HEALTHCARE_CUSTOM_FIELDS,
     HRMS_CUSTOM_FIELDS,
+    OUT_OF_SCOPE_OF_GST_FIELDS,
     PURCHASE_REVERSE_CHARGE_FIELDS,
     SALES_REVERSE_CHARGE_FIELDS,
 )
@@ -238,6 +239,7 @@ def set_default_gst_settings():
         "inward_supply_period": 2,
         "reconcile_on_tuesday": 1,
         "reconcile_on_friday": 1,
+        "keep_gst_login_till_api_access_ends": 1,
         # GSTR-1
         "enable_gstr_1_api": 1,
         "compare_unfiled_data": 1,
@@ -338,6 +340,7 @@ def get_all_custom_fields():
         CUSTOM_FIELDS,
         SALES_REVERSE_CHARGE_FIELDS,
         PURCHASE_REVERSE_CHARGE_FIELDS,
+        OUT_OF_SCOPE_OF_GST_FIELDS,
         E_INVOICE_FIELDS,
         E_WAYBILL_FIELDS,
     ):

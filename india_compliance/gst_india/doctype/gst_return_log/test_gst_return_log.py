@@ -10,6 +10,7 @@ import openpyxl
 from frappe.tests import IntegrationTestCase
 from frappe.utils import getdate
 
+from india_compliance.gst_india.api_classes.taxpayer_returns import GSTR1API
 from india_compliance.gst_india.doctype.gst_return_log.generate_gstr_1 import (
     ReconcileGSTR1,
 )
@@ -17,8 +18,10 @@ from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
     add_comment_to_gst_return_log,
     get_gst_return_log,
     get_raw_return_data,
+    process_gstr_1_returns_info,
     store_raw_return_data,
 )
+from india_compliance.gst_india.doctype.gstin.gstin import get_gstr_1_filed_upto
 from india_compliance.gst_india.doctype.gstr_1.gstr_1_export import ReconcileExcel
 from india_compliance.gst_india.utils.gstr_1 import (
     DocField,
@@ -124,6 +127,34 @@ class TestGSTReturnLog(IntegrationTestCase):
         self.assertEqual(stored["chksum"], "abc123")
         self.assertNotIn("b2b", stored)
 
+    def test_portal_system_failure_stops_gstr1_download(self):
+        """A failed section must not be saved as a section without documents."""
+        gstin = "24AAQCA8719H1ZC"
+        log = get_gst_return_log(f"GSTR1-062099-{gstin}", filing_preference="Monthly")
+        queued_request = frappe.generate_hash(length=10)
+
+        def portal_response(api, action=None, **kwargs):
+            if action == "B2B":
+                return frappe._dict(token=queued_request, est=1)
+
+            error_code = "RET12501" if action == "CDNR" else "RET13510"
+            response = frappe._dict(
+                status_cd=0, error=frappe._dict(error_cd=error_code, message="System Failure")
+            )
+            api.handle_error_response(response)
+            return response
+
+        with (
+            patch.object(GSTR1API, "__init__", return_value=None),
+            patch.object(GSTR1API, "company_gstin", gstin, create=True),
+            patch.object(GSTR1API, "get", portal_response),
+            self.assertRaisesRegex(frappe.ValidationError, "System Failure"),
+        ):
+            download_gstr1_json_data(log)
+
+        self.assertFalse(log.unfiled)
+        self.assertFalse(frappe.db.exists("GSTR Import Log", {"request_id": queued_request}))
+
     def test_reconcile_compares_amounts_the_portal_sent_as_null(self):
         """An amount can be None or missing. Books value must still show as a mismatch."""
         books_row = {
@@ -224,3 +255,32 @@ class TestGSTReturnLog(IntegrationTestCase):
         rows = [[cell.value for cell in row] for row in sheet.iter_rows()]
         column = rows[1].index("Tax Difference")
         self.assertEqual(sorted(row[column] for row in rows[2:]), [0, 18])
+
+    @patch("india_compliance.gst_india.doctype.gst_return_log.generate_gstr_1.GSTR1API")
+    def test_filed_gstr1_moves_the_filed_upto_lock(self, mock_api):
+        gstin = "24AAQCA8719H1ZC"
+        arn = "AA2410980000001"
+        log = get_gst_return_log(f"GSTR1-102098-{gstin}")
+        frappe.db.set_value("GSTIN", gstin, "gstr_1_filed_upto", None)
+
+        # file through the app
+        mock_api.return_value.request_id = "test-request-id"
+        mock_api.return_value.file_gstr_1.return_value = frappe._dict(ack_num=arn)
+        log.file_gstr1(pan="AAQCA8719H", otp="123456", force=False)
+        self.assertEqual(get_gstr_1_filed_upto(gstin), getdate("2098-10-31"))
+
+        # sync: a site stuck before this fix moves on a return it already knows
+        frappe.db.set_value("GSTIN", gstin, "gstr_1_filed_upto", None)
+        e_filed_list = [
+            {"rtntype": "GSTR1", "ret_prd": "102098", "status": "Filed", "arn": arn, "dof": "11-11-2098"},
+            {
+                "rtntype": "GSTR1",
+                "ret_prd": "092098",
+                "status": "Filed",
+                "arn": "AA2409980000001",
+                "dof": "11-10-2098",
+            },
+        ]
+        process_gstr_1_returns_info(log.company, gstin, e_filed_list)
+        self.assertEqual(get_gstr_1_filed_upto(gstin), getdate("2098-10-31"))
+        self.assertEqual(log.reload().acknowledgement_number, arn)

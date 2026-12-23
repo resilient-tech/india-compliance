@@ -1236,7 +1236,7 @@ async function show_extend_validity_dialog(frm) {
         },
     });
     if (!can_extend_now) {
-        d.get_primary_btn().addClass("disabled");
+        d.disable_primary_action();
         d.set_secondary_action(() => schedule_e_waybill_extension(frm, d, scheduled_time));
         d.set_secondary_action_label(__("Schedule"));
     }
@@ -1333,13 +1333,13 @@ function is_e_waybill_generatable(frm, show_message) {
 }
 
 function get_hours(date, hours, date_time_format = frappe.defaultDatetimeFormat) {
-    return moment(date).add(hours, "hours").format(date_time_format);
+    return moment.utc(date).add(hours, "hours").format(date_time_format);
 }
 
 function can_extend_e_waybill_now(valid_upto) {
     const extend_after = get_hours(valid_upto, -8);
     const extend_before = get_hours(valid_upto, 8);
-    const now = frappe.datetime.now_datetime();
+    const now = frappe.datetime.system_datetime();
 
     if (extend_after < now && now < extend_before) return true;
     return false;
@@ -1348,7 +1348,7 @@ function can_extend_e_waybill_now(valid_upto) {
 function has_extend_validity_expired(frm) {
     const valid_upto = frm.doc.__onload?.e_waybill_info?.valid_upto;
     const extend_before = get_hours(valid_upto, 8);
-    const now = frappe.datetime.now_datetime();
+    const now = frappe.datetime.system_datetime();
 
     if (now > extend_before) return true;
     return false;
@@ -1397,7 +1397,8 @@ function update_generation_dialog(dialog, doc) {
 
     if (is_empty(doc)) return;
 
-    set_primary_action_label(dialog, primary_action_label);
+    // with no click handler, Frappe only relabels the button and keeps its action
+    dialog.set_primary_action(primary_action_label);
 }
 
 function get_primary_action_label_for_generation(doc) {
@@ -1473,10 +1474,6 @@ function get_e_waybill_file_name(docname) {
     }
 
     return `${prefix}_e-Waybill_Data_${frappe.utils.get_random(5)}.json`;
-}
-
-function set_primary_action_label(dialog, primary_action_label) {
-    dialog.get_primary_btn().removeClass("hide").html(primary_action_label);
 }
 
 async function get_source_destination_address(frm, address_type) {

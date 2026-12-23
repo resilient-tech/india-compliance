@@ -156,6 +156,18 @@ Object.assign(india_compliance, {
         return message || [];
     },
 
+    // for a filter's on_change: frappe leaves the run to it, and runs the report itself after filters from the url
+    set_filter_or_refresh(report, values) {
+        // the desk runs the report only when a value changes
+        let changed = false;
+        for (const [fieldname, value] of Object.entries(values)) {
+            if (!frappe.utils.deep_equal(report.get_filter_value(fieldname), value)) changed = true;
+        }
+
+        if (changed) report.set_filter_value(values);
+        else if (!report._no_refresh) report.refresh();
+    },
+
     async set_gstin_filter_options(report, exclude_isd = false, refresh = true) {
         const company = report.get_filter_value("company");
         const options = company
@@ -296,19 +308,22 @@ Object.assign(india_compliance, {
         return this.get_status_description(status, get_indicator(status), datetime, "gstin-last-synced");
     },
 
-    set_gstin_refresh_btn(field, doc) {
+    get_gstin_refresh_btn(append_to = null) {
         if (
             !this.is_api_enabled() ||
             gst_settings.sandbox_mode ||
-            !(gst_settings.autofill_party_info || gst_settings.validate_gstin_status) ||
-            field.$wrapper.find(".refresh-gstin").length
+            !(gst_settings.autofill_party_info || gst_settings.validate_gstin_status)
         )
             return;
 
-        const refresh_btn = this.get_status_refresh_button(
-            "refresh-gstin",
-            field.$wrapper.find(".gstin-last-synced"),
-        );
+        return this.get_status_refresh_button("refresh-gstin", append_to);
+    },
+
+    set_gstin_refresh_btn(field, doc) {
+        if (field.$wrapper.find(".refresh-gstin").length) return;
+
+        const refresh_btn = this.get_gstin_refresh_btn(field.$wrapper.find(".gstin-last-synced"));
+        if (!refresh_btn) return;
 
         refresh_btn.on("click", async function () {
             await india_compliance.set_gstin_status(field, doc, true);
@@ -333,7 +348,7 @@ Object.assign(india_compliance, {
             style = "cursor: pointer;width: 14px;height: 14px;";
         }
 
-        const refresh_btn = $(frappe.utils.icon("refresh", "sm", classes, style));
+        const refresh_btn = $(frappe.utils.icon("refresh", "sm", "", style, classes));
 
         if (append_to) {
             refresh_btn.appendTo(append_to);
@@ -379,7 +394,7 @@ Object.assign(india_compliance, {
             india_compliance.is_e_invoice_enabled() &&
                 doc.is_reverse_charge &&
                 !doc.supplier_gstin &&
-                doc.is_opening !== "Yes",
+                !doc.is_out_of_scope_of_gst,
         );
     },
 
@@ -519,17 +534,18 @@ Object.assign(india_compliance, {
         );
     },
 
-    validate_invoice_number(invoice_number) {
+    validate_invoice_number(invoice_number, label = __("Transaction Name")) {
         // returns a list of error messages if invoice number is invalid
         let message_list = [];
         if (invoice_number.length > 16) {
-            message_list.push(__("Transaction Name must be 16 characters or fewer to meet GST requirements"));
+            message_list.push(__("{0} must be 16 characters or fewer to meet GST requirements", [label]));
         }
 
         if (!GST_INVOICE_NUMBER_FORMAT.test(invoice_number)) {
             message_list.push(
                 __(
-                    "Transaction Name should start with an alphanumeric character and can only contain alphanumeric characters, dash (-) and slash (/) to meet GST requirements.",
+                    "{0} should start with an alphanumeric character and can only contain alphanumeric characters, dash (-) and slash (/) to meet GST requirements",
+                    [label],
                 ),
             );
         }
@@ -585,18 +601,22 @@ Object.assign(india_compliance, {
         });
     },
 
-    last_month_name() {
-        const today = frappe.datetime.now_date(true);
-        const last_month = today.getMonth() - 1;
-        return this.MONTH[last_month];
+    last_month_period() {
+        const start = moment(this.last_month_start());
+        return { month: this.MONTH[start.month()], year: String(start.year()) };
+    },
+
+    // frappe's today is in the user's time zone; the browser clock can be a day off around midnight
+    this_month_start() {
+        return moment(frappe.datetime.get_today()).startOf("month").format(frappe.defaultDateFormat);
     },
 
     last_month_start() {
-        return frappe.datetime.add_months(frappe.datetime.month_start(), -1);
+        return moment(this.this_month_start()).subtract(1, "months").format(frappe.defaultDateFormat);
     },
 
     last_month_end() {
-        return frappe.datetime.add_days(frappe.datetime.month_start(), -1);
+        return moment(this.last_month_start()).endOf("month").format(frappe.defaultDateFormat);
     },
 
     last_half_year(position) {
@@ -605,7 +625,7 @@ Object.assign(india_compliance, {
         const current_year = today.getFullYear();
 
         if (current_month <= 3) {
-            return position === "start" ? `${current_year - 1}-03-01` : `${current_year - 1}-09-30`;
+            return position === "start" ? `${current_year - 1}-04-01` : `${current_year - 1}-09-30`;
         } else if (current_month <= 9) {
             return position === "start" ? `${current_year - 1}-10-01` : `${current_year}-03-31`;
         } else {
@@ -613,24 +633,12 @@ Object.assign(india_compliance, {
         }
     },
 
-    get_options_for_year(filing_frequency) {
-        const today = new Date();
-        let current_year = today.getFullYear();
-        const current_month_idx = today.getMonth();
+    get_options_for_year() {
+        const current_year = moment(frappe.datetime.get_today()).year();
         const start_year = 2017;
-        const year_range = current_year - start_year + 1;
-        const options = Array.from({ length: year_range }, (_, index) =>
-            (start_year + year_range - index - 1).toString(),
+        return Array.from({ length: current_year - start_year + 1 }, (_, index) =>
+            String(current_year - index),
         );
-
-        if (
-            (filing_frequency === "Monthly" && current_month_idx === 0) ||
-            (filing_frequency === "Quarterly" && current_month_idx < 3)
-        )
-            current_year--;
-
-        current_year = current_year.toString();
-        return { options, current_year };
     },
 
     // Yes: true, No or close: false
@@ -655,8 +663,10 @@ Object.assign(india_compliance, {
         });
     },
 
-    primary_to_danger_btn(parent) {
-        parent.$wrapper.find(".btn-primary").removeClass("btn-primary").addClass("btn-danger");
+    // Frappe themes its es-buttons with data-theme; before Frappe 16.50 the button was Bootstrap's
+    primary_to_danger_btn(dialog) {
+        const button = dialog.get_primary_btn().attr("data-theme", "red");
+        button.filter(".btn-primary").removeClass("btn-primary").addClass("btn-danger");
     },
 
     add_divider_to_btn_group(btn_group_name) {
@@ -793,7 +803,26 @@ Object.assign(india_compliance, {
         from_ctrl.datepicker?.update({ minDate: to_obj(first), maxDate: to_obj(frm.doc[to_name] || latest) });
         to_ctrl.datepicker?.update({ minDate: to_obj(frm.doc[from_name] || first), maxDate: to_obj(latest) });
     },
+
+    show_gst_invoice_no_banner(frm) {
+        frm.dashboard.clear_headline();
+        if (!is_invoice_no_validation_required(frm.doc.transaction_type || frm.doc.document_type)) return;
+
+        frm.dashboard.set_headline_alert(
+            `Naming Series should <strong>not</strong> exceed 16 characters for GST. <a href="https://docs.indiacompliance.app/docs/miscellaneous/transaction_validations#document-name" target="_blank">Know more</a>`,
+            "blue",
+        );
+    },
 });
+
+function is_invoice_no_validation_required(transaction_type) {
+    return (
+        transaction_type === "Sales Invoice" ||
+        (transaction_type === "Purchase Invoice" && gst_settings.enable_e_waybill_from_pi) ||
+        (transaction_type === "Delivery Note" && gst_settings.enable_e_waybill_from_dn) ||
+        (transaction_type === "Purchase Receipt" && gst_settings.enable_e_waybill_from_pr)
+    );
+}
 
 function get_doc_details(doc) {
     return doc

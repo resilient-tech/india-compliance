@@ -119,7 +119,7 @@ class GSTBalanceReport:
         if not self.filters.to_date:
             frappe.throw(_("Please select a To Date"))
 
-        if self.filters.from_date and self.filters.from_date > self.filters.to_date:
+        if not self.filters.show_summary and self.filters.from_date > self.filters.to_date:
             frappe.throw(_("From Date cannot be greater than To Date"))
 
     def update_child_filters(self):
@@ -298,13 +298,17 @@ class GSTBalanceReport:
         return rows
 
     def get_gl_query(self):
+        # sum only rows the user may read, so User Permissions on Cost Center, Project etc. apply
         query = (
-            frappe.qb.from_(self.gl_entry)
-            .select(
-                self.gl_entry.account,
-                self.gl_entry.company_gstin,
-                Sum(self.gl_entry.debit).as_("debit"),
-                Sum(self.gl_entry.credit).as_("credit"),
+            frappe.qb.get_query(
+                "GL Entry",
+                fields=[
+                    self.gl_entry.account,
+                    self.gl_entry.company_gstin,
+                    Sum(self.gl_entry.debit).as_("debit"),
+                    Sum(self.gl_entry.credit).as_("credit"),
+                ],
+                ignore_permissions=False,
             )
             .where(self.gl_entry.is_cancelled == 0)
             .where(self.gl_entry.company == self.filters.company)
