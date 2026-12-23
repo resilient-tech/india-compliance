@@ -1083,10 +1083,11 @@ class TestTransaction(IntegrationTestCase):
             doc.save,
         )
 
-    def test_gst_breakup_table_in_print(self):
+    def test_gst_tax_invoice_print(self):
         if self.doctype != "Sales Invoice":
             return
 
+        # breakup table
         doc = create_transaction(**self.transaction_details)
         self.assertIsNone(frappe.get_doc(doc.doctype, doc.name).as_dict().get("gst_breakup_table"))
 
@@ -1095,6 +1096,31 @@ class TestTransaction(IntegrationTestCase):
         html = frappe.get_print(doc.doctype, doc.name, print_format="GST Tax Invoice", doc=doc)
 
         self.assertIn(gst_breakup_table, html)
+
+        # no logo, blank UPI ID
+        company = frappe.get_doc("Company", doc.company)
+        company.company_logo = None
+        company.append("bank_details_for_printing", {"print_label": "UPI ID"})
+        company.save()
+
+        html = frappe.get_print(doc.doctype, doc.name, print_format="GST Tax Invoice", doc=doc)
+
+        self.assertNotIn('src="None"', html)
+        self.assertNotIn('class="payment_qr"', html)
+
+        # logo and UPI ID set
+        company.company_logo = "/assets/india_compliance/images/india-compliance.svg"
+        company.bank_details_for_printing[0].print_value = "test@upi"
+        company.save()
+
+        html = frappe.get_print(doc.doctype, doc.name, print_format="GST Tax Invoice", doc=doc)
+
+        self.assertIn(f'src="{company.company_logo}"', html)
+        self.assertIn('class="payment_qr"', html)
+
+        company.company_logo = None
+        company.bank_details_for_printing = []
+        company.save()
 
     def test_ecommerce_supply_type_virtual_field(self):
         if self.doctype != "Sales Invoice":
