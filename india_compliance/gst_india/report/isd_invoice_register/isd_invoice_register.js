@@ -45,14 +45,12 @@ frappe.query_reports["ISD Invoice Register"] = {
             options: "Company",
             reqd: 1,
             default: frappe.defaults.get_user_default("Company"),
-            on_change: function () {
-                frappe.query_report.set_filter_value({
+            on_change: (report) =>
+                india_compliance.set_filter_or_refresh(report, {
                     company_gstin: "",
                     party_gstin: "",
                     purchase_invoice: "",
-                });
-                frappe.query_report.refresh();
-            },
+                }),
             get_query: function () {
                 return { filters: { country: "India" } };
             },

@@ -7,6 +7,7 @@ import tarfile
 import time
 from collections.abc import Callable
 from contextlib import contextmanager, suppress
+from typing import Literal
 
 import frappe
 import redis
@@ -1035,6 +1036,31 @@ def get_gst_uom(uom, settings=None):
     return next((k for k, v in UOM_MAP.items() if v == uom), "OTH")
 
 
+def uom_from_gov(uom):
+    """ "BOX" -> "BOX-BOX". Unknown units report as other."""
+    return _uom(uom)
+
+
+def uom_to_gov(uom, hsn_code=None):
+    """ "BOX-BOX" -> "BOX". Services have no unit."""
+    if "-" in uom.upper() and hsn_code and hsn_code.startswith(SERVICE_HSN_PREFIX):
+        return "NA"
+
+    return _uom(uom)
+
+
+def _uom(uom):
+    uom = uom.upper()
+
+    if "-" in uom:
+        return uom.split("-")[0]
+
+    if uom in UOM_MAP:
+        return f"{uom}-{UOM_MAP[uom]}"
+
+    return f"OTH-{UOM_MAP.get('OTH')}"
+
+
 def get_place_of_supply_options(*, as_list=False):
     options = []
 
@@ -1450,6 +1476,20 @@ def get_periods_between_dates(
 
     month_count = month_diff(to_date, from_date)
     return [get_first_day(from_date, d_months=offset).strftime("%m%Y") for offset in range(month_count)]
+
+
+def period_to_date(period: str, day: Literal["first", "last"] = "first") -> datetime.date:
+    if not period or len(period) != 6:
+        frappe.throw(_("Invalid period format: {0}. Expected MMYYYY.").format(period))
+
+    month, year = int(period[:2]), int(period[2:])
+    date = getdate(f"{year}-{month:02d}-01")
+    return get_last_day(date) if day == "last" else date
+
+
+def period_sort_key(period: str) -> str:
+    """Convert MMYYYY → YYYYMM for natural string comparison."""
+    return period[2:] + period[:2]
 
 
 def update_dashboard_with_gst_logs(doctype, data, *log_doctypes):

@@ -46,6 +46,9 @@ from india_compliance.gst_india.utils import (
     get_party_for_gstin,
     get_timespan_date_range,
     is_api_enabled,
+    period_sort_key,
+    period_to_date,
+    validate_company_gstin_access,
     validate_gstin_permission,
 )
 from india_compliance.gst_india.utils.exporter import COLOR_PALLATE, ExcelExporter
@@ -60,15 +63,11 @@ from india_compliance.gst_india.utils.gstr_2 import (
     ReturnType,
     download_gstr_2a,
     download_gstr_2b,
+    is_gstr_1_file,
     save_gstr_2a,
     save_gstr_2b,
 )
-from india_compliance.gst_india.utils.itc_claim import (
-    compare_periods,
-    format_period,
-    period_sort_key,
-    period_to_date,
-)
+from india_compliance.gst_india.utils.itc_claim import compare_periods, format_period
 from india_compliance.setup_wizard import can_fetch_gstin_info
 
 STATUS_MAP = {
@@ -121,16 +120,54 @@ class PurchaseReconciliationTool(Document):
             _Reconciler.reconcile(row["original"], row["amended"])
 
     @frappe.whitelist()
-    def upload_gstr(self, return_type: str, period: str, file_path: str):
+    def upload_gstr(self, return_type: str, period: str, file_path: str, company_gstin: str | None = None):
         frappe.has_permission("Purchase Reconciliation Tool", "write", throw=True)
+
+        if period != self.get_return_period_from_file(return_type, file_path):
+            frappe.throw(
+                _("Return period {0} is not the one in the file. Please attach the file again.").format(
+                    period
+                ),
+                title=_("Invalid Return Period"),
+            )
 
         return_type = ReturnType(return_type)
         json_data = get_json_from_file(file_path)
+        return_data = json_data if return_type == ReturnType.GSTR2A else json_data.data
+        gstin = return_data.get("gstin")
+        self.validate_gstin_in_file(gstin, company_gstin)
+
         if return_type == ReturnType.GSTR2A:
-            return save_gstr_2a(self.company_gstin, period, json_data)
+            return save_gstr_2a(gstin, period, json_data)
 
         if return_type == ReturnType.GSTR2B:
-            return save_gstr_2b(self.company_gstin, period, json_data)
+            return save_gstr_2b(gstin, period, json_data)
+
+    def validate_gstin_in_file(self, gstin, selected_gstin):
+        title = _("Invalid GSTIN")
+        if not gstin:
+            frappe.throw(
+                _("Could not fetch GSTIN from file, make sure you have selected the correct file!"),
+                title=title,
+            )
+
+        if selected_gstin and selected_gstin not in ("All", gstin):
+            frappe.throw(
+                _("The file is for GSTIN {0}, but Company GSTIN is {1}. Please select {0} or All.").format(
+                    gstin, selected_gstin
+                ),
+                title=title,
+            )
+
+        if gstin not in get_gstin_list(self.company, exclude_isd=True):
+            frappe.throw(
+                _("The file is for GSTIN {0}, which is not in the Company GSTIN list of {1}.").format(
+                    gstin, self.company
+                ),
+                title=title,
+            )
+
+        validate_company_gstin_access(gstin)
 
     @frappe.whitelist()
     @validate_gstin_permission
@@ -229,7 +266,7 @@ class PurchaseReconciliationTool(Document):
         try:
             json_data = get_json_from_file(file_path)
             if return_type == ReturnType.GSTR2A:
-                return json_data.get("fp")
+                return None if is_gstr_1_file(json_data) else json_data.get("fp")
 
             if return_type == ReturnType.GSTR2B:
                 return json_data.get("data").get("rtnprd")
@@ -656,6 +693,14 @@ class AutoReconcile:
         gstins = self.get_gstins_with_valid_credentials()
 
         for gstin in gstins:
+            # suppliers keep adding bills to 2A until 3B is filed
+            download_gstr(
+                date_range=[self.get_first_day_without_3b_filed(gstin), self.today],
+                company_gstin=gstin,
+                return_type=ReturnType.GSTR2A.value,
+                force=True,
+            )
+
             for return_type in (ReturnType.GSTR2A, ReturnType.GSTR2B):
                 download_gstr(
                     date_range=[
@@ -665,6 +710,16 @@ class AutoReconcile:
                     company_gstin=gstin,
                     return_type=return_type.value,
                 )
+
+    def get_first_day_without_3b_filed(self, gstin):
+        company = get_party_for_gstin(gstin, "Company")
+        if not (last_filed_period := get_latest_3b_filed_period(company, gstin)):
+            return self.inward_supply_from_date
+
+        return max(
+            self.inward_supply_from_date,
+            add_to_date(period_to_date(last_filed_period[0]), months=1),
+        )
 
     def get_gstins_with_valid_credentials(self):
         valid_gstins = set()
@@ -730,6 +785,17 @@ class AutoReconcile:
 
 def auto_download_gstr():
     """Auto download GSTR 2A and 2B"""
+    # downloading 2A on every run can outlast the 5 minutes a scheduled job gets
+    frappe.enqueue(
+        download_gst_returns,
+        queue="long",
+        timeout=1800,
+        job_id="auto_download_gstr",
+        deduplicate=True,
+    )
+
+
+def download_gst_returns():
     AutoReconcile().download_gst_returns()
 
 

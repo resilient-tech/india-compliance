@@ -156,6 +156,18 @@ Object.assign(india_compliance, {
         return message || [];
     },
 
+    // for a filter's on_change: frappe leaves the run to it, and runs the report itself after filters from the url
+    set_filter_or_refresh(report, values) {
+        // the desk runs the report only when a value changes
+        let changed = false;
+        for (const [fieldname, value] of Object.entries(values)) {
+            if (!frappe.utils.deep_equal(report.get_filter_value(fieldname), value)) changed = true;
+        }
+
+        if (changed) report.set_filter_value(values);
+        else if (!report._no_refresh) report.refresh();
+    },
+
     async set_gstin_filter_options(report, exclude_isd = false, refresh = true) {
         const company = report.get_filter_value("company");
         const options = company
@@ -613,7 +625,7 @@ Object.assign(india_compliance, {
         const current_year = today.getFullYear();
 
         if (current_month <= 3) {
-            return position === "start" ? `${current_year - 1}-03-01` : `${current_year - 1}-09-30`;
+            return position === "start" ? `${current_year - 1}-04-01` : `${current_year - 1}-09-30`;
         } else if (current_month <= 9) {
             return position === "start" ? `${current_year - 1}-10-01` : `${current_year}-03-31`;
         } else {
@@ -651,8 +663,10 @@ Object.assign(india_compliance, {
         });
     },
 
-    primary_to_danger_btn(parent) {
-        parent.$wrapper.find(".btn-primary").removeClass("btn-primary").addClass("btn-danger");
+    // Frappe themes its es-buttons with data-theme; before Frappe 16.50 the button was Bootstrap's
+    primary_to_danger_btn(dialog) {
+        const button = dialog.get_primary_btn().attr("data-theme", "red");
+        button.filter(".btn-primary").removeClass("btn-primary").addClass("btn-danger");
     },
 
     add_divider_to_btn_group(btn_group_name) {

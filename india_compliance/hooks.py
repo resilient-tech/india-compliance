@@ -9,22 +9,6 @@ app_license = "GNU General Public License (v3)"
 required_apps = ["frappe/erpnext"]
 app_home = "/desk/gst-india"
 
-# India Compliance extends ERPNext, so it pins its workspaces into ERPNext's workspace dock
-# instead of taking an apps-screen icon of its own. Who sees them is controlled by each
-# workspace's Roles table.
-add_to_workspace_dock = [
-    {
-        "app": "erpnext",
-        "workspace": "GST India",
-    },
-    {
-        "app": "erpnext",
-        "workspace": "Income Tax India",
-    },
-]
-
-# Kept for older Frappe versions, which have no workspace dock and would otherwise drop the app
-# entirely. Versions that support add_to_workspace_dock ignore this.
 add_to_apps_screen = [
     {
         "name": app_name,
@@ -34,6 +18,12 @@ add_to_apps_screen = [
         "has_permission": "india_compliance.check_app_permission",
     }
 ]
+
+# One page each, so they open in the GST India sidebar instead of a generated one of their own.
+code_only_modules = {
+    "Audit Trail": ["GST India"],
+    "VAT India": ["GST India"],
+}
 
 
 before_install = "india_compliance.patches.check_version_compatibility.execute"

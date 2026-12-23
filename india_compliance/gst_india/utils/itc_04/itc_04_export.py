@@ -2,10 +2,10 @@ import frappe
 from frappe import _
 from frappe.utils import cint, format_date, get_date_str
 
-from india_compliance.gst_india.constants import UOM_MAP
 from india_compliance.gst_india.doctype.gst_return_log.generate_gstr_1 import (
     GenerateGSTR1,
 )
+from india_compliance.gst_india.utils import get_full_gst_uom
 from india_compliance.gst_india.utils.itc_04 import (
     ITC04_DataField,
     ITC04_ItemField,
@@ -107,7 +107,7 @@ def process_table_4_data(invoice_data):
             ITC04_ItemField.CGST.value: invoice.cgst_rate,
             ITC04_ItemField.SGST.value: invoice.sgst_rate,
             ITC04_ItemField.CESS_AMOUNT.value: abs(invoice.total_cess_amount),
-            ITC04_ItemField.UOM.value: f"{uom}-{UOM_MAP[uom]}",
+            ITC04_ItemField.UOM.value: uom,
             ITC04_ItemField.QUANTITY.value: abs(invoice.qty),
             ITC04_ItemField.DESCRIPTION.value: invoice.description,
             ITC04_ItemField.GOODS_TYPE.value: ("8b" if invoice.item_type == "Inputs" else "7b"),
@@ -117,7 +117,7 @@ def process_table_4_data(invoice_data):
 
     for invoice in invoice_data:
         key = invoice.invoice_no
-        uom = invoice.uom.upper()
+        uom = get_full_gst_uom(invoice.uom)
         challan_date = format_date(get_date_str(invoice.posting_date), "dd-mm-yyyy")
 
         if key not in res:
@@ -140,7 +140,7 @@ def process_table_5a_data(invoice_data):
             ITC04_DataField.ORIGINAL_CHALLAN_DATE.value: challan_date,
             ITC04_DataField.JOB_WORK_CHALLAN_DATE.value: jw_challan_date,
             ITC04_ItemField.NATURE_OF_JOB.value: "Job Work",  # TODO: What should this be?
-            ITC04_ItemField.UOM.value: f"{uom}-{UOM_MAP[uom]}",
+            ITC04_ItemField.UOM.value: uom,
             ITC04_ItemField.QUANTITY.value: invoice.qty,
             ITC04_ItemField.DESCRIPTION.value: invoice.description,
         }
@@ -152,7 +152,7 @@ def process_table_5a_data(invoice_data):
             continue
 
         key = f"{invoice.original_challan_no} - {invoice.invoice_no}"
-        uom = invoice.uom.upper()
+        uom = get_full_gst_uom(invoice.uom)
 
         jw_challan_date = format_date(get_date_str(invoice.posting_date), "dd-mm-yyyy")
         challan_date = format_date(get_date_str(invoice.original_challan_date), "dd-mm-yyyy")

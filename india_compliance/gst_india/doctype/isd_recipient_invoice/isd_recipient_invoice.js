@@ -14,8 +14,6 @@ frappe.ui.form.on("ISD Recipient Invoice", {
     },
 
     refresh(frm) {
-        india_compliance.set_itc_claim_period_status(frm);
-
         india_compliance.set_reconciliation_status(
             frm,
             frm.doc.isd_distribution_invoice_reference
@@ -31,6 +29,10 @@ frappe.ui.form.on("ISD Recipient Invoice", {
     async company(frm) {
         await frm.isd_controller.load_company_defaults();
         await frm.isd_controller.fetch_autofill("company");
+    },
+
+    posting_date(frm) {
+        india_compliance.update_itc_claim_period(frm);
     },
 
     is_against_party(frm) {

@@ -14,7 +14,7 @@ from india_compliance.gst_india.api_classes.taxpayer_base import (
     otp_handler,
 )
 from india_compliance.gst_india.api_classes.taxpayer_returns import IMSAPI
-from india_compliance.gst_india.constants import STATUS_CODE_MAP
+from india_compliance.gst_india.constants import ACTION_MAP, STATUS_CODE_MAP
 from india_compliance.gst_india.doctype.gst_invoice_management_system import (
     IMSReconciler,
     InwardSupply,
@@ -43,7 +43,7 @@ from india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_re
 from india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_reconciliation_utils import (
     unlink_documents as _unlink_documents,
 )
-from india_compliance.gst_india.utils import validate_gstin_permission
+from india_compliance.gst_india.utils import period_sort_key, validate_gstin_permission
 from india_compliance.gst_india.utils.exporter import ExcelExporter
 from india_compliance.gst_india.utils.gstin_info import (
     get_latest_3b_filed_period,
@@ -58,10 +58,7 @@ from india_compliance.gst_india.utils.gstr_2 import (
 from india_compliance.gst_india.utils.gstr_utils import (
     publish_action_status_notification,
 )
-from india_compliance.gst_india.utils.itc_claim import (
-    period_sort_key,
-    set_itc_claim_period_on_ims_action,
-)
+from india_compliance.gst_india.utils.itc_claim import set_itc_claim_period_on_ims_action
 from india_compliance.setup_wizard import can_fetch_gstin_info
 
 CATEGORY_MAP = {
@@ -157,6 +154,9 @@ class GSTInvoiceManagementSystem(Document):
         self, invoice_names: str | list, action: str, declared_overrides: str | dict | None = None
     ):
         frappe.has_permission("GST Invoice Management System", "write", throw=True)
+
+        if action not in ACTION_MAP.values():
+            frappe.throw(_("{0} is not an IMS action.").format(frappe.bold(action)))
 
         invoice_names = frappe.parse_json(invoice_names)
 

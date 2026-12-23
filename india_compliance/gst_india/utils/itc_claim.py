@@ -26,6 +26,8 @@ from frappe.utils import (
 from india_compliance.gst_india.overrides.transaction import validate_mandatory_fields
 from india_compliance.gst_india.utils import (
     get_periods_between_dates,
+    period_sort_key,
+    period_to_date,
     validate_gstin_permission,
 )
 
@@ -84,9 +86,6 @@ def set_itc_claim_period_on_ims_action(
     ims_period: str | None = None,
 ) -> None:
     if not invoice_names:
-        return
-
-    if action not in ("Accepted", "Rejected", "Pending"):
         return
 
     linked = _fetch_inward_supply_data(invoice_names, only_linked=True)
@@ -190,20 +189,6 @@ def apply_period_filter(
     return query.where(doc.posting_date[from_date:to_date])
 
 
-def period_to_date(period: str, day: Literal["first", "last"] = "first") -> datetime.date:
-    if not period or len(period) != 6:
-        frappe.throw(_("Invalid period format: {0}. Expected MMYYYY.").format(period))
-
-    month, year = int(period[:2]), int(period[2:])
-    date = getdate(f"{year}-{month:02d}-01")
-    return get_last_day(date) if day == "last" else date
-
-
-def period_sort_key(period: str) -> str:
-    """Convert MMYYYY → YYYYMM for natural string comparison."""
-    return period[2:] + period[:2]
-
-
 def compare_periods(p1: str, p2: str) -> int:
     """Compare two MMYYYY periods. Returns -1, 0, or 1."""
     key1, key2 = period_sort_key(p1), period_sort_key(p2)
@@ -286,7 +271,8 @@ def _calculate_itc_claim_period(
     if ims_action in ("Rejected", "Pending"):
         return ITC_CLAIM_PERIOD_DEFERRED  # defer to next period
 
-    if ims_action == "Accepted" and ims_period:
+    # the portal deems No Action accepted when it generates GSTR-2B
+    if ims_action in ("Accepted", "No Action") and ims_period:
         return ims_period
 
     # NEXT PREFERENCE: MATCH FOUND

@@ -71,7 +71,7 @@ from india_compliance.income_tax_india.overrides.company import (
 from india_compliance.income_tax_india.overrides.test_tax_withholding_category import (
     create_tax_withholding_category,
 )
-from india_compliance.patches.v16 import set_out_of_scope_of_gst
+from india_compliance.patches.post_install import set_out_of_scope_of_gst
 
 
 @parameterized_class(
