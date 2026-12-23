@@ -128,9 +128,8 @@ jobs:
           # invoked explicitly.
           bench --site "$SITE" execute india_compliance.tests.before_tests
 
-      # install.sh runs `bench init --skip-assets`, which the server tests can live
-      # with. The desk cannot — and this needs frappe's and ERPNext's bundles too,
-      # so `--app india_compliance` alone is not enough.
+      # install.sh skips frappe's and ERPNext's assets, which the server tests can
+      # live with. The desk cannot, so `--app india_compliance` alone is not enough.
       - name: Build assets
         working-directory: /home/runner/frappe-bench
         run: bench build
