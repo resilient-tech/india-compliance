@@ -1,6 +1,12 @@
 import frappe
 import pytest
+from playwright.sync_api import expect
 
+from india_compliance.gst_india.doctype.isd_distribution_invoice.test_isd_distribution_invoice import (
+    ISD_ADDRESS,
+    make_isd_pi,
+    make_pos_restricted_isd_pi,
+)
 from ui_tests.base import UITest
 from ui_tests.utils import dismiss_modals
 from ui_tests.utils.transaction import (
@@ -88,3 +94,26 @@ class TestPurchaseInvoice(UITest):
         form.save()
 
         assert form.get_status() == "Draft"
+
+    @pytest.fixture
+    def isd_invoices(self):
+        invoices = [make_isd_pi(ISD_ADDRESS), make_pos_restricted_isd_pi(ISD_ADDRESS)]
+        frappe.db.commit()  # nosemgrep
+
+        yield invoices
+
+        for invoice in invoices:
+            invoice.reload()
+            invoice.cancel()
+            frappe.delete_doc("Purchase Invoice", invoice.name, force=True)
+        frappe.db.commit()  # nosemgrep
+
+    def test_pos_restricted_isd_credit_cannot_be_distributed(self, isd_invoices):
+        for invoice, buttons in zip(isd_invoices, (1, 0), strict=True):
+            form = self.open_form("Purchase Invoice", invoice.name)
+            assert form.doc()["is_isd_applicable"] == 1
+
+            # Create > Return / Debit Note shows on both, so the buttons have been drawn
+            create_menu = self.page.locator(".page-container:visible .inner-group-button")
+            expect(create_menu.locator('[data-label="Return%20%2F%20Debit%20Note"]')).to_have_count(1)
+            expect(create_menu.locator('[data-label="ISD%20Distribution%20Invoices"]')).to_have_count(buttons)

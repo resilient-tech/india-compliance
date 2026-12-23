@@ -483,6 +483,7 @@ india_compliance.ISDController = class ISDController {
                 filters: {
                     docstatus: 1,
                     is_isd_applicable: 1,
+                    ineligibility_reason: ["!=", "ITC restricted due to PoS rules"],
                     company: frm.doc.company,
                 },
             }));
