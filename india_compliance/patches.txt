@@ -5,8 +5,13 @@ execute:from frappe.installer import add_module_defs; add_module_defs("india_com
 
 [post_model_sync]
 india_compliance.patches.v14.set_default_for_overridden_accounts_setting
+<<<<<<< HEAD
 execute:from india_compliance.gst_india.setup import create_custom_fields; create_custom_fields() #82
 execute:from india_compliance.gst_india.setup import create_property_setters; create_property_setters() #17
+=======
+execute:from india_compliance.gst_india.setup import create_custom_fields; create_custom_fields() #84
+execute:from india_compliance.gst_india.setup import create_property_setters; create_property_setters() #18
+>>>>>>> 8d9e495 (fix(isd): show PoS restricted invoices in the ISD Invoice Register)
 execute:from india_compliance.income_tax_india.setup import create_custom_fields; create_custom_fields() #8
 india_compliance.patches.post_install.remove_old_fields #2
 india_compliance.patches.post_install.set_gst_tax_type
@@ -90,9 +95,13 @@ india_compliance.patches.post_install.set_india_compliance_default_tax_category 
 india_compliance.patches.v16.remove_gstr_2a_category_preferences
 india_compliance.patches.v16.update_reconciliation_email_template_dates #1
 india_compliance.patches.v15.create_turnover_records_for_isd_recipients
-india_compliance.patches.v15.set_isd_applicable_for_purchase_invoices
 execute:import frappe; frappe.db.set_value("GST Return Log", {"return_type": "GSTR2b", "section_summary": ("is", "set")}, "section_summary", None, update_modified=False)
 india_compliance.patches.v16.clear_company_from_report_tools
 india_compliance.patches.v16.set_e_invoice_from_pi_applicable_from
+<<<<<<< HEAD
+=======
+india_compliance.patches.v16.set_out_of_scope_of_gst
+india_compliance.patches.v15.set_isd_applicable_for_purchase_invoices #1
+>>>>>>> 8d9e495 (fix(isd): show PoS restricted invoices in the ISD Invoice Register)
 india_compliance.patches.v16.set_keep_gst_login_till_api_access_ends
 india_compliance.patches.v16.set_out_of_scope_of_gst

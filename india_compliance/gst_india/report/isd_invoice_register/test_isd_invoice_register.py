@@ -9,6 +9,7 @@ from india_compliance.gst_india.doctype.isd_distribution_invoice.test_isd_distri
     create_distribution_invoice,
     get_auto_recipient_invoice,
     make_isd_pi,
+    make_pos_restricted_isd_pi,
     setup_isd_fixtures,
 )
 from india_compliance.gst_india.report.isd_invoice_register.isd_invoice_register import execute
@@ -90,6 +91,20 @@ class TestISDInvoiceRegister(FrappeTestCase):
 
         self.assertEqual(rows[intra.name].supply_type, "Intra-State")
         self.assertEqual(rows[inter.name].supply_type, "Inter-State")
+
+    def test_purchase_invoice_view_shows_pos_restricted_invoices_with_their_reason(self):
+        normal = make_isd_pi(self.isd_address.name)
+        restricted = make_pos_restricted_isd_pi(self.isd_address.name)
+
+        rows = {row.invoice_name: row for row in self.run_report("Purchase Invoice")}
+
+        self.assertFalse(rows[normal.name].ineligibility_reason)
+
+        row = rows[restricted.name]
+        self.assertEqual(row.ineligibility_reason, "ITC restricted due to PoS rules")
+        self.assertEqual(row.pos, "29-Karnataka")
+        self.assertEqual(row.supply_type, "Intra-State")
+        self.assertEqual((row.cgst_amount, row.sgst_amount, row.igst_amount), (900, 900, 0))
 
     def test_distribution_view_reports_available_and_distributed_itc(self):
         pi = make_isd_pi(self.isd_address.name)

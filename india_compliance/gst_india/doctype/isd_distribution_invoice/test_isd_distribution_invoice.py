@@ -28,6 +28,7 @@ from india_compliance.gst_india.utils.tests import (
     create_purchase_invoice,
     create_sales_invoice,
 )
+from india_compliance.patches.v15 import set_isd_applicable_for_purchase_invoices
 
 # On IntegrationTestCase, the doctype test records and all link-field test record dependencies are
 # recursively loaded. The ISD fixtures below are built at runtime, so keep them out of that list.
@@ -254,6 +255,13 @@ def create_recipient_invoice(**data):
 def make_ineligible_isd_pi(billing_address, **kwargs):
     """An ISD-applicable Purchase Invoice using the ineligible Item test record."""
     kwargs.setdefault("item_code", "_Test Ineligible Service Item")
+    return make_isd_pi(billing_address, **kwargs)
+
+
+def make_pos_restricted_isd_pi(billing_address, **kwargs):
+    """Karnataka supplier and place of supply (CGST + SGST), billed to the Gujarat ISD address."""
+    kwargs.setdefault("supplier_address", "_Test Registered Supplier-Billing-3")
+    kwargs.setdefault("place_of_supply", "29-Karnataka")
     return make_isd_pi(billing_address, **kwargs)
 
 
@@ -791,6 +799,38 @@ class IntegrationTestISDDistributionInvoice(FrappeTestCase):
         # an opening entry carries no credit to distribute
         opening_pi = make_isd_pi(self.isd_address.name, is_opening="Yes", do_not_submit=True)
         self.assertEqual(opening_pi.is_isd_applicable, 0)
+
+    def test_pos_restricted_invoice_is_reported_but_not_distributed(self):
+        pi = make_pos_restricted_isd_pi(self.isd_address.name)
+        self.assertEqual(pi.ineligibility_reason, "ITC restricted due to PoS rules")
+        self.assertEqual(pi.is_isd_applicable, 1)
+
+        # neither as eligible nor as ineligible credit
+        for is_ineligible_for_itc in (0, 1):
+            doc = self._full_distribution(pi=pi, is_ineligible_for_itc=is_ineligible_for_itc)
+            self.assertRaisesRegex(VALIDATION_ERROR, "ITC restricted due to PoS rules", doc.insert)
+
+        # a return takes the same route
+        pi_return = make_pos_restricted_isd_pi(
+            self.isd_address.name, is_return=1, return_against=pi.name, qty=-1
+        )
+        self.assertEqual(pi_return.is_isd_applicable, 1)
+        doc = self._full_distribution(pi=pi_return, is_credit_note=1)
+        self.assertRaisesRegex(VALIDATION_ERROR, "ITC restricted due to PoS rules", doc.insert)
+
+    def test_patch_marks_old_invoices_billed_to_the_isd(self):
+        restricted = make_pos_restricted_isd_pi(self.isd_address.name)
+        out_of_scope = make_isd_pi(self.isd_address.name, is_in_state=False, is_out_of_scope_of_gst=1)
+        opening = make_isd_pi(self.isd_address.name, is_in_state=False, is_opening="Yes", do_not_submit=True)
+        opening.items[0].expense_account = "Temporary Opening - _TIRC"
+        opening.submit()
+
+        # as saved before the patch
+        frappe.db.set_value("Purchase Invoice", restricted.name, "is_isd_applicable", 0)
+        set_isd_applicable_for_purchase_invoices.execute()
+
+        for pi, expected in ((restricted, 1), (out_of_scope, 0), (opening, 0)):
+            self.assertEqual(frappe.db.get_value("Purchase Invoice", pi.name, "is_isd_applicable"), expected)
 
     def test_against_party_recipient_invoice_is_created(self):
         """The inter-company mapper re-defaults every company-owned value onto the recipient
@@ -1548,6 +1588,16 @@ class IntegrationTestISDBulkDistribution(FrappeTestCase):
                 seen_rows.add(row.name)
 
         self.assertFalse(expected)
+
+    def test_pos_restricted_invoice_is_refused(self):
+        self.bulk_pi = make_pos_restricted_isd_pi(self.isd_address.name)
+
+        self.assertRaisesRegex(
+            VALIDATION_ERROR,
+            "ITC restricted due to PoS rules",
+            self.bulk,
+            [self.row(self.recipient_address.name, 25)],
+        )
 
     def test_rows_without_turnover_are_dropped(self):
         result = self.bulk(
