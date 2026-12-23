@@ -68,7 +68,7 @@ from india_compliance.gst_india.utils.tests import (
     create_sales_invoice,
     create_transaction,
 )
-from india_compliance.patches.v16 import set_out_of_scope_of_gst
+from india_compliance.patches.post_install import set_out_of_scope_of_gst
 
 
 @parameterized_class(

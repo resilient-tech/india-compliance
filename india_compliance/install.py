@@ -50,6 +50,7 @@ POST_INSTALL_PATCHES = (
     "update_gst_treatment_for_taxable_nil_transaction_item",  # it should be always after improve item tax template
     "update_gst_treatment_for_import_transactions",
     "migrate_fields_for_gstr3b",
+    "set_out_of_scope_of_gst",
 )
 
 
