@@ -414,6 +414,11 @@ class PurchaseReconciliationTool(Document):
             .where(GSTR2.bill_date[filters.from_date : filters.to_date])
         )
 
+        if self.gst_return == "GSTR 2B":
+            query = query.where(
+                GSTR2.return_period_2b.isin(BaseUtil._get_periods(self.from_date, self.to_date))
+            )
+
         if filters.get("purchase_doctype") == "Purchase Invoice":
             query = query.where(GSTR2.classification.notin(IMPORT_CATEGORY))
         elif filters.get("purchase_doctype") == "Bill of Entry":
