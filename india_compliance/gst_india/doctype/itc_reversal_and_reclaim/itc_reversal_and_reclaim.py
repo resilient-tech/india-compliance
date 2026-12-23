@@ -301,6 +301,9 @@ def post_in_batches(report, category, invoices, reversal_account, posting_date):
         batch = due_invoices[start : start + POSTING_BATCH_SIZE]
 
         for row in get_due_rows(report, category, batch, for_update=True):
+            if row["is_ignored"]:
+                continue
+
             frappe.db.savepoint("itc_posting")
             try:
                 make_journal_entry(report, category, row, reversal_account, posting_date)
@@ -329,16 +332,20 @@ def post_in_batches(report, category, invoices, reversal_account, posting_date):
 
 def get_due_rows(report, category, invoices, for_update=False):
     rows = get_invoice_rows(report, invoice_names=invoices, for_update=for_update)
-    return [
-        row
-        for row in leave_out_ignored(get_rows_for_period_basis(rows, report.period_basis))
-        if row["totals"][category]
-    ]
+    return [row for row in get_rows_for_period_basis(rows, report.period_basis) if row["totals"][category]]
 
 
 def validate_due_rows(invoices, due_rows):
     for invoice in invoices:
         frappe.has_permission("Purchase Invoice", "read", invoice, throw=True)
+
+    if ignored_invoices := [row["purchase_invoice"] for row in due_rows if row["is_ignored"]]:
+        frappe.throw(
+            _(
+                "Ignored for ITC reversal: {0}. Leave these invoices out, or untick Ignore for ITC Reversal on them."
+            ).format(", ".join(ignored_invoices)),
+            title=_("Ignored Invoices"),
+        )
 
     if not due_rows:
         frappe.throw(_("Nothing to post for the selected invoices"), title=_("No Amount Due"))
