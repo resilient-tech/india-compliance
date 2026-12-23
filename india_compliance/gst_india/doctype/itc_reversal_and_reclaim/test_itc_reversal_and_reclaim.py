@@ -13,6 +13,8 @@ from india_compliance.gst_india.doctype.itc_reversal_and_reclaim.itc_reversal_an
     generate_report,
     get_report,
     get_report_context,
+    make_journal_entry,
+    post_in_batches,
 )
 from india_compliance.gst_india.utils import get_all_gst_accounts, get_gst_accounts_by_type
 from india_compliance.gst_india.utils.itc_reversal.engine import (
@@ -150,7 +152,7 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
         self.pay(invoice, 59, "2025-03-01")
 
         with time_machine.travel("2025-08-05", tick=False):
-            [reversal] = self.post("July", REVERSAL_REQUIRED, invoice, "2025-07-31")
+            [reversal] = self.post("July", REVERSAL_REQUIRED, invoice, "2025-07-31")["journal_entries"]
             self.assertEqual(
                 frappe.db.get_value("Journal Entry", reversal, "remark"),
                 f"ITC reversed under Rule 37(1) of the CGST Rules, 2017 for Purchase Invoice {invoice.name}, not paid within 180 days of the invoice date, as per ITC Reversal and Reclaim for July 2025",
@@ -173,7 +175,7 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
                 frappe.ValidationError, self.post, "July", RECLAIM_AVAILABLE, invoice, "2025-07-31"
             )
             with gstr_3b_filed_on_portal(self.gstin, "082025"):
-                [reclaim] = self.post("August", RECLAIM_AVAILABLE, invoice, "2025-08-31")
+                [reclaim] = self.post("August", RECLAIM_AVAILABLE, invoice, "2025-08-31")["journal_entries"]
 
             self.assertEqual(self.summary("August")[ALREADY_RECLAIMED]["total"], 9)
             self.assertEqual(
@@ -240,37 +242,83 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
 
         with time_machine.travel("2025-08-05", tick=False):
             with self.set_user(user):
-                [reversal] = self.post("July", REVERSAL_REQUIRED, invoice, "2025-07-31")
+                [reversal] = self.post("July", REVERSAL_REQUIRED, invoice, "2025-07-31")["journal_entries"]
             self.assertEqual(frappe.db.get_value("Journal Entry", reversal, "owner"), user)
 
             add_user_permission("Supplier", "_Test Registered InterState Supplier", user)
             with self.set_user(user), self.assertRaises(frappe.PermissionError):
                 self.post("July", REVERSAL_REQUIRED, hidden_invoice, "2025-07-31")
 
-    def test_post_is_limited_per_request(self):
-        """More invoices than the limit post in one request and risk the request timeout."""
+    def test_large_selection_posts_in_the_background(self):
+        """A large selection posts in the request, leaves the saved report stale, or can be posted twice."""
         invoice, other_invoice = self.make_invoice(), self.make_invoice()
+        args = (
+            COMPANY,
+            self.gstin,
+            "July",
+            "2025",
+            REVERSAL_REQUIRED,
+            [invoice.name, other_invoice.name],
+            REVERSAL_ACCOUNT,
+            "2025-07-31",
+        )
 
         with (
-            patch(f"{TOOL}.POSTING_LIMIT", 1),
+            patch(f"{TOOL}.BACKGROUND_POSTING_ABOVE", 1),
+            patch.object(frappe.db, "commit"),
             time_machine.travel("2025-08-05", tick=False),
         ):
-            self.assertEqual(get_report(COMPANY, self.gstin, "July", "2025")["posting_limit"], 1)
+            self.assertEqual(self.generate("July")[REVERSAL_REQUIRED]["total"], 36)
 
-            with self.assertRaisesRegex(frappe.ValidationError, "Up to 1 invoices can be posted at a time"):
-                create_journal_entry(
-                    COMPANY,
-                    self.gstin,
-                    "July",
-                    "2025",
-                    REVERSAL_REQUIRED,
-                    [invoice.name, other_invoice.name],
-                    REVERSAL_ACCOUNT,
-                    "2025-07-31",
+            # queued jobs run at once in tests
+            self.assertEqual(create_journal_entry(*args), {"is_enqueued": True})
+            for name in (invoice.name, other_invoice.name):
+                self.assertTrue(frappe.db.exists("Journal Entry Account", {"reference_name": name}))
+
+            summary = self.summary("July")
+            self.assertEqual(summary[REVERSAL_REQUIRED]["total"], 0)
+            self.assertEqual(summary[ALREADY_REVERSED]["total"], 36)
+
+            with patch(f"{TOOL}.is_job_enqueued", lambda job_id: "posting" in job_id):
+                self.assertEqual(
+                    get_report(COMPANY, self.gstin, "July", "2025"),
+                    {"filing_status": "Not Filed", "posting_status": "In Process"},
                 )
+                with self.assertRaisesRegex(frappe.ValidationError, "already being created"):
+                    create_journal_entry(*args)
 
-            self.post("July", REVERSAL_REQUIRED, invoice, "2025-07-31")
-            self.assertTrue(frappe.db.exists("Journal Entry Account", {"reference_name": invoice.name}))
+    def test_background_posting_skips_a_failed_invoice(self):
+        """One failed invoice undoes the rest of its batch or stops the invoices after it."""
+        invoices = [self.make_invoice().name for _ in range(3)]
+        calls = []
+
+        def fail_first(*args):
+            calls.append(args)
+            if len(calls) == 1:
+                frappe.throw("Account is frozen")
+            return make_journal_entry(*args)
+
+        with (
+            patch(f"{TOOL}.POSTING_BATCH_SIZE", 2),
+            patch(f"{TOOL}.make_journal_entry", fail_first),
+            patch.object(frappe.db, "commit"),
+            time_machine.travel("2025-08-05", tick=False),
+        ):
+            report = get_report_context(COMPANY, self.gstin, "July", "2025")
+            result = post_in_batches(report, REVERSAL_REQUIRED, invoices, REVERSAL_ACCOUNT, "2025-07-31")
+
+        self.assertEqual(result, {"journal_entries": 2, "failed_invoices": 1})
+        failed_invoice = calls[0][2]["purchase_invoice"]
+        self.assertEqual(
+            set(
+                frappe.get_all(
+                    "Journal Entry Account",
+                    filters={"reference_name": ("in", invoices), "docstatus": 1},
+                    pluck="reference_name",
+                )
+            ),
+            set(invoices) - {failed_invoice},
+        )
 
     def test_rounding_never_gives_a_tax_row_a_negative_part(self):
         """Rounding each part alone pushes the last tax row below zero."""
@@ -328,7 +376,7 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
                 invoices,
                 REVERSAL_ACCOUNT,
                 "2025-07-31",
-            )
+            )["journal_entries"]
 
         self.assertEqual(len(journal_entries), 4)
         expected_reversal_rows = (
@@ -388,7 +436,7 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
         self.pay(invoice, 117.87, "2025-03-01")
 
         with time_machine.travel("2025-08-05", tick=False):
-            [reversal] = self.post("July", REVERSAL_REQUIRED, invoice, "2025-07-31")
+            [reversal] = self.post("July", REVERSAL_REQUIRED, invoice, "2025-07-31")["journal_entries"]
 
         rows = frappe.get_all(
             "Journal Entry Account",

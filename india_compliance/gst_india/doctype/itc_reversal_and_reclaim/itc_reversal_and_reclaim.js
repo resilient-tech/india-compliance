@@ -25,16 +25,8 @@ const DETAILED_TOTALS = {
 };
 
 const ACTIONS = {
-    [CATEGORY.REVERSAL_REQUIRED]: {
-        all: __("Reverse All"),
-        first: (limit) => __("Reverse First {0}", [limit]),
-        selected: __("Reverse Selected"),
-    },
-    [CATEGORY.RECLAIM_AVAILABLE]: {
-        all: __("Reclaim All"),
-        first: (limit) => __("Reclaim First {0}", [limit]),
-        selected: __("Reclaim Selected"),
-    },
+    [CATEGORY.REVERSAL_REQUIRED]: { all: __("Reverse All"), selected: __("Reverse Selected") },
+    [CATEGORY.RECLAIM_AVAILABLE]: { all: __("Reclaim All"), selected: __("Reclaim Selected") },
 };
 
 const TAX_FIELDS = [
@@ -103,16 +95,52 @@ frappe.ui.form.on("ITC Reversal and Reclaim", {
             );
             const period = `${__(filters.month)} ${filters.year} (${filters.company_gstin})`;
 
-            if (filters.is_failed) {
+            if (filters.posting_error) {
+                frappe.msgprint({
+                    title: __("Journal Entries Not Created"),
+                    message: __(
+                        "Creating Journal Entries for {0} failed: {1}. Regenerate the report to see the invoices still left.",
+                        [period, filters.posting_error],
+                    ),
+                    indicator: "red",
+                });
+            } else if (filters.failed_invoices) {
+                frappe.msgprint({
+                    title: __("Some Journal Entries Not Created"),
+                    message: __(
+                        "{0} Journal Entries created for {1}. {2} invoice(s) failed and are still shown in the report.",
+                        [filters.journal_entries, period, filters.failed_invoices],
+                    ),
+                    indicator: "orange",
+                });
+            } else if (filters.is_failed) {
                 frappe.show_alert({
                     message: __("Report generation failed for {0}. Please try regenerating.", [period]),
                     indicator: "red",
+                });
+            } else if (filters.journal_entries) {
+                frappe.show_alert({
+                    message: __("{0} Journal Entries created and the report for {1} is regenerated", [
+                        filters.journal_entries,
+                        period,
+                    ]),
+                    indicator: "green",
                 });
             } else {
                 frappe.show_alert({ message: __("Report for {0} is ready", [period]), indicator: "green" });
             }
 
             if (is_current) load_report(frm);
+        });
+
+        frappe.realtime.on("itc_reversal_and_reclaim_posting", ({ done, total, ...filters }) => {
+            if (!["company_gstin", "month", "year"].every((key) => frm.doc[key] == filters[key])) return;
+
+            frm.dashboard.show_progress(
+                __("Creating Journal Entries"),
+                (done / total) * 100,
+                __("{0} of {1} created", [done, total]),
+            );
         });
     },
 
@@ -184,11 +212,22 @@ function render_form_actions(frm) {
     frm.set_intro("");
     frm.set_df_property("month", "description", is_filed ? __("This period's GSTR-3B is filed") : "");
 
+    frm.add_custom_button(__("GSTR-3B Report"), () => open_gstr3b_report(frm));
+
+    if (report.posting_status === "In Process") {
+        frm.set_intro(
+            __(
+                "Journal Entries are being created in the background. The report will be regenerated and this page will refresh once they are done.",
+            ),
+            "blue",
+        );
+        frm.page.clear_primary_action();
+        return;
+    }
+
     if (report.generation_status === "In Process") {
         frm.set_intro(__("Report generation is in progress. This page will refresh automatically."), "blue");
     }
-
-    frm.add_custom_button(__("GSTR-3B Report"), () => open_gstr3b_report(frm));
 
     frm.page.set_primary_action(frm.doc.__itc_data ? __("Regenerate") : __("Generate"), () =>
         generate_report(frm),
@@ -381,26 +420,19 @@ class ITCReversalAndReclaim {
 
     set_actions(categories, get_rows, scope) {
         this.$tab.find(".report-actions").empty();
-        const limit = this.frm.__report.posting_limit;
 
         categories
             .filter((category) => this.can_act_on(category) && this.get_category_rows(category).length)
-            .forEach((category) => {
-                // over the limit, "All" posts the first batch; the rest go in the next run
-                const total = scope === "all" ? get_rows(category).length : 0;
-                const is_capped = total > limit;
-
+            .forEach((category) =>
                 this.add_action(
-                    is_capped ? ACTIONS[category].first(limit) : ACTIONS[category][scope],
-                    () => get_rows(category).slice(0, is_capped ? limit : undefined),
-                    (rows) => this.show_action_dialog(category, rows, total),
-                );
-            });
+                    ACTIONS[category][scope],
+                    () => get_rows(category),
+                    (rows) => this.show_action_dialog(category, rows),
+                ),
+            );
     }
 
     add_action(label, get_rows, action) {
-        const limit = this.frm.__report.posting_limit;
-
         $(`<button class="btn btn-default ellipsis ml-2">${label}</button>`)
             .appendTo(this.$tab.find(".report-actions"))
             .on("click", () => {
@@ -410,32 +442,19 @@ class ITCReversalAndReclaim {
                     return;
                 }
 
-                if (rows.length > limit) {
-                    frappe.msgprint(__("Select up to {0} invoices at a time", [limit]));
-                    return;
-                }
-
                 action(rows);
             });
     }
 
-    async show_action_dialog(category, rows, total = 0) {
+    async show_action_dialog(category, rows) {
         const { frm } = this;
         const gst_accounts = await india_compliance.get_account_options(frm.doc.company);
         const period_end = this.data.as_on;
         const today = frappe.datetime.get_today();
         const is_filed = frm.__report?.filing_status === "Filed";
-        const limit = frm.__report.posting_limit;
-        const posting_note =
-            total > rows.length
-                ? __(
-                      "A submitted Journal Entry will be created for each of the first {0} of {1} invoices. Up to {0} invoices are posted at a time; post again for the rest once this report is regenerated.",
-                      [rows.length, total],
-                  )
-                : __(
-                      "A submitted Journal Entry will be created for each of the {0} invoice(s). Up to {1} invoices are posted at a time.",
-                      [rows.length, limit],
-                  );
+        const posting_note = __("A submitted Journal Entry will be created for each of the {0} invoice(s).", [
+            rows.length,
+        ]);
         const filed_warning = __("GSTR-3B for {0} {1} is already filed. Do you still want to proceed?", [
             __(frm.doc.month),
             frm.doc.year,
@@ -492,15 +511,30 @@ class ITCReversalAndReclaim {
                         ...values,
                     },
                     freeze: true,
+                    freeze_message: __("Creating {0} Journal Entries...", [rows.length]),
                 });
 
                 dialog.hide();
+                if (message.is_enqueued) {
+                    frappe.show_alert({
+                        message: __("Creating {0} Journal Entries in the background", [rows.length]),
+                        indicator: "blue",
+                    });
+                    load_report(frm);
+                    return;
+                }
+
+                let message_text = __("{0} Journal Entry(s) created.", [message.journal_entries.length]);
+                message_text +=
+                    " " +
+                    __(
+                        "This report is being regenerated in the background. Regenerate the GSTR 3B Report for {0} {1} to see the latest figures.",
+                        [frm.doc.month, frm.doc.year],
+                    );
+
                 frappe.msgprint({
                     title: __("Journal Entries Created"),
-                    message: __(
-                        "{0} Journal Entry(s) created. This report is being regenerated in the background. Regenerate the GSTR 3B Report for {1} {2} to see the latest figures.",
-                        [message.length, frm.doc.month, frm.doc.year],
-                    ),
+                    message: message_text,
                     indicator: "green",
                 });
                 show_generation_in_process(frm);
