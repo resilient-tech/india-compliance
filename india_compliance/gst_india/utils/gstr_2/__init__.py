@@ -24,7 +24,9 @@ from india_compliance.gst_india.utils import (
 from india_compliance.gst_india.utils.gstin_info import get_fy, update_gstr_returns_info
 from india_compliance.gst_india.utils.gstr_2 import gstr_2a, gstr_2b, ims
 from india_compliance.gst_india.utils.gstr_utils import ReturnType
+from india_compliance.gst_returns.fields.gstr1 import JsonKey
 from india_compliance.gst_returns.fields.gstr2 import Category as GSTRCategory
+from india_compliance.gst_returns.fields.gstr2 import RawField2a
 from india_compliance.setup_wizard import can_fetch_gstin_info
 
 GSTR_2A_ACTIONS = {
@@ -39,6 +41,14 @@ GSTR_2A_ACTIONS = {
     "ECOMA": GSTRCategory.ECOMA,
     "TDS": GSTRCategory.TDS,
     "TCS": GSTRCategory.TCS,
+}
+
+# the last four are return details the portal adds to a GSTR-1 file
+GSTR_1_ONLY_KEYS = {key.value for key in JsonKey if key != JsonKey.B2B} | {
+    "fil_dt",
+    "filing_typ",
+    "gt",
+    "cur_gt",
 }
 
 IMS_ACTIONS = {
@@ -348,6 +358,18 @@ def download_ims_invoices(gstin, for_upload=False):
         )
 
     return has_queued_invoices
+
+
+def is_gstr_1_file(json_data):
+    if GSTR_1_ONLY_KEYS.intersection(json_data):
+        return True
+
+    # GSTR-1 shares b2b and b2ba with 2A, but only 2A rows have the supplier's filing status
+    return any(
+        RawField2a.GSTR_1_FILING_STATUS not in supplier
+        for section in ("b2b", "b2ba")
+        for supplier in json_data.get(section) or []
+    )
 
 
 def save_gstr_2a(gstin, return_period, json_data, skip=()):
