@@ -1703,6 +1703,24 @@ class TestPurchaseReconciliationTool(FrappeTestCase):
         )
         self.assertEqual([row.match_status for row in rows], ["Only in Books"])
 
+        # each view offers its own documents, the 2B view only those of its months
+        august = ("2023-08-01", "2023-08-31")
+        for gst_return, period, expected in (
+            ("GSTR 2B", july, {in_2b}),
+            ("GSTR 2B", august, set()),
+            ("Both GSTR 2A & 2B", july, {in_2a, in_2b}),
+        ):
+            options = self.get_tool(gst_return, *period).get_link_options(
+                "GST Inward Supply",
+                {
+                    "supplier_gstin": pinv.supplier_gstin,
+                    "purchase_doctype": "Purchase Invoice",
+                    "from_date": july[0],
+                    "to_date": july[1],
+                },
+            )["options"]
+            self.assertEqual({option.name for option in options}, expected, (gst_return, period))
+
         # link the one in 2B
         rows = tool.link_documents(pinv.name, in_2b, "Purchase Invoice")
         self.assertEqual([row.match_status for row in rows], ["Manual Match"])
