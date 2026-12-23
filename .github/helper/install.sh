@@ -76,6 +76,8 @@ sed -i 's/redis_socketio:/# redis_socketio:/g' Procfile
 ERPNEXT_REMOTE=${ERPNEXT_REMOTE:-https://github.com/frappe/erpnext.git}
 ERPNEXT_BRANCH=${ERPNEXT_BRANCH:-$BRANCH_TO_CLONE}
 
+# --skip-assets leaves these out, and ERPNext's Studio apps build with them
+yarn --cwd apps/frappe/studio/frontend install --frozen-lockfile
 bench get-app "$ERPNEXT_REMOTE" --branch "$ERPNEXT_BRANCH" --resolve-deps
 bench get-app india_compliance "${GITHUB_WORKSPACE}"
 bench setup requirements --dev
