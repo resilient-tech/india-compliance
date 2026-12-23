@@ -10,6 +10,7 @@ const MATCH_STATUS_INFO = {
         "Same supplier and fiscal year, but the two disagree on bill no, GSTIN, place of supply, reverse charge or tax amounts.",
     ),
     "Manual Match": __("You linked these two documents yourself."),
+    "Matched but Not in 2B": __("Matched with what the supplier reported, but not in GSTR-2B yet."),
     "Only in 2A/2B": __("Supplier has reported it. Not in your books."),
     "Only in Books": __("You have booked it. Supplier has not reported it in 2A/2B."),
     "Suggested Mark as Pending": __("Belongs to a later period. Keep it pending and claim it then."),
