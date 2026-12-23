@@ -703,6 +703,29 @@ class TestPurchaseReconciliationTool(FrappeTestCase):
                 )
         self.assertFalse(frappe.db.exists("GSTR Import Log", {"return_period": "112031"}))
 
+        # refuse gstr-1
+        gstr_1 = {"gstin": gstin, "fp": "122031"}
+        suppliers = [{"ctin": "29AABCR1718E1ZL", "inv": []}]
+        for sections in ({"b2b": suppliers}, {"b2ba": suppliers}, {"cdnr": []}, {"hsn": {}}, {"gt": 0}):
+            with self.subTest(sections=sections):
+                file_1 = self.attach_json({**gstr_1, **sections})
+                self.assertIsNone(tool.get_return_period_from_file("GSTR2a", file_1))
+                self.assertRaisesRegex(
+                    frappe.ValidationError,
+                    "is not the one in the file",
+                    tool.upload_gstr,
+                    "GSTR2a",
+                    "122031",
+                    file_1,
+                    "All",
+                )
+        self.assertFalse(frappe.db.exists("GSTR Import Log", {"return_period": "122031"}))
+
+        # a 2A with no bills is still accepted
+        self.assertEqual(
+            tool.get_return_period_from_file("GSTR2a", self.attach_json({**gstr_1, "b2b": []})), "122031"
+        )
+
         # upload
         file_2a = self.attach_json(
             {**self.get_portal_data("test_gstr_2a.json"), "gstin": gstin, "fp": "122031"}
