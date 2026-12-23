@@ -204,7 +204,7 @@ class TestGstinPermission(FrappeTestCase):
         log = get_gst_return_log(f"GSTR1-012098-{OTHER_GSTIN}", filing_status="Not Filed")
         self.restrict_user_to_own_company()
 
-        with self.set_user(self.user):
+        with self.set_user(TEST_USER):
             self.assertRaises(frappe.PermissionError, gstr1.mark_as_filed, force=True)
             self.assertEqual(log.reload().filing_status, "Not Filed")
             log.db_set("filing_status", "Filed")
