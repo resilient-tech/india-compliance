@@ -2107,7 +2107,7 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         upgrade_patches = (
             "india_compliance.patches.v14.update_e_invoice_status",
             "india_compliance.patches.v16.set_e_invoice_from_pi_applicable_from",
-            "india_compliance.patches.v16.set_out_of_scope_of_gst",
+            "india_compliance.patches.post_install.set_out_of_scope_of_gst",
         )
         # a renamed or removed patch must fail here, not skip quietly
         ordered_patches = [
