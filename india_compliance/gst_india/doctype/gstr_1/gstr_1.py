@@ -23,6 +23,8 @@ from india_compliance.gst_india.utils import (
     MONTHS,
     get_gst_accounts_by_type,
     get_period,
+    period_sort_key,
+    period_to_date,
     validate_company_gstin_access,
     validate_gstin_permission,
 )
@@ -31,7 +33,6 @@ from india_compliance.gst_india.utils.gstin_info import (
     get_gstr_1_return_status,
     update_gstr_returns_info,
 )
-from india_compliance.gst_india.utils.itc_claim import period_sort_key, period_to_date
 from india_compliance.setup_wizard import can_fetch_gstin_info
 
 

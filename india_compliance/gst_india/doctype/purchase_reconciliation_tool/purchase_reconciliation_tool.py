@@ -46,6 +46,7 @@ from india_compliance.gst_india.utils import (
     get_party_for_gstin,
     get_timespan_date_range,
     is_api_enabled,
+    period_sort_key,
     period_to_date,
     validate_gstin_permission,
 )
@@ -64,11 +65,7 @@ from india_compliance.gst_india.utils.gstr_2 import (
     save_gstr_2a,
     save_gstr_2b,
 )
-from india_compliance.gst_india.utils.itc_claim import (
-    compare_periods,
-    format_period,
-    period_sort_key,
-)
+from india_compliance.gst_india.utils.itc_claim import compare_periods, format_period
 from india_compliance.setup_wizard import can_fetch_gstin_info
 
 STATUS_MAP = {

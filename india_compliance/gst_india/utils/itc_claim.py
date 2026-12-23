@@ -24,6 +24,7 @@ from frappe.utils import (
 from india_compliance.gst_india.overrides.transaction import validate_mandatory_fields
 from india_compliance.gst_india.utils import (
     get_periods_between_dates,
+    period_sort_key,
     period_to_date,
     validate_gstin_permission,
 )
@@ -184,11 +185,6 @@ def apply_period_filter(
         return query.where(IfNull(doc.itc_claim_period, "").isin(periods))
 
     return query.where(doc.posting_date[from_date:to_date])
-
-
-def period_sort_key(period: str) -> str:
-    """Convert MMYYYY → YYYYMM for natural string comparison."""
-    return period[2:] + period[:2]
 
 
 def compare_periods(p1: str, p2: str) -> int:
