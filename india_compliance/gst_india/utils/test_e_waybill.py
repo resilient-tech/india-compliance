@@ -2616,7 +2616,7 @@ class TestEWaybill604Recovery(FrappeTestCase):
         run.log_error.assert_called_once()
 
 
-class TestBulkActionPermissions(IntegrationTestCase):
+class TestBulkActionPermissions(FrappeTestCase):
     def test_bulk_actions_follow_invoice_permissions(self):
         invoice = create_sales_invoice()
         printed = create_sales_invoice()
