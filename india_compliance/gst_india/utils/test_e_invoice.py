@@ -1,8 +1,10 @@
 import json
 import re
+from contextlib import contextmanager
 from unittest.mock import patch
 
 import frappe
+import jwt
 import responses
 import time_machine
 from erpnext.controllers.sales_and_purchase_return import make_return_doc
@@ -28,7 +30,8 @@ from india_compliance.gst_india.utils.e_invoice import (
     auto_cancel_e_invoice_e_waybill,
     cancel_e_invoice,
     generate_e_invoice,
-    handle_duplicate_irn_error,
+    handle_duplicate_irn,
+    handle_duplicate_irn_using_taxpayer_api,
     mark_e_invoice_as_cancelled,
     mark_e_invoice_as_generated,
     retry_e_invoice_e_waybill_generation,
@@ -1444,12 +1447,113 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
             re.compile(
                 r".*<li>Billing Address GSTIN \(Previous: <strong>36AMBPG7773M002</strong>\)\.</li>.*"
             ),
-            handle_duplicate_irn_error,
-            irn_data=test_data_with_diff_value["response_data"]["result"][0]["Desc"],
-            current_gstin="24AANFA2641L1ZF",
-            current_invoice_amount=1416.0,
+            handle_duplicate_irn,
             doc=si,
+            irn_data=test_data_with_diff_value["response_data"]["result"][0]["Desc"],
+            invoice_data={
+                "BuyerDtls": {"Gstin": "24AANFA2641L1ZF"},
+                "ValDtls": {"TotInvVal": 1416.0},
+            },
         )
+
+    @responses.activate
+    @change_settings("GST Settings", {"fetch_e_invoice_details_from_gst_portal": 1})
+    def test_old_duplicate_irn_asks_for_gst_portal(self):
+        si = self._create_invoice_for_duplicate_irn()
+        test_data = self.e_invoice_test_data.get("duplicate_irn")
+        irn_data = test_data["response_data"]["result"][0]["Desc"]
+
+        responses.add(
+            responses.POST,
+            BASE_URL + "/test/ei/api/invoice",
+            json=test_data["response_data"],
+        )
+        responses.add(
+            responses.GET,
+            BASE_URL + "/test/ei/api/invoice/irn",
+            json={"success": False, "message": "2283 : IRN details cannot be provided"},
+        )
+
+        response = generate_e_invoice(si.name)
+
+        self.assertEqual(response.error_code, "2283")
+        self.assertEqual(response.irn_data, irn_data)
+        self.assertEqual((response.doctype, response.docname), (si.doctype, si.name))
+        self.assertFalse(frappe.db.get_value("Sales Invoice", si.name, "irn"))
+
+    def test_duplicate_irn_from_gst_portal(self):
+        si = self._create_invoice_for_duplicate_irn()
+        invoice_data = EInvoiceData(si).get_data()
+        irn_data = {"Irn": "a" * 64, "AckNo": "1", "AckDt": "2023-10-02 16:26:00"}
+
+        # portal has no details
+        self._assert_portal_details_refused(si, irn_data, None, "e-Invoice generation failed")
+
+        # details of another document
+        for section, key, value in (
+            ("SellerDtls", "Gstin", "24AANFA2641L1ZF"),
+            ("DocDtls", "Typ", "CRN"),
+            ("DocDtls", "No", "another-no"),
+        ):
+            other_data = {**invoice_data, section: {**invoice_data[section], key: value}}
+            self._assert_portal_details_refused(si, irn_data, other_data, "is not for Sales Invoice")
+
+        # invoice changed after its e-Invoice was generated
+        other_data = {**invoice_data, "ValDtls": {**invoice_data["ValDtls"], "TotInvVal": 1}}
+        self._assert_portal_details_refused(si, irn_data, other_data, "An e-Invoice already exists")
+
+        # same document: values come from the portal
+        with self._mock_gst_portal(invoice_data, irn="b" * 64):
+            handle_duplicate_irn_using_taxpayer_api(json.dumps(irn_data), si.name)
+
+        si.reload()
+        self.assertEqual((si.irn, si.einvoice_status), ("b" * 64, "Generated"))
+        self.assertEqual(
+            frappe.db.get_value("e-Invoice Log", si.irn, "acknowledgement_number"), "232210036743849"
+        )
+
+        # already generated
+        with self._mock_gst_portal(invoice_data, irn="c" * 64):
+            self.assertRaisesRegex(
+                frappe.ValidationError,
+                "already been generated",
+                handle_duplicate_irn_using_taxpayer_api,
+                irn_data,
+                si.name,
+            )
+
+    def _create_invoice_for_duplicate_irn(self):
+        return create_sales_invoice(
+            rate=1400,
+            is_in_state=True,
+            company_address="_Test Indian Registered Company-Billing",
+        )
+
+    @contextmanager
+    def _mock_gst_portal(self, invoice_data, irn):
+        response = {"error_type": "no_docs_found", "error": {"error_cd": "EINV30107"}}
+        if invoice_data:
+            response = {
+                "data": {
+                    "Irn": irn,
+                    "AckNo": "232210036743849",
+                    "AckDt": "2023-10-02 16:26:00",
+                    "SignedInvoice": jwt.encode({"data": json.dumps(invoice_data)}, "test" * 8),
+                }
+            }
+
+        with patch("india_compliance.gst_india.utils.e_invoice.TaxpayerEInvoiceAPI") as api:
+            api.return_value.sandbox_mode = False
+            api.return_value.get_irn_details.return_value = frappe._dict(response)
+            yield
+
+    def _assert_portal_details_refused(self, si, irn_data, invoice_data, message):
+        with self._mock_gst_portal(invoice_data, irn=irn_data["Irn"]):
+            self.assertRaisesRegex(
+                frappe.ValidationError, message, handle_duplicate_irn_using_taxpayer_api, irn_data, si.name
+            )
+
+        self.assertFalse(frappe.db.get_value("Sales Invoice", si.name, "irn"))
 
     @responses.activate
     def test_failed_e_invoice_generation(self):
