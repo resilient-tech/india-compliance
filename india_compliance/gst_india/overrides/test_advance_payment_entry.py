@@ -651,8 +651,6 @@ class TestAdvancePaymentEntry(IntegrationTestCase):
         expected_out_str = json.dumps(sorted(expected_pl_entries, key=json.dumps))
         self.assertEqual(out_str, expected_out_str)
 
-
-class TestRegionalOverrides(TestAdvancePaymentEntry):
     def test_get_advance_payment_entries_for_regional(self):
         payment_doc = self._create_payment_entry()
         invoice_doc = self._create_sales_invoice(payment_doc)
