@@ -642,18 +642,13 @@ def generate_excel_attachment(data: str | list, doc: str | dict | frappe._dict):
     xlsx_data = xlsx_file.getvalue()
 
     # Upload attachment for email xlsx data using communication make() method
-    folder = frappe.form_dict.folder or "Home"
-    file_url = frappe.form_dict.file_url or ""
-
     file = frappe.get_doc(
         {
             "doctype": "File",
             "attached_to_doctype": "Purchase Reconciliation Tool",
             "attached_to_name": "Purchase Reconciliation Tool",
-            "folder": folder,
             "file_name": f"{filename}.xlsx",
-            "file_url": file_url,
-            "is_private": 0,
+            "is_private": 1,
             "content": xlsx_data,
         }
     )
