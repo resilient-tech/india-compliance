@@ -133,6 +133,25 @@ class TestITCReversalEngine(IntegrationTestCase):
         self.assertEqual(august[ALREADY_REVERSED]["total"], 0)
         self.assertEqual(august[RECLAIM_AVAILABLE]["total"], 0)
 
+    def test_rule_37_applies_to_itc_left_after_rule_42_43_reversal(self):
+        """A rules 42 & 43 reversal counts towards Rule 37, so the unpaid share of the ITC still held is not reversed."""
+        invoice = self.make_invoice()
+        self.pay(invoice, 59, "2025-03-01")
+        self.link(
+            create_itc_reversal_journal_entry,
+            invoice,
+            3,
+            "2025-02-10",
+            reversal_type="As per rules 42 & 43 of CGST Rules",
+        )
+
+        # (18 - 6) x half unpaid
+        self.assertEqual(self.summary("July")[REVERSAL_REQUIRED]["total"], 6)
+
+        self.link(create_itc_reversal_journal_entry, invoice, 6, "2025-07-31")
+        self.assertEqual(self.summary("July")[REVERSAL_REQUIRED]["total"], 0)
+        self.assertEqual(self.summary("August")[RECLAIM_AVAILABLE]["total"], 6)
+
     def test_tds_on_invoice_is_counted_as_paid(self):
         """TDS cut on the invoice is counted as unpaid, so more ITC is reversed than is due."""
         category = frappe.get_doc(

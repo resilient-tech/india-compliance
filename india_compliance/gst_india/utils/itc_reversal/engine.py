@@ -96,18 +96,20 @@ def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
 
     amounts = {category: {} for category in CATEGORIES}
     for tax_type in GST_TAX_TYPES:
+        held_itc = eligible_itc[tax_type] - all_reversed_itc[tax_type] + reversed_itc[tax_type]
+        held_itc_till_month_end = (
+            eligible_itc[tax_type] - all_reversed_till_month_end[tax_type] + reversed_till_month_end[tax_type]
+        )
         net_reversed = reversed_itc[tax_type] - reclaimed_itc[tax_type]
         net_reversed_till_month_end = reversed_till_month_end[tax_type] - reclaimed_till_month_end[tax_type]
 
         reclaimed_but_unpaid = min(
-            eligible_itc[tax_type] * ratio_now - all_reversed_itc[tax_type] + reclaimed_itc[tax_type],
-            eligible_itc[tax_type] * ratio_now
-            - all_reversed_till_month_end[tax_type]
-            + reclaimed_till_month_end[tax_type],
+            held_itc * ratio_now - net_reversed,
+            held_itc_till_month_end * ratio_now - net_reversed_till_month_end,
         )
 
         amounts[REVERSAL_REQUIRED][tax_type] = max(
-            eligible_itc[tax_type] * ratio_at_day_180 - all_reversed_itc[tax_type],
+            held_itc * ratio_at_day_180 - reversed_itc[tax_type],
             reclaimed_but_unpaid,
             0,
         )
@@ -115,7 +117,11 @@ def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
             reversed_till_month_end[tax_type] - reversed_till_month_start[tax_type]
         )
         amounts[RECLAIM_AVAILABLE][tax_type] = max(
-            min(net_reversed, net_reversed_till_month_end) - eligible_itc[tax_type] * ratio_now, 0
+            min(
+                net_reversed - held_itc * ratio_now,
+                net_reversed_till_month_end - held_itc_till_month_end * ratio_now,
+            ),
+            0,
         )
         amounts[ALREADY_RECLAIMED][tax_type] = (
             reclaimed_till_month_end[tax_type] - reclaimed_till_month_start[tax_type]
