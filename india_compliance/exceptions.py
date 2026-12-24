@@ -16,6 +16,10 @@ class GatewayTimeoutError(GSPServerError):
     http_status_code = 504
 
 
+class GSTINNotFoundError(ValidationError):
+    pass
+
+
 class OTPRequestedError(Exception):
     def __init__(self, message="OTP has been requested", *args, **kwargs):
         self.response = kwargs.pop("response", None)

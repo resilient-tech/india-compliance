@@ -9,7 +9,7 @@ from frappe.utils import add_to_date, cint
 from pypika import Order
 
 from india_compliance.exceptions import GSPServerError
-from india_compliance.gst_india.api_classes.base import BASE_URL
+from india_compliance.gst_india.api_classes.api_url import API_URL, FALLBACK_API_URL
 from india_compliance.gst_india.api_classes.nic.e_invoice import EInvoiceAPI
 from india_compliance.gst_india.api_classes.nic.e_waybill import EWaybillAPI
 from india_compliance.gst_india.api_classes.public import PublicAPI
@@ -42,8 +42,22 @@ GST_CATEGORIES = {
 TRADE_NAME_BUSINESS_TYPES = frozenset(("Proprietorship", "Hindu Undivided Family"))
 
 # order of address keys is important
-KEYS_TO_SANITIZE = ("dst", "stcd", "pncd", "bno", "flno", "bnm", "st", "loc", "city", "landMark", "locality")
-KEYS_TO_FILTER_DUPLICATES = frozenset(("dst", "bnm", "st", "loc", "city", "landMark", "locality"))
+KEYS_TO_SANITIZE = (
+    "district",
+    "state",
+    "pincode",
+    "building_number",
+    "floor",
+    "building_name",
+    "street",
+    "location",
+    "city",
+    "landmark",
+    "locality",
+)
+KEYS_TO_FILTER_DUPLICATES = frozenset(
+    ("district", "building_name", "street", "location", "city", "landmark", "locality")
+)
 CHARACTERS_TO_STRIP = f"{whitespace},"
 
 
@@ -89,22 +103,22 @@ def _get_gstin_info(gstin, *, doc=None, throw_error=True):
             frappe.clear_last_message()
             return frappe._dict()
 
-    business_name = response.lgnm
-    if response.ctb in TRADE_NAME_BUSINESS_TYPES and response.tradeNam:
-        business_name = response.tradeNam
+    business_name = response.legal_name
+    if response.business_type in TRADE_NAME_BUSINESS_TYPES and response.trade_name:
+        business_name = response.trade_name
 
     gstin_info = frappe._dict(
         gstin=response.gstin,
         business_name=titlecase(business_name or ""),
-        legal_name=response.lgnm or "",
-        trade_name=response.tradeNam or "",
-        gst_category=GST_CATEGORIES.get(response.dty, ""),
-        status=response.sts,
+        legal_name=response.legal_name or "",
+        trade_name=response.trade_name or "",
+        gst_category=GST_CATEGORIES.get(response.taxpayer_type, ""),
+        status=response.status,
     )
 
-    if permanent_address := response.get("pradr"):
+    if any((permanent_address := response.address or {}).values()):
         # permanent address will be at the first position
-        all_addresses = [permanent_address, *(response.get("adadr") or [])]
+        all_addresses = [permanent_address, *(response.additional_addresses or [])]
         gstin_info.all_addresses = list(map(_get_address, all_addresses))
         gstin_info.permanent_address = gstin_info.all_addresses[0]
 
@@ -126,8 +140,10 @@ def get_archived_gstin_info(gstin):
         "Integration Request",
         {
             "status": "Completed",
-            "url": ("=", f"{BASE_URL}/{PublicAPI.BASE_PATH}/search"),
-            "data": ("like", f"%{gstin}%"),
+            "url": (
+                "in",
+                [f"{url}/{PublicAPI.BASE_PATH}/{gstin}" for url in (API_URL, FALLBACK_API_URL)],
+            ),
             "modified": (">", archive_date_limit),
         },
         "output",
@@ -141,20 +157,17 @@ def get_archived_gstin_info(gstin):
     except json.JSONDecodeError:
         return
 
-    return archived_response.result
+    return archived_response.data
 
 
 def _get_address(address):
-    """:param address: dict of address with a key of 'addr' and 'ntr'"""
-
-    address = address.get("addr") or {}
     address_lines = _extract_address_lines(address)
     return {
         "address_line1": address_lines[0],
         "address_line2": address_lines[1],
-        "city": titlecase(address.get("dst")),
-        "state": titlecase(address.get("stcd")),
-        "pincode": address.get("pncd"),
+        "city": titlecase(address.get("district")),
+        "state": titlecase(address.get("state")),
+        "pincode": address.get("pincode"),
         "country": "India",
     }
 
@@ -178,12 +191,14 @@ def _extract_address_lines(address):
         address[key] = ""
 
     address_line1 = ", ".join(
-        titlecase(value) for key in ("bno", "flno", "bnm") if (value := address.get(key))
+        titlecase(value)
+        for key in ("building_number", "floor", "building_name")
+        if (value := address.get(key))
     )
 
-    address_line2 = ", ".join(titlecase(value) for key in ("loc", "city") if (value := address.get(key)))
+    address_line2 = ", ".join(titlecase(value) for key in ("location", "city") if (value := address.get(key)))
 
-    street = titlecase(address.get("st"))
+    street = titlecase(address.get("street"))
     line2 = []
     if len(address_line1) > len(address_line2):
         line2.append(street)
@@ -195,7 +210,7 @@ def _extract_address_lines(address):
     }
     line2_length = cint(frappe.get_meta("Address").get_field("address_line2").length) or frappe.db.VARCHAR_LEN
 
-    for key in ("landMark", "locality"):
+    for key in ("landmark", "locality"):
         new_parts = []
         for part in titlecase(address.get(key)).split(","):
             part = part.strip()
@@ -270,11 +285,11 @@ def get_formatted_response_for_status(response):
     return frappe._dict(
         {
             "gstin": response.gstin,
-            "legal_name": response.lgnm or "",
-            "trade_name": response.tradeNam or "",
-            "registration_date": parse_datetime(response.rgdt, day_first=True, throw=False),
-            "cancelled_date": parse_datetime(response.cxdt, day_first=True, throw=False),
-            "status": response.sts,
+            "legal_name": response.legal_name or "",
+            "trade_name": response.trade_name or "",
+            "registration_date": parse_datetime(response.registered_on, throw=False),
+            "cancelled_date": parse_datetime(response.cancelled_on, throw=False),
+            "status": response.status,
         }
     )
 
@@ -345,7 +360,7 @@ def get_gstr_1_return_status(company, gstin, period):
     e_filed_list = update_gstr_returns_info(company, gstin, get_fy(period))
 
     for info in e_filed_list:
-        if info["rtntype"] == "GSTR1" and info["ret_prd"] == period:
+        if info["return_type"] == "GSTR1" and info["return_period"] == period:
             return info["status"]
 
     return "Not Filed"
@@ -360,7 +375,7 @@ def update_gstr_returns_info(company, gstin, fy=None, throw=True):
         fy = get_previous_period_fy()
 
     try:
-        response = PublicAPI().get_returns_info(gstin, fy)
+        e_filed_list = PublicAPI().get_returns_info(gstin, fy)
 
     except Exception:
         if throw:
@@ -369,11 +384,6 @@ def update_gstr_returns_info(company, gstin, fy=None, throw=True):
         frappe.log_error(title=_("GSTIN Returns Info Update Failed"))
         frappe.clear_last_message()
         return
-
-    if not response:
-        return
-
-    e_filed_list = response.get("EFiledlist") or []
 
     from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
         process_gstr_returns_info,

@@ -15,7 +15,7 @@ from india_compliance.exceptions import (
     InvalidOTPError,
     OTPRequestedError,
 )
-from india_compliance.gst_india.api_classes.base import BaseAPI, change_base_path
+from india_compliance.gst_india.api_classes.base import BaseAPI
 from india_compliance.gst_india.utils import merge_dicts, tar_gz_bytes_to_data
 from india_compliance.gst_india.utils.cryptography import (
     aes_decrypt_data,
@@ -49,31 +49,37 @@ def otp_handler(func):
 
 
 class StaticResourcesAPI(BaseAPI):
-    BASE_PATH = "static"
-
     def get_gstn_public_certificate(self, error_message=None) -> str:
-        response = self.get(endpoint="gstn_public_certificate")
+        certificate = self.get(endpoint="gst/public-keys/gstn").data.certificate
 
-        if response.message == self.settings.gstn_public_certificate:
+        if certificate == self.settings.gstn_public_certificate:
             frappe.throw(error_message or _("Public Certificate is already up to date"))
 
-        self.settings.db_set("gstn_public_certificate", response.message)
+        self.settings.db_set("gstn_public_certificate", certificate)
 
-        return response.message
+        return certificate
 
     def get_nic_public_key(self, error_message=None) -> str:
-        response = self.get(endpoint="nic_public_key")
+        public_key = self.get(endpoint="gst/public-keys/nic").data.public_key
 
-        if response.message == self.settings.nic_public_key:
+        if public_key == self.settings.nic_public_key:
             frappe.throw(error_message or _("Public Key is already up to date"))
 
-        self.settings.db_set("nic_public_key", response.message)
+        self.settings.db_set("nic_public_key", public_key)
 
-        return response.message
+        return public_key
+
+    def get_public_ip(self):
+        ip = self.get(endpoint="client-ip").data.ip
+
+        if not ip:
+            frappe.throw(_("Could not fetch Public IP address."))
+
+        return ip
 
 
 class FilesAPI(BaseAPI):
-    BASE_PATH = "standard/gstn_/files"
+    BASE_PATH = "gst/gov/gstn/files"
 
     def get_all(self, url_details):
         response = frappe._dict()
@@ -160,7 +166,7 @@ class TaxpayerAuthenticate(BaseAPI):
                 frappe.local.job.after_job.add(self.reset_auth_token)
                 raise InvalidAuthTokenError
 
-            session_ip = self.get_public_ip()
+            session_ip = StaticResourcesAPI().get_public_ip()
 
             frappe.db.set_value(
                 "GST Credential",
@@ -320,23 +326,9 @@ class TaxpayerAuthenticate(BaseAPI):
         if not frappe.flags.in_test:
             frappe.db.commit()  # nosemgrep - executed in after enqueue
 
-    @change_base_path("")
-    def get_public_ip(self):
-        """
-        Fetch current public IP address from ASP endpoint
-        """
-        response = super().get(endpoint="get-public-ip")
-
-        session_ip = response.get("ip")
-
-        if not session_ip:
-            frappe.throw(_("Could not fetch Public IP address."))
-
-        return session_ip
-
 
 class TaxpayerBaseAPI(TaxpayerAuthenticate):
-    BASE_PATH = "standard/gstn_"
+    BASE_PATH = "gst/gov/gstn"
 
     IGNORED_ERROR_CODES: ClassVar[dict] = {
         **TaxpayerAuthenticate.IGNORED_ERROR_CODES,

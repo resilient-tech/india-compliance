@@ -1,3 +1,4 @@
+import datetime
 import unittest
 from unittest.mock import Mock, patch
 
@@ -6,6 +7,8 @@ import responses
 from frappe.tests.utils import FrappeTestCase, change_settings
 from responses import matchers
 
+from india_compliance.gst_india.api_classes.api_url import API_URL, API_URL_CACHE_KEY, forget_api_url
+from india_compliance.gst_india.api_classes.public import PublicAPI
 from india_compliance.gst_india.utils.gstin_info import (
     get_fy,
     get_gstin_info,
@@ -17,138 +20,108 @@ from india_compliance.gst_india.utils.gstin_info import (
 class TestGstinInfo(unittest.TestCase):
     MOCK_GSTIN_INFO = frappe._dict(
         {
-            "adadr": [
-                {
-                    "addr": {
-                        "bnm": "",
-                        "bno": "8-A",
-                        "city": "Vadodara",
-                        "dst": "Vadodara",
-                        "flno": "Saimee society No.2",
-                        "lg": "",
-                        "loc": "Subhanpura",
-                        "lt": "",
-                        "pncd": "390023",
-                        "st": "Near Panchratna Apartment",
-                        "stcd": "Gujarat",
-                    },
-                    "ntr": "Office / Sale Office",
-                },
-                {
-                    "addr": {
-                        "bnm": "SUN INDUSTRIAL PARK",
-                        "bno": "Plot No. 09",
-                        "dst": "Ahmedabad",
-                        "flno": "",
-                        "landMark": "Sharda Vidyalaya",
-                        "loc": "Kubadthal",
-                        "locality": None,
-                        "pncd": "382430",
-                        "st": "Kubadthal",
-                        "stcd": "Gujarat",
-                    },
-                    "ntr": "Factory / Manufacturing",
-                },
-                {
-                    "addr": {
-                        "bnm": "Gut No 1667",
-                        "bno": "4430 - Survey No. 43",
-                        "dst": "Sindhudurg",
-                        "flno": "",
-                        "landMark": "Opp Saheb Hotel, Highway 66",
-                        "loc": "Osargaon",
-                        "locality": "Osargaon, Kankavli",
-                        "pncd": "416602",
-                        "st": "Opp Saheb Hotel, Highway 66, Kalmath",
-                        "stcd": "Maharashtra",
-                    },
-                    "ntr": "Warehouse / Depot",
-                },
-                {
-                    "addr": {
-                        "bnm": "",
-                        "bno": "Shop No. 4",
-                        "dst": "Bhavnagar",
-                        "flno": "",
-                        "landMark": "Opp. Victoria Park",
-                        "loc": "Bhavnagar",
-                        "locality": "",
-                        "pncd": "364002",
-                        "st": "Beside Phonewale and Poojara Telecom Shops, Dilbahar Water Tank to Industrial Jewel Circle",
-                        "stcd": "Gujarat",
-                    },
-                    "ntr": "Retail Business",
-                },
-                {
-                    "addr": {
-                        "bnm": "",
-                        "bno": "1",
-                        "dst": "Surat",
-                        "flno": "",
-                        "landMark": "Near Textile Market",
-                        "loc": "Surat",
-                        "locality": "",
-                        "pncd": "395003",
-                        "st": "Industrial Estate Road " * 10,
-                        "stcd": "Gujarat",
-                    },
-                    "ntr": "Warehouse / Depot",
-                },
-                {
-                    "addr": {
-                        "bnm": "",
-                        "bno": "12",
-                        "dst": "Kachchh",
-                        "flno": "",
-                        "landMark": "Near Bus Stand",
-                        "loc": "Gandhidham Industrial Area",
-                        "locality": "Ganesh Nagar",
-                        "pncd": "370201",
-                        "st": "Ganesh Nagar Road",
-                        "stcd": "Gujarat",
-                    },
-                    "ntr": "Office / Sale Office",
-                },
-            ],
-            "ctb": "Proprietorship",
-            "ctj": "RANGE-V",
-            "ctjCd": "TA0105",
-            "cxdt": "",
-            "dty": "Regular",
             "gstin": "24AAUPV7468F1ZW",
-            "lgnm": "NALIN VORA",
-            "lstupdt": "14/04/2018",
-            "nba": [
-                "Recipient of Goods or Services",
-                "Wholesale Business",
-                "Factory / Manufacturing",
-                "Works Contract",
-                "Office / Sale Office",
-            ],
-            "pradr": {
-                "addr": {
-                    "bnm": "National Highway No. 8",
-                    "bno": "Plot No. 420",
-                    "city": "",
-                    "dst": "Vadodara",
-                    "flno": "",
-                    "lg": "",
-                    "loc": "Por-Ramangamdi",
-                    "lt": "",
-                    "pncd": "391243",
-                    "st": "GIDC",
-                    "stcd": "Gujarat",
-                },
-                "ntr": (
-                    "Recipient of Goods or Services, Wholesale Business, Factory /"
-                    " Manufacturing, Works Contract"
-                ),
+            "legal_name": "NALIN VORA",
+            "trade_name": "SHALIBHADRA METAL CORPORATION",
+            "status": "Active",
+            "taxpayer_type": "Regular",
+            "business_type": "Proprietorship",
+            "registered_on": "2017-07-01",
+            "cancelled_on": None,
+            "updated_on": "2018-04-14",
+            "address": {
+                "building_number": "Plot No. 420",
+                "building_name": "National Highway No. 8",
+                "floor": None,
+                "street": "GIDC",
+                "locality": None,
+                "landmark": None,
+                "location": "Por-Ramangamdi",
+                "city": None,
+                "district": "Vadodara",
+                "state": "Gujarat",
+                "pincode": "391243",
             },
-            "rgdt": "01/07/2017",
-            "stj": "Ghatak 42 (Vadodara)",
-            "stjCd": "GJ042",
-            "sts": "Active",
-            "tradeNam": "SHALIBHADRA METAL CORPORATION",
+            "additional_addresses": [
+                {
+                    "building_number": "8-A",
+                    "building_name": None,
+                    "floor": "Saimee society No.2",
+                    "street": "Near Panchratna Apartment",
+                    "locality": None,
+                    "landmark": None,
+                    "location": "Subhanpura",
+                    "city": "Vadodara",
+                    "district": "Vadodara",
+                    "state": "Gujarat",
+                    "pincode": "390023",
+                },
+                {
+                    "building_number": "Plot No. 09",
+                    "building_name": "SUN INDUSTRIAL PARK",
+                    "floor": None,
+                    "street": "Kubadthal",
+                    "locality": None,
+                    "landmark": "Sharda Vidyalaya",
+                    "location": "Kubadthal",
+                    "city": None,
+                    "district": "Ahmedabad",
+                    "state": "Gujarat",
+                    "pincode": "382430",
+                },
+                {
+                    "building_number": "4430 - Survey No. 43",
+                    "building_name": "Gut No 1667",
+                    "floor": None,
+                    "street": "Opp Saheb Hotel, Highway 66, Kalmath",
+                    "locality": "Osargaon, Kankavli",
+                    "landmark": "Opp Saheb Hotel, Highway 66",
+                    "location": "Osargaon",
+                    "city": None,
+                    "district": "Sindhudurg",
+                    "state": "Maharashtra",
+                    "pincode": "416602",
+                },
+                {
+                    "building_number": "Shop No. 4",
+                    "building_name": None,
+                    "floor": None,
+                    "street": "Beside Phonewale and Poojara Telecom Shops, Dilbahar Water Tank to Industrial Jewel Circle",
+                    "locality": None,
+                    "landmark": "Opp. Victoria Park",
+                    "location": "Bhavnagar",
+                    "city": None,
+                    "district": "Bhavnagar",
+                    "state": "Gujarat",
+                    "pincode": "364002",
+                },
+                {
+                    "building_number": "1",
+                    "building_name": None,
+                    "floor": None,
+                    "street": "Industrial Estate Road " * 10,
+                    "locality": None,
+                    "landmark": "Near Textile Market",
+                    "location": "Surat",
+                    "city": None,
+                    "district": "Surat",
+                    "state": "Gujarat",
+                    "pincode": "395003",
+                },
+                {
+                    "building_number": "12",
+                    "building_name": None,
+                    "floor": None,
+                    "street": "Ganesh Nagar Road",
+                    "locality": "Ganesh Nagar",
+                    "landmark": "Near Bus Stand",
+                    "location": "Gandhidham Industrial Area",
+                    "city": None,
+                    "district": "Kachchh",
+                    "state": "Gujarat",
+                    "pincode": "370201",
+                },
+            ],
         }
     )
 
@@ -253,7 +226,7 @@ class TestGstinInfo(unittest.TestCase):
         """Trade name is preferred for Proprietorship / HUF, but may be empty"""
         self.mock_public_api.return_value = Mock()
         self.mock_public_api.return_value.get_gstin_info.return_value = frappe._dict(
-            {**self.MOCK_GSTIN_INFO, "tradeNam": ""}
+            {**self.MOCK_GSTIN_INFO, "trade_name": None}
         )
         gstin_info = get_gstin_info(self.gstin)
         self.assertEqual(gstin_info.business_name, "Nalin Vora")
@@ -265,8 +238,8 @@ class TestGstinInfo(unittest.TestCase):
         self.assertEqual(get_fy("042026"), "2026-27")
 
         e_filed_lists = {
-            "2025-26": [{"rtntype": "GSTR1", "ret_prd": "032026", "status": "Filed"}],
-            "2026-27": [{"rtntype": "GSTR1", "ret_prd": "042026", "status": "Filed"}],
+            "2025-26": [{"return_type": "GSTR1", "return_period": "032026", "status": "Filed"}],
+            "2026-27": [{"return_type": "GSTR1", "return_period": "042026", "status": "Filed"}],
         }
         with patch(
             "india_compliance.gst_india.utils.gstin_info.update_gstr_returns_info",
@@ -304,38 +277,29 @@ class TestGstinInfo(unittest.TestCase):
         self.mock_public_api.return_value = Mock()
         self.mock_public_api.return_value.get_gstin_info.return_value = frappe._dict(
             {
-                "ntcrbs": "SPO",
-                "stjCd": "KA003",
-                "lgnm": "FLIPKART INDIA PRIVATE LIMITED",
-                "stj": "State - Karnataka,Division - DGSTO-4, Bengaluru, LOCAL GST Office - LGSTO 015 - Bengaluru",
-                "dty": "Tax Collector (Electronic Commerce Operator)",
-                "cxdt": "",
                 "gstin": "29AABCF8078M1C8",
-                "lstupdt": "",
-                "rgdt": "29/06/2020",
-                "ctb": "Private Limited Company",
-                "pradr": {
-                    "addr": {
-                        "bnm": "EMBASSY TECH VILLAGE OUTER RING ROAD",
-                        "st": "DEVARABEESANAHALLI VILLAGE VARTHUR HOBLI",
-                        "loc": "BENGALURU",
-                        "bno": "ALYSSA, BEGONIA AND CLOVER",
-                        "dst": "Bengaluru Rural",
-                        "lt": "",
-                        "locality": "",
-                        "pncd": "560103",
-                        "landMark": "",
-                        "stcd": "Karnataka",
-                        "geocodelvl": "",
-                        "flno": "",
-                        "lg": "",
-                    }
+                "legal_name": "FLIPKART INDIA PRIVATE LIMITED",
+                "trade_name": "FLIPKART INDIA PRIVATE LIMITED",
+                "status": "Active",
+                "taxpayer_type": "Tax Collector (Electronic Commerce Operator)",
+                "business_type": "Private Limited Company",
+                "registered_on": "2020-06-29",
+                "cancelled_on": None,
+                "updated_on": None,
+                "address": {
+                    "building_number": "ALYSSA, BEGONIA AND CLOVER",
+                    "building_name": "EMBASSY TECH VILLAGE OUTER RING ROAD",
+                    "floor": None,
+                    "street": "DEVARABEESANAHALLI VILLAGE VARTHUR HOBLI",
+                    "locality": None,
+                    "landmark": None,
+                    "location": "BENGALURU",
+                    "city": None,
+                    "district": "Bengaluru Rural",
+                    "state": "Karnataka",
+                    "pincode": "560103",
                 },
-                "tradeNam": "FLIPKART INDIA PRIVATE LIMITED",
-                "sts": "Active",
-                "ctjCd": "YT0802",
-                "ctj": "Commissionerate - BENGALURU EAST,Division - EAST DIVISION-8,Range - RANGE-BED8 (Jurisdictional Office)",
-                "einvoiceStatus": "No",
+                "additional_addresses": [],
             }
         )
         gstin_info = get_gstin_info("29AABCF8078M1C8")
@@ -373,29 +337,29 @@ class TestGstinInfo(unittest.TestCase):
         self.mock_public_api.return_value = Mock()
         self.mock_public_api.return_value.get_gstin_info.return_value = frappe._dict(
             {
-                "canclDt": "",
-                "ctb": "NA",
-                "ctj": (
-                    "State - CBIC,Zone - BENGALURU,Commissionerate - BENGALURU WEST,"
-                    "Division - WEST OIDAR SERVICES,Range - RANGE-BOIDAR (Jurisdictional Office)"
-                ),
-                "ctjCd": "YU1002",
-                "cxdt": "",
-                "dty": (
-                    "Non-Resident Online Services Provider and/or Non-Resident Online Money Gaming Supplier"
-                ),
-                "einvoiceStatus": "No",
                 "gstin": "9917SGP29001OST",
-                "lgnm": "GOOGLE ASIA PACIFIC PTE LTD",
-                "lstupdt": "",
-                "pradr": None,
-                "rgdt": "01/07/2017",
-                "rsnCd": "",
-                "stj": "NA",
-                "stjCd": "NA",
-                "sts": "Active",
-                "tradeNam": "",
-                "typeOfSup": "OIDAR",
+                "legal_name": "GOOGLE ASIA PACIFIC PTE LTD",
+                "trade_name": None,
+                "status": "Active",
+                "taxpayer_type": "Non-Resident Online Services Provider and/or Non-Resident Online Money Gaming Supplier",
+                "business_type": "NA",
+                "registered_on": "2017-07-01",
+                "cancelled_on": None,
+                "updated_on": None,
+                "address": {
+                    "building_number": None,
+                    "building_name": None,
+                    "floor": None,
+                    "street": None,
+                    "locality": None,
+                    "landmark": None,
+                    "location": None,
+                    "city": None,
+                    "district": None,
+                    "state": None,
+                    "pincode": None,
+                },
+                "additional_addresses": [],
             }
         )
         gstin_info = get_gstin_info("9917SGP29001OST")
@@ -412,26 +376,76 @@ class TestGstinInfo(unittest.TestCase):
         )
 
 
-class TestGstinInvalidInfo(FrappeTestCase):
+class TestGstinInfoRequest(FrappeTestCase):
+    GSTIN = "24AUTPV8831F1ZZ"
+    URL = f"{API_URL}/gst/gstin/{GSTIN}"
+
+    def setUp(self):
+        frappe.cache.set_value(API_URL_CACHE_KEY, API_URL)
+        self.addCleanup(forget_api_url)
+
+    @responses.activate
+    @change_settings("GST Settings", {"sandbox_mode": 0, "archive_party_info_days": 7})
+    def test_saved_response_is_used_again(self):
+        responses.get(
+            self.URL,
+            json={
+                "success": True,
+                "data": {
+                    "gstin": self.GSTIN,
+                    "legal_name": "NALIN VORA",
+                    "trade_name": None,
+                    "status": "Active",
+                    "registered_on": "2017-07-01",
+                    "cancelled_on": None,
+                    "address": {"building_number": "12", "district": "Vadodara", "floor": None},
+                    "additional_addresses": [],
+                },
+            },
+        )
+
+        for _ in range(2):
+            gstin_info = get_gstin_info(self.GSTIN)
+            self.assertEqual(gstin_info.business_name, "Nalin Vora")
+            self.assertEqual(gstin_info.permanent_address["address_line1"], "12")
+
+        self.assertEqual(len(responses.calls), 1)
+        self.assertEqual(
+            frappe.db.get_value("GSTIN", self.GSTIN, "registration_date"), datetime.date(2017, 7, 1)
+        )
+
     @responses.activate
     @change_settings("GST Settings", {"validate_gstin_status": 1, "sandbox_mode": 0})
     def test_invalid_gstin(self):
-        gstin = "24AQTPC8950E1ZO"
-        url = "https://asp.resilient.tech/commonapi/search"
-
-        responses.add(
-            responses.GET,
-            url,
+        responses.get(
+            self.URL,
             json={
-                "errorCode": "FO8000",
-                "gstin": "24AQTPC8950E1ZO",
-                "message": "No records found",
-                "sts": "Invalid",
                 "success": False,
+                "error": {
+                    "type": "not_found",
+                    "code": "gstin_not_found",
+                    "message": "No taxpayer has this GSTIN.",
+                    "source": "upstream",
+                },
             },
-            match=[matchers.query_param_matcher({"action": "TP", "gstin": gstin})],
+            status=404,
         )
 
-        gstin_info = get_gstin_info(gstin)
+        gstin_info = get_gstin_info(self.GSTIN)
         self.assertEqual(gstin_info.status, "Invalid")
         self.assertEqual(gstin_info.business_name, "")
+
+    @responses.activate
+    @change_settings("GST Settings", {"sandbox_mode": 0})
+    def test_filed_returns(self):
+        responses.get(
+            f"{self.URL}/returns",
+            json={
+                "success": True,
+                "data": [{"return_type": "GSTR1", "period": "2026-03", "status": "Filed"}],
+            },
+            match=[matchers.query_param_matcher({"financial_year": "2025-26"})],
+        )
+
+        filed_returns = PublicAPI().get_returns_info(self.GSTIN, "2025-26")
+        self.assertEqual(filed_returns[0].return_period, "032026")
