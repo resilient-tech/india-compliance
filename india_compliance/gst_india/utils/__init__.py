@@ -370,7 +370,7 @@ def validate_gstin_permission(fn=None, *, doctype=None):
 
 @frappe.whitelist()
 def get_party_contact_details(party: str, party_type: str = "Supplier"):
-    frappe.has_permission(party_type, "read", throw=True)
+    frappe.has_permission(party_type, "read", doc=party, throw=True)
 
     if party and (contact := get_default_contact(party_type, party)):
         return get_contact_details(contact)
