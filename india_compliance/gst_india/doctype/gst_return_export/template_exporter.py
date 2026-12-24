@@ -26,6 +26,9 @@ GROUP_BY_MONTHS = {"monthly": 1, "quarterly": 3, "half_yearly": 6, "yearly": 12}
 GROUP_BY_ALL = "all"
 DEFAULT_GROUP_BY = "monthly"
 
+# a template column or sheet the exporter leaves empty on purpose; the comment beside it says why
+NOT_FILLED = None
+
 _REVISED = "revised details | "
 _ORIGINAL = "original details | "
 _WS = re.compile(r"\s+")
@@ -214,13 +217,19 @@ class GovReturnExporter:
     def __init__(self, gstin, periods):
         self.gstin = gstin
         self.periods = periods
-        self.return_type = self.adapter.return_type
         self.excel = ExcelExporter(get_data_file_path(self.template))
+        self.load_data()
 
+    @property
+    def return_type(self):
+        return self.adapter.return_type
+
+    def load_data(self):
+        """Each period's stored raw data. A return filled from books reads its own."""
         self.raw_by_period = {}
         self.raw = {}
-        for period in periods:
-            raw = get_raw_return_data(gstin, self.return_type, period)
+        for period in self.periods:
+            raw = get_raw_return_data(self.gstin, self.return_type, period)
             if isinstance(raw, dict):
                 self.raw_by_period[period] = raw
                 merge_dicts(self.raw, raw)
