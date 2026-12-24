@@ -36,6 +36,7 @@ from india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_re
 )
 from india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_reconciliation_utils import (
     get_formatted_options,
+    validate_documents_access,
 )
 from india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_reconciliation_utils import (
     link_documents as _link_documents,
@@ -163,6 +164,8 @@ class GSTInvoiceManagementSystem(Document):
             frappe.throw(_("{0} is not an IMS action.").format(frappe.bold(action)))
 
         invoice_names = frappe.parse_json(invoice_names)
+        declared_overrides = frappe.parse_json(declared_overrides) or {}
+        validate_documents_access({"GST Inward Supply": [*invoice_names, *declared_overrides]})
 
         GSTR2 = frappe.qb.DocType("GST Inward Supply")
 
@@ -199,7 +202,7 @@ class GSTInvoiceManagementSystem(Document):
 
         # user-confirmed declared reversal from the review dialog (default full comes from download)
         if declared_overrides:
-            apply_declared_overrides(frappe.parse_json(declared_overrides))
+            apply_declared_overrides(declared_overrides)
 
         # return the stored (cleaned) rows so the grid and a re-opened dialog reflect them
         return self.get_invoice_data(inward_supply=invoice_names)

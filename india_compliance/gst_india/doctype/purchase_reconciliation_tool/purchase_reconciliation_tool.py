@@ -33,6 +33,7 @@ from india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_re
 from india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_reconciliation_utils import (
     get_formatted_options,
     set_reconciliation_status,
+    validate_documents_access,
 )
 from india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_reconciliation_utils import (
     link_documents as _link_documents,
@@ -289,6 +290,7 @@ class PurchaseReconciliationTool(Document):
     def get_invoice_details(self, purchase_name: str | None, inward_supply_name: str | None):
         validate_tool_access(self.doctype, self)
 
+        self.ReconciledData = ReconciledData(**self.get_reco_doc())
         return self.ReconciledData.get_manually_matched_data(purchase_name, inward_supply_name)
 
     @frappe.whitelist()
@@ -359,6 +361,15 @@ class PurchaseReconciliationTool(Document):
 
             elif purchase_doctype == "ISD Recipient Invoice":
                 isd.append(doc.get("purchase_invoice_name"))
+
+        validate_documents_access(
+            {
+                "GST Inward Supply": inward_supplies,
+                "Purchase Invoice": purchases,
+                "Bill of Entry": boe,
+                "ISD Recipient Invoice": isd,
+            }
+        )
 
         if inward_supplies:
             frappe.db.set_value("GST Inward Supply", {"name": ("in", inward_supplies)}, "action", action)

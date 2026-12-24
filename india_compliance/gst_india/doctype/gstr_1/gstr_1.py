@@ -28,6 +28,7 @@ from india_compliance.gst_india.utils import (
     validate_company_access,
     validate_company_gstin_access,
     validate_gstin_permission,
+    validate_tool_access,
 )
 from india_compliance.gst_india.utils.gstin_info import (
     get_fy,
@@ -84,8 +85,7 @@ class GSTR1(Document):
         only_books_data: bool = False,
         message: str | None = None,
     ):
-        validate_company_access(self.company, "GST Return Log")
-        validate_company_gstin_access(self.company_gstin, "GST Return Log")
+        validate_tool_access(self.doctype, self, reference_doctype="GST Return Log")
 
         period = get_period(self.month_or_quarter, self.year)
         log_name = f"GSTR1-{period}-{self.company_gstin}"

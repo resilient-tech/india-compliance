@@ -257,7 +257,7 @@ class TestGstinPermission(IntegrationTestCase):
 
     def create_reconciliation_documents(self):
         bill = {"bill_no": "COMPANY-ACCESS-1", "bill_date": "2031-11-10"}
-        purchase = create_purchase_invoice(**bill)
+        purchase = create_purchase_invoice(**bill, is_in_state=1)
         inward_supply = create_gst_inward_supply(
             **bill, return_period_2b="112031", previous_ims_action="No Action", action="No Action"
         )
@@ -330,6 +330,46 @@ class TestGstinPermission(IntegrationTestCase):
                     frappe.ValidationError, "select a Company", tool.get_invoice_details, *documents
                 )
 
+    def test_reconciliation_tools_check_the_company_of_each_document(self):
+        purchase, inward_supply = self.create_reconciliation_documents()
+        before = frappe.get_doc("GST Inward Supply", inward_supply).as_dict()
+
+        # permitted company selected, documents of another company named
+        self.restrict_user_to_own_company(company=self.other_company)
+        prt, ims = self.get_reconciliation_tools(self.other_company, OTHER_GSTIN)
+        for method, args in (
+            *self.get_reconciliation_actions(prt, ims, purchase, inward_supply),
+            (ims.update_action, ([], "Accepted", {inward_supply: {"igst": 1}})),
+        ):
+            with self.subTest(method=method.__qualname__), self.set_user(self.user):
+                self.assertRaises(frappe.PermissionError, method, *args)
+
+        self.assertEqual(frappe.get_doc("GST Inward Supply", inward_supply).as_dict(), before)
+
+    def test_reconciliation_tools_use_the_company_of_the_gstin(self):
+        purchase, _inward_supply = self.create_reconciliation_documents()
+        link_options = ("Purchase Invoice", {"supplier_gstin": "", "show_matched": 1})
+        excel_data = {"purchases": [purchase], "inward_supplies": []}
+        other_gstin = frappe.db.get_value(
+            "Company", {"name": ["!=", OWN_COMPANY], "gstin": OTHER_GSTIN}, "gstin"
+        )
+        self.assertTrue(other_gstin)
+
+        # Company left blank
+        prt, ims = self.get_reconciliation_tools(None, other_gstin)
+        self.assertNotIn(purchase, frappe.as_json(ims.get_link_options(*link_options)))
+        for tool in (prt, ims):
+            self.assertFalse(tool.get_invoice_details(purchase, None).purchase_invoice_name)
+
+        with patch(f"{PURCHASE_RECO}.BuildExcel") as build_excel:
+            download_excel_report(frappe.as_json(excel_data), frappe.as_json({"company_gstin": other_gstin}))
+        self.assertNotIn(build_excel.call_args.args[0].company, (None, OWN_COMPANY))
+
+        prt, ims = self.get_reconciliation_tools(None, OWN_GSTIN)
+        self.assertIn(purchase, frappe.as_json(ims.get_link_options(*link_options)))
+        for tool in (prt, ims):
+            self.assertEqual(tool.get_invoice_details(purchase, None).purchase_invoice_name, purchase)
+
     def test_reconciliation_tools_open_for_the_permitted_company(self):
         documents = self.create_reconciliation_documents()
         self.restrict_user_to_own_company()
@@ -340,7 +380,11 @@ class TestGstinPermission(IntegrationTestCase):
             self.assertTrue(ims.get_invoice_details(*documents))
             options = ims.get_link_options("Purchase Invoice", {"supplier_gstin": "", "show_matched": 1})
 
+            for method, args in self.get_reconciliation_actions(prt, ims, *documents):
+                method(*args)
+
         self.assertIn(documents[0], frappe.as_json(options))
+        self.assertEqual(frappe.db.get_value("GST Inward Supply", documents[1], "ims_action"), "Rejected")
 
     @change_settings("GST Settings", {"enable_reverse_charge_in_sales": 1})
     def test_gstr_1_page_checks_the_company(self):
@@ -374,6 +418,29 @@ class TestGstinPermission(IntegrationTestCase):
         ):
             with self.subTest(method=method.__name__), self.set_user(self.user):
                 self.assertRaises(frappe.PermissionError, method, *args)
+
+    def test_gstr_1_page_opens_for_an_auditor(self):
+        # reads GST Return Log, but not GST Inward Supply
+        auditor = frappe.get_doc(
+            {
+                "doctype": "User",
+                "email": "gstr-1-auditor@example.com",
+                "first_name": "Auditor",
+                "send_welcome_email": 0,
+                "roles": [{"role": "Auditor"}],
+            }
+        ).insert(ignore_permissions=True)
+        gstr1 = frappe.get_doc({"doctype": "GSTR-1", "company": OWN_COMPANY, "company_gstin": OWN_GSTIN})
+        gstr1.update({"month_or_quarter": getdate().strftime("%B"), "year": str(getdate().year)})
+
+        with (
+            patch("india_compliance.gst_india.doctype.gstr_1.gstr_1.get_gst_return_log") as get_log,
+            self.set_user(auditor.name),
+        ):
+            get_log.return_value.status = "In Progress"
+            gstr1.generate_gstr1()
+
+        get_log.assert_called_once()
 
     def test_gst_balance_follows_company_access(self):
         own_company = "_Test Indian Registered Company"
