@@ -19,12 +19,29 @@ PURCHASE_FIELDNAME_MAP = {
 }
 
 
+def validate_documents_access(documents):
+    """Throw unless the user may access the Company of each document. documents: {doctype: names}"""
+    for doctype, names in documents.items():
+        if not names:
+            continue
+
+        companies = frappe.get_all(
+            doctype, filters={"name": ("in", names)}, pluck="company", distinct=True, order_by=None
+        )
+        for company in companies:
+            validate_company_access(company)
+
+
 def link_documents(purchase_invoice_name, inward_supply_name, link_doctype):
     purchases = []
     inward_supplies = []
 
     if not purchase_invoice_name or not inward_supply_name or not link_doctype:
         return purchases, inward_supplies
+
+    validate_documents_access(
+        {"GST Inward Supply": [inward_supply_name], link_doctype: [purchase_invoice_name]}
+    )
 
     # silently handle existing links
     if isup_linked_with := frappe.db.get_value("GST Inward Supply", inward_supply_name, "link_name"):
@@ -82,6 +99,15 @@ def unlink_documents(data, exclude_from_reconciliation=False):
 
         elif purchase_doctype == "ISD Recipient Invoice":
             isd.add(row.get("purchase_invoice_name"))
+
+    validate_documents_access(
+        {
+            "GST Inward Supply": inward_supplies,
+            "Purchase Invoice": purchases,
+            "Bill of Entry": boe,
+            "ISD Recipient Invoice": isd,
+        }
+    )
 
     set_reconciliation_status("Purchase Invoice", purchases, "Unreconciled")
     set_reconciliation_status("Bill of Entry", boe, "Unreconciled")

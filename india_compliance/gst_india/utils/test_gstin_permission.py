@@ -2,12 +2,23 @@ from unittest.mock import patch
 
 import frappe
 from erpnext.accounts.utils import get_fiscal_year
-from frappe.tests import IntegrationTestCase
+from frappe.tests import IntegrationTestCase, change_settings
 from frappe.utils import flt, getdate
 
 from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import get_gst_return_log
 from india_compliance.gst_india.doctype.gstin.gstin import get_gstr_1_filed_upto
-from india_compliance.gst_india.doctype.gstr_1.gstr_1 import mark_as_unfiled
+from india_compliance.gst_india.doctype.gstr_1.gstr_1 import (
+    get_gst_and_round_off_accounts,
+    get_journal_entries,
+    mark_as_unfiled,
+)
+from india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_reconciliation_tool import (
+    download_excel_report,
+    generate_excel_attachment,
+)
+from india_compliance.gst_india.doctype.purchase_reconciliation_tool.test_purchase_reconciliation_tool import (
+    create_gst_inward_supply,
+)
 from india_compliance.gst_india.report.gst_balance.gst_balance import (
     execute,
     get_pending_voucher_types,
@@ -20,11 +31,16 @@ from india_compliance.gst_india.utils import (
     validate_gstin_permission,
 )
 from india_compliance.gst_india.utils.gstr_utils import authenticate_otp, request_otp
-from india_compliance.gst_india.utils.tests import create_journal_entry, create_sales_invoice
+from india_compliance.gst_india.utils.tests import (
+    create_journal_entry,
+    create_purchase_invoice,
+    create_sales_invoice,
+)
 from india_compliance.patches.post_install.update_company_gstin import toggle_allow_on_submit
 from india_compliance.tests.erpnext_test_utils import create_fiscal_year
 
 PURCHASE_RECO = "india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_reconciliation_tool"
+OWN_COMPANY = "_Test Indian Registered Company"
 OWN_GSTIN = "24AAQCA8719H1ZC"  # _Test Indian Registered Company (user is permitted)
 OTHER_GSTIN = "29AAQCA8719H1Z1"  # another company (user is not permitted)
 SECOND_OWN_GSTIN = "24AAQCA8719H3ZA"
@@ -84,12 +100,12 @@ class TestGstinPermission(IntegrationTestCase):
         frappe.db.delete("User Permission", {"user": self.user})
         frappe.clear_cache(user=self.user)
 
-    def restrict_user_to_own_company(self, applicable_for=None):
+    def restrict_user_to_own_company(self, applicable_for=None, company=OWN_COMPANY):
         permission = {
             "doctype": "User Permission",
             "user": self.user,
             "allow": "Company",
-            "for_value": "_Test Indian Registered Company",
+            "for_value": company,
         }
         if applicable_for:
             permission["applicable_for"] = applicable_for
@@ -238,6 +254,193 @@ class TestGstinPermission(IntegrationTestCase):
 
             upload("_Test Indian Registered Company", OWN_GSTIN, "All")
             save_gstr_2b.assert_called_once()
+
+    def create_reconciliation_documents(self):
+        bill = {"bill_no": "COMPANY-ACCESS-1", "bill_date": "2031-11-10"}
+        purchase = create_purchase_invoice(**bill, is_in_state=1)
+        inward_supply = create_gst_inward_supply(
+            **bill, return_period_2b="112031", previous_ims_action="No Action", action="No Action"
+        )
+        return purchase.name, inward_supply.name
+
+    def get_reconciliation_tools(self, company, company_gstin):
+        selected = {"company": company, "company_gstin": company_gstin}
+        prt = {"gst_return": "GSTR 2B", "from_date": "2031-11-01", "to_date": "2031-11-30"}
+        return (
+            frappe.get_doc({"doctype": "Purchase Reconciliation Tool", **selected, **prt}),
+            frappe.get_doc({"doctype": "GST Invoice Management System", "period": "112031", **selected}),
+        )
+
+    def get_reconciliation_actions(self, prt, ims, purchase, inward_supply):
+        """Actions that change the documents named in the call"""
+        link = (purchase, inward_supply, "Purchase Invoice")
+        row = {
+            "purchase_invoice_name": purchase,
+            "inward_supply_name": inward_supply,
+            "purchase_doctype": "Purchase Invoice",
+        }
+        return (
+            (prt.link_documents, link),
+            (prt.apply_action, ([row], "Accept")),
+            (prt.unlink_documents, ([row],)),
+            (ims.link_documents, link),
+            (ims.unlink_documents, ([row],)),
+            (ims.update_action, ([inward_supply], "Rejected")),
+        )
+
+    def test_reconciliation_tools_check_the_selected_company(self):
+        documents = self.create_reconciliation_documents()
+        purchase, inward_supply = documents
+        link_options = ("Purchase Invoice", {"supplier_gstin": "", "show_matched": 1})
+        excel_data = frappe.as_json({"purchases": [purchase], "inward_supplies": [inward_supply]})
+        self.restrict_user_to_own_company(company=self.other_company)
+
+        for company, company_gstin in (
+            (OWN_COMPANY, OWN_GSTIN),
+            (OWN_COMPANY, "All"),
+            (self.other_company, OWN_GSTIN),
+            (None, OWN_GSTIN),
+        ):
+            prt, ims = self.get_reconciliation_tools(company, company_gstin)
+
+            for method, args in (
+                (prt.reconcile_and_generate_data, ()),
+                (prt.get_invoice_details, documents),
+                (prt.get_link_options, link_options),
+                (ims.autoreconcile_and_get_data, ()),
+                (ims.get_invoice_details, documents),
+                (ims.get_link_options, link_options),
+                (generate_excel_attachment, (excel_data, prt.as_json())),
+                (download_excel_report, (excel_data, prt.as_json())),
+                *self.get_reconciliation_actions(prt, ims, *documents),
+            ):
+                with (
+                    self.subTest(company=company, gstin=company_gstin, method=method.__qualname__),
+                    self.set_user(self.user),
+                ):
+                    self.assertRaises(frappe.PermissionError, method, *args)
+
+    def test_reconciliation_tools_need_a_company_or_gstin(self):
+        documents = self.create_reconciliation_documents()
+        self.restrict_user_to_own_company(company=self.other_company)
+
+        for tool in self.get_reconciliation_tools(None, None):
+            with self.subTest(tool=tool.doctype), self.set_user(self.user):
+                self.assertRaisesRegex(
+                    frappe.ValidationError, "select a Company", tool.get_invoice_details, *documents
+                )
+
+    def test_reconciliation_tools_check_the_company_of_each_document(self):
+        purchase, inward_supply = self.create_reconciliation_documents()
+        before = frappe.get_doc("GST Inward Supply", inward_supply).as_dict()
+
+        # permitted company selected, documents of another company named
+        self.restrict_user_to_own_company(company=self.other_company)
+        prt, ims = self.get_reconciliation_tools(self.other_company, OTHER_GSTIN)
+        for method, args in (
+            *self.get_reconciliation_actions(prt, ims, purchase, inward_supply),
+            (ims.update_action, ([], "Accepted", {inward_supply: {"igst": 1}})),
+        ):
+            with self.subTest(method=method.__qualname__), self.set_user(self.user):
+                self.assertRaises(frappe.PermissionError, method, *args)
+
+        self.assertEqual(frappe.get_doc("GST Inward Supply", inward_supply).as_dict(), before)
+
+    def test_reconciliation_tools_use_the_company_of_the_gstin(self):
+        purchase, _inward_supply = self.create_reconciliation_documents()
+        link_options = ("Purchase Invoice", {"supplier_gstin": "", "show_matched": 1})
+        excel_data = {"purchases": [purchase], "inward_supplies": []}
+        other_gstin = frappe.db.get_value(
+            "Company", {"name": ["!=", OWN_COMPANY], "gstin": OTHER_GSTIN}, "gstin"
+        )
+        self.assertTrue(other_gstin)
+
+        # Company left blank
+        prt, ims = self.get_reconciliation_tools(None, other_gstin)
+        self.assertNotIn(purchase, frappe.as_json(ims.get_link_options(*link_options)))
+        for tool in (prt, ims):
+            self.assertFalse(tool.get_invoice_details(purchase, None).purchase_invoice_name)
+
+        with patch(f"{PURCHASE_RECO}.BuildExcel") as build_excel:
+            download_excel_report(frappe.as_json(excel_data), frappe.as_json({"company_gstin": other_gstin}))
+        self.assertNotIn(build_excel.call_args.args[0].company, (None, OWN_COMPANY))
+
+        prt, ims = self.get_reconciliation_tools(None, OWN_GSTIN)
+        self.assertIn(purchase, frappe.as_json(ims.get_link_options(*link_options)))
+        for tool in (prt, ims):
+            self.assertEqual(tool.get_invoice_details(purchase, None).purchase_invoice_name, purchase)
+
+    def test_reconciliation_tools_open_for_the_permitted_company(self):
+        documents = self.create_reconciliation_documents()
+        self.restrict_user_to_own_company()
+
+        prt, ims = self.get_reconciliation_tools(OWN_COMPANY, OWN_GSTIN)
+        with self.set_user(self.user):
+            self.assertTrue(prt.get_invoice_details(*documents))
+            self.assertTrue(ims.get_invoice_details(*documents))
+            options = ims.get_link_options("Purchase Invoice", {"supplier_gstin": "", "show_matched": 1})
+
+            for method, args in self.get_reconciliation_actions(prt, ims, *documents):
+                method(*args)
+
+        self.assertIn(documents[0], frappe.as_json(options))
+        self.assertEqual(frappe.db.get_value("GST Inward Supply", documents[1], "ims_action"), "Rejected")
+
+    @change_settings("GST Settings", {"enable_reverse_charge_in_sales": 1})
+    def test_gstr_1_page_checks_the_company(self):
+        create_sales_invoice(is_reverse_charge=1, is_in_state_rcm=1)
+        period = (getdate().strftime("%B"), str(getdate().year))
+        gstr1 = frappe.get_doc(
+            {
+                "doctype": "GSTR-1",
+                "company": OWN_COMPANY,
+                "company_gstin": OWN_GSTIN,
+                "month_or_quarter": period[0],
+                "year": period[1],
+            }
+        )
+
+        # only the selected company's invoices are counted
+        with patch(
+            "india_compliance.gst_india.doctype.gstr_1.gstr_1.get_gst_accounts_by_type",
+            return_value={"cgst_account": "any"},
+        ):
+            self.assertTrue(get_journal_entries(*period, OWN_COMPANY, "Monthly"))
+            self.assertIsNone(get_journal_entries(*period, self.other_company, "Monthly"))
+
+        self.restrict_user_to_own_company(company=self.other_company)
+        for method, args in (
+            (gstr1.generate_gstr1, ()),
+            (gstr1.recompute_books, ()),
+            (gstr1.sync_with_gstn, ("filed",)),
+            (get_journal_entries, (*period, OWN_COMPANY, "Monthly")),
+            (get_gst_and_round_off_accounts, (*period, OWN_COMPANY, "Monthly")),
+        ):
+            with self.subTest(method=method.__name__), self.set_user(self.user):
+                self.assertRaises(frappe.PermissionError, method, *args)
+
+    def test_gstr_1_page_opens_for_an_auditor(self):
+        # reads GST Return Log, but not GST Inward Supply
+        auditor = frappe.get_doc(
+            {
+                "doctype": "User",
+                "email": "gstr-1-auditor@example.com",
+                "first_name": "Auditor",
+                "send_welcome_email": 0,
+                "roles": [{"role": "Auditor"}],
+            }
+        ).insert(ignore_permissions=True)
+        gstr1 = frappe.get_doc({"doctype": "GSTR-1", "company": OWN_COMPANY, "company_gstin": OWN_GSTIN})
+        gstr1.update({"month_or_quarter": getdate().strftime("%B"), "year": str(getdate().year)})
+
+        with (
+            patch("india_compliance.gst_india.doctype.gstr_1.gstr_1.get_gst_return_log") as get_log,
+            self.set_user(auditor.name),
+        ):
+            get_log.return_value.status = "In Progress"
+            gstr1.generate_gstr1()
+
+        get_log.assert_called_once()
 
     def test_gst_balance_follows_company_access(self):
         own_company = "_Test Indian Registered Company"

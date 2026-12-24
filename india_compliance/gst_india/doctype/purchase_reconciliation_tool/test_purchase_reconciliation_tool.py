@@ -574,7 +574,9 @@ class TestPurchaseReconciliationTool(IntegrationTestCase):
         create_gst_inward_supply(
             bill_no="AUTO-RECO-003", bill_date=posting_date, return_period_2b=return_period
         )
-        frappe.get_doc("Purchase Reconciliation Tool").apply_action(
+        prt = frappe.get_doc("Purchase Reconciliation Tool")
+        prt.company = "_Test Indian Registered Company"
+        prt.apply_action(
             [
                 {"inward_supply_name": ignored_gst_is.name},
                 {"purchase_doctype": "Purchase Invoice", "purchase_invoice_name": ignored_pinv.name},
