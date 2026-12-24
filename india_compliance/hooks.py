@@ -453,6 +453,10 @@ override_doctype_class = {
     "Customize Form": ("india_compliance.audit_trail.overrides.customize_form.CustomizeForm"),
 }
 
+extend_doctype_class = {
+    "Sales Invoice": ("india_compliance.gst_india.overrides.sales_invoice.SalesInvoice"),
+}
+
 
 # DocTypes to be ignored while clearing transactions of a Company
 company_data_to_be_ignored = ["GST Account", "GST Credential"]

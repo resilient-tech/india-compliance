@@ -97,7 +97,6 @@ def on_submit(doc, method=None):
 
 
 def on_update_after_submit(doc, method=None):
-    # outstanding reduced by allocated_amount via_reconciliation (see reconcile_against_document)
     make_gst_revesal_entry_from_advance_payment(doc, via_reconciliation=True)
 
 
@@ -230,11 +229,8 @@ def _get_gl_for_advance_gst_reversal(payment_entry, reference_row, via_reconcili
         return gl_dicts
 
     outstanding_amount = reference_row.outstanding_amount
-    if outstanding_amount is None:
-        # erpnext stops refreshing the row's reference details once exchange_gain_loss is set on
-        # it, so resolve them the way it would have. Journal Entry has no outstanding_amount
-        # field, hence get_reference_details rather than a direct read. Not reduced by this
-        # allocation yet, so it needs no adding back.
+    if via_reconciliation or outstanding_amount is None:
+        # an invoice's own advances are already taken off the row's amount, which erpnext can also leave unset
         from erpnext.accounts.doctype.payment_entry.payment_entry import get_reference_details
 
         outstanding_amount = get_reference_details(
@@ -244,9 +240,6 @@ def _get_gl_for_advance_gst_reversal(payment_entry, reference_row, via_reconcili
             payment_entry.party_type,
             payment_entry.party,
         ).outstanding_amount
-    elif via_reconciliation:
-        # add back allocated_amount to outstanding_amount for comparison
-        outstanding_amount += reference_row.allocated_amount
 
     total_allocation = total_amount_in_account_currency + reference_row.allocated_amount
     excess_allocation = total_allocation - outstanding_amount
@@ -508,13 +501,14 @@ def get_taxes_summary(company, payment_entries):
 
     gl_entry = frappe.qb.DocType("GL Entry")
     pe = frappe.qb.DocType("Payment Entry")
-    taxes = (
+    account_wise_taxes = (
         frappe.qb.from_(gl_entry)
         .join(pe)
         .on(pe.name == gl_entry.voucher_no)
         .select(
             Sum(gl_entry.credit_in_account_currency).as_("tax_amount"),
             Sum(gl_entry.debit_in_account_currency).as_("tax_amount_reversed"),
+            gl_entry.account,
             pe.name.as_("payment_entry"),
             pe.base_paid_amount.as_("paid_amount"),
             pe.unallocated_amount,
@@ -530,14 +524,23 @@ def get_taxes_summary(company, payment_entries):
         # other taxes are charged like TDS and GST Account are specified in deduction table.
         .where(pe.total_taxes_and_charges != 0)
         # group by Payment Entry PK so postgres allows selecting other pe.* fields
-        .groupby(pe.name)
+        .groupby(pe.name, gl_entry.account)
         .run(as_dict=True)
     )
 
-    taxes = {tax.payment_entry: tax for tax in taxes}
+    if not account_wise_taxes:
+        return {}
 
-    if not taxes:
-        return taxes
+    taxes = {}
+    for row in account_wise_taxes:
+        account = row.pop("account")
+        tax = taxes.setdefault(
+            row.payment_entry,
+            frappe._dict(row, tax_amount=0, tax_amount_reversed=0, tax_by_account={}),
+        )
+        tax.tax_amount += row.tax_amount
+        tax.tax_amount_reversed += row.tax_amount_reversed
+        tax.tax_by_account[account] = row.tax_amount
 
     # carve out GST embedded in paid_amount (included_in_paid_amount); exclusive -> 0
     included_taxes = get_included_taxes_query(gst_accounts, payment_entries=list(taxes.keys())).run(
