@@ -591,7 +591,6 @@ class PurchaseReconciliationTool extends reconciliation.reconciliation_tabs {
             {
                 label: __("Bill No"),
                 fieldname: "bill_no",
-                _value: (...args) => india_compliance.escape_cell_text(args[0]),
             },
             {
                 label: __("Bill Date"),
