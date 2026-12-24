@@ -3,7 +3,7 @@ from unittest.mock import patch
 import frappe
 from erpnext.accounts.utils import get_fiscal_year
 from frappe.tests import IntegrationTestCase
-from frappe.utils import flt, getdate
+from frappe.utils import flt, getdate, today
 
 from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import get_gst_return_log
 from india_compliance.gst_india.doctype.gstin.gstin import get_gstr_1_filed_upto
@@ -16,10 +16,12 @@ from india_compliance.gst_india.report.gst_balance.gst_balance import (
 from india_compliance.gst_india.utils import (
     get_all_gst_accounts,
     get_gst_accounts_by_type,
+    get_party_contact_details,
     validate_company_gstin_access,
     validate_gstin_permission,
 )
 from india_compliance.gst_india.utils.gstr_utils import authenticate_otp, request_otp
+from india_compliance.gst_india.utils.isd import get_distribution_addresses
 from india_compliance.gst_india.utils.tests import create_journal_entry, create_sales_invoice
 from india_compliance.patches.post_install.update_company_gstin import toggle_allow_on_submit
 from india_compliance.tests.erpnext_test_utils import create_fiscal_year
@@ -238,6 +240,48 @@ class TestGstinPermission(IntegrationTestCase):
 
             upload("_Test Indian Registered Company", OWN_GSTIN, "All")
             save_gstr_2b.assert_called_once()
+
+    def test_distribution_addresses_follow_company_access(self):
+        own_company = "_Test Indian Registered Company"
+        self.restrict_user_to_own_company()
+
+        with self.set_user(self.user):
+            result = get_distribution_addresses("Company", own_company, own_company, today())
+            self.assertTrue(result["addresses"])
+
+            # permitted party, but turnover of another company
+            with self.assertRaises(frappe.PermissionError):
+                get_distribution_addresses("Company", own_company, self.other_company, today())
+
+    def test_contact_details_follow_supplier_access(self):
+        own_supplier, other_supplier = "_Test Registered Supplier", "_Test Unregistered Supplier"
+        contacts = {}
+        for supplier in (own_supplier, other_supplier):
+            contact = frappe.get_doc(
+                {
+                    "doctype": "Contact",
+                    "first_name": supplier,
+                    "is_primary_contact": 1,
+                    "email_ids": [{"email_id": f"{frappe.scrub(supplier)}@example.com", "is_primary": 1}],
+                    "links": [{"link_doctype": "Supplier", "link_name": supplier}],
+                }
+            ).insert()
+            contacts[supplier] = contact.email_id
+
+        frappe.get_doc(
+            {
+                "doctype": "User Permission",
+                "user": self.user,
+                "allow": "Supplier",
+                "for_value": own_supplier,
+            }
+        ).insert(ignore_permissions=True)
+        frappe.clear_cache(user=self.user)
+
+        with self.set_user(self.user):
+            self.assertEqual(get_party_contact_details(own_supplier)["contact_email"], contacts[own_supplier])
+            with self.assertRaises(frappe.PermissionError):
+                get_party_contact_details(other_supplier)
 
     def test_gst_balance_follows_company_access(self):
         own_company = "_Test Indian Registered Company"
