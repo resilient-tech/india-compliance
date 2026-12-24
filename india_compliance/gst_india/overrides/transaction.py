@@ -56,6 +56,7 @@ from india_compliance.gst_india.utils import (
     join_list_with_custom_separators,
     validate_gst_category,
     validate_gstin,
+    validate_party_permission,
 )
 from india_compliance.gst_returns.fields.gstr1 import SubCategory
 
@@ -810,7 +811,7 @@ def _is_multicurrency_doc(doc):
 
 
 def update_party_details(party_details, doctype, company):
-    party_details.update(get_gst_details(party_details, doctype, company, update_place_of_supply=True))
+    party_details.update(_get_gst_details(party_details, doctype, company, update_place_of_supply=True))
 
 
 @frappe.whitelist()
@@ -830,11 +831,13 @@ def get_party_details_for_subcontracting(
         party_address_field = "supplier_address"
 
     party_details[party_address_field] = get_default_address("Supplier", party_details.supplier)
+    validate_party_permission(party_details, company)
+
     party_details.update(get_fetch_values(doctype, party_address_field, party_details[party_address_field]))
 
     return party_details.update(
         {
-            **get_gst_details(party_details, doctype, company, update_place_of_supply=True),
+            **_get_gst_details(party_details, doctype, company, update_place_of_supply=True),
         }
     )
 
@@ -849,18 +852,32 @@ def get_gst_details(
     update_place_of_supply: bool = False,
 ):
     """
-    This function does not check for permissions since it returns insensitive data
-    based on already sensitive input (party details)
-
     Data returned:
+     - GSTIN and GST category of the party, if no address is set
      - place of supply (based on address name in party_details)
      - tax template
      - taxes in the tax template
     """
+    return _get_gst_details(
+        party_details,
+        doctype,
+        company,
+        update_place_of_supply=update_place_of_supply,
+        check_permissions=True,
+    )
+
+
+def _get_gst_details(
+    party_details, doctype, company, *, update_place_of_supply=False, check_permissions=False
+):
+    """For server code, where the caller has checked permissions"""
     party_details = frappe.parse_json(party_details)
 
     if not (party_details.company_gstin or is_indian_registered_company(frappe._dict(company=company))):
         return {}
+
+    if check_permissions:
+        validate_party_permission(party_details, company)
 
     is_sales_transaction = doctype in SALES_DOCTYPES or doctype == "Payment Entry"
     gst_details = frappe._dict()
@@ -1789,7 +1806,7 @@ def _update_place_of_supply_and_taxes(doc):
     if not doc.get(address_field):
         return
 
-    gst_details = get_gst_details(doc.as_dict(), doc.doctype, doc.company, update_place_of_supply=True)
+    gst_details = _get_gst_details(doc.as_dict(), doc.doctype, doc.company, update_place_of_supply=True)
 
     if gst_details.get("place_of_supply") == doc.place_of_supply:
         return
@@ -2017,7 +2034,7 @@ def reset_gst_details_on_cross_mapping(target_doc, source_doc):
             )
         )
 
-    gst_details = get_gst_details(
+    gst_details = _get_gst_details(
         target_doc.as_dict(),
         target_doc.doctype,
         target_doc.company,
