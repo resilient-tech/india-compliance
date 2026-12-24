@@ -491,7 +491,7 @@ class TestPurchaseReconciliationTool(IntegrationTestCase):
         # frappe suffixes the name when a file left by an aborted run already has it
         self.assertTrue(file.file_name.startswith("Shree_Traders_24AQTPC8950E1ZO"), file.file_name)
 
-    def test_link_options_can_be_searched_by_bill_number(self):
+    def test_link_options_show_bill_number_as_typed(self):
         gst_is = create_gst_inward_supply(bill_no="A&B<1", bill_date="2024-02-10", return_period_2b="022024")
         prt = frappe.get_doc(
             {
