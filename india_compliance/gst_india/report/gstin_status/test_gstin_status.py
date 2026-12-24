@@ -2,7 +2,7 @@
 # For license information, please see license.txt
 
 import frappe
-from frappe.tests import IntegrationTestCase
+from frappe.tests import IntegrationTestCase, change_settings
 
 from india_compliance.gst_india.report.gstin_status.gstin_status import execute
 
@@ -47,6 +47,43 @@ class TestGSTINStatus(IntegrationTestCase):
         self.assertTrue(rows)
         self.assertEqual({"Active"}, {row["status"] for row in rows})
         self.assertIn(self.GSTIN, {row["gstin"] for row in rows})
+
+    @change_settings("Selling Settings", {"cust_master_name": "Naming Series"})
+    @change_settings("Buying Settings", {"supp_master_name": "Naming Series"})
+    def test_gstin_only_on_address_with_naming_series(self):
+        for party_type in ("Customer", "Supplier"):
+            # party
+            field = f"{party_type.lower()}_name"
+            party = frappe.get_doc({"doctype": party_type, field: f"_Test GSTIN Status {party_type}"})
+            party.insert()
+
+            # address
+            frappe.get_doc(
+                {
+                    "doctype": "Address",
+                    "address_title": party.get(field),
+                    "address_type": "Billing",
+                    "address_line1": "Test Address",
+                    "city": "Test City",
+                    "state": "Gujarat",
+                    "pincode": "380015",
+                    "country": "India",
+                    "gstin": self.GSTIN,
+                    "gst_category": "Registered Regular",
+                    "links": [{"link_doctype": party_type, "link_name": party.name}],
+                }
+            ).insert()
+            # an address also fills an unregistered party's GSTIN
+            party.db_set("gstin", None)
+
+            # report
+            for filters in ({}, {"party_type": party_type}):
+                rows = [row for row in self.run_report(**filters) if row["party"] == party.name]
+
+                self.assertEqual(1, len(rows))
+                self.assertEqual(self.GSTIN, rows[0]["gstin"])
+                self.assertEqual(party_type, rows[0]["party_type"])
+                self.assertEqual(party.get(field), rows[0]["party_name"])
 
     def test_invalid_party_type_filter(self):
         with self.assertRaisesRegex(frappe.ValidationError, "Party Type must be either"):
