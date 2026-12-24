@@ -17,8 +17,9 @@ from erpnext.controllers.accounts_controller import (
     get_advance_payment_entries_for_regional,
 )
 from erpnext.controllers.stock_controller import show_accounting_ledger_preview
+from erpnext.selling.doctype.sales_order.mapper import make_sales_invoice
 from frappe.tests import IntegrationTestCase, change_settings
-from frappe.utils import flt, getdate
+from frappe.utils import add_days, flt, getdate
 
 from india_compliance.gst_india.utils.gstr_1 import DocField as doc
 from india_compliance.gst_india.utils.gstr_1.gstr_1_json_map import GSTR1BooksData
@@ -1457,6 +1458,16 @@ class TestMultiCurrencyReconciliation(LedgerNetMixin, IntegrationTestCase):
         self.assertEqual(flt(row["allocated_amount"], 2), 100.0)
         self.assertEqual(flt(row["gst_allocated"], 2), 18.0)
 
+    def test_gst_on_advance_uses_rounded_base_allocation(self):
+        payment_doc = self._fx_payment(paid_amount=10000, exchange_rate=0.608)
+        invoice_doc = self._fx_invoice(payment_doc, conversion_rate=0.608, rate=1001.01)
+
+        # 1,001.01 * 0.608 = 608.614, booked as 608.61, so GST is 54.77 and not 54.78 per account
+        self.assertEqual(self._gst_reversal(payment_doc, invoice_doc), (109.54, 180.16))
+        self.assertEqual(invoice_doc.total_advance, 1181.17)
+        outstanding = frappe.db.get_value("Sales Invoice", invoice_doc.name, "outstanding_amount")
+        self.assertEqual(invoice_doc.outstanding_amount, outstanding)
+
     # ---- builders ----
 
     def _gst_reversal(self, payment_doc, invoice_doc):
@@ -1520,7 +1531,7 @@ class TestMultiCurrencyReconciliation(LedgerNetMixin, IntegrationTestCase):
         self.assertEqual(len(booked), 1, "only erpnext's own, none for the GST slice")
         self.assertEqual(flt(booked[0].credit - booked[0].debit, 2), exchange_gain_loss)
 
-    def _fx_payment(self, inclusive=False):
+    def _fx_payment(self, inclusive=False, paid_amount=5, exchange_rate=FX_RATE):
         # paid 5 USD (inclusive: 5.9 USD) @ FX_RATE -> base 500 + 90 GST INR.
         payment_doc = create_transaction(
             doctype="Payment Entry",
@@ -1532,7 +1543,7 @@ class TestMultiCurrencyReconciliation(LedgerNetMixin, IntegrationTestCase):
             customer_address=f"{self._usd_customer()}-Billing",
             paid_from=self._usd_debtors(),  # USD account -> transaction currency USD
             paid_to="Cash - _TIRC",  # INR (company currency)
-            paid_amount=5.9 if inclusive else 5,
+            paid_amount=5.9 if inclusive else paid_amount,
             is_in_state=1,
             do_not_save=True,
         )
@@ -1542,16 +1553,16 @@ class TestMultiCurrencyReconciliation(LedgerNetMixin, IntegrationTestCase):
 
         payment_doc.setup_party_account_field()
         payment_doc.set_missing_values()  # fills paid_from_account_currency = USD
-        payment_doc.source_exchange_rate = FX_RATE  # set before set_exchange_rate so it is kept
+        payment_doc.source_exchange_rate = exchange_rate  # set before set_exchange_rate so it is kept
         payment_doc.set_exchange_rate()  # target rate -> 1 (paid_to is INR)
         # base_paid_amount is only computed during validate; derive received (INR) directly
-        payment_doc.received_amount = payment_doc.paid_amount * FX_RATE
+        payment_doc.received_amount = payment_doc.paid_amount * exchange_rate
         payment_doc.save()
         payment_doc.submit()
 
         return payment_doc
 
-    def _fx_invoice(self, advance_payment=None, conversion_rate=FX_RATE):
+    def _fx_invoice(self, advance_payment=None, conversion_rate=FX_RATE, rate=1):
         # net 1 USD @ FX_RATE -> base 100 INR + 18% GST, booked on the USD receivable
         invoice_doc = create_transaction(
             doctype="Sales Invoice",
@@ -1560,7 +1571,7 @@ class TestMultiCurrencyReconciliation(LedgerNetMixin, IntegrationTestCase):
             conversion_rate=conversion_rate,
             debit_to=self._usd_debtors(),
             is_in_state=1,
-            rate=1,
+            rate=rate,
             do_not_save=True,
         )
         invoice_doc.save()
@@ -1588,36 +1599,241 @@ class TestMultiCurrencyReconciliation(LedgerNetMixin, IntegrationTestCase):
         )
 
     def _usd_customer(self):
-        name = "_Test Registered Customer FX"
-        if not frappe.db.exists("Customer", name):
-            frappe.get_doc(
-                {
-                    "doctype": "Customer",
-                    "customer_name": name,
-                    "customer_type": "Company",
-                    "gstin": "24AANCA4892J1Z8",
-                    "gst_category": "Registered Regular",
-                    "default_currency": "USD",
-                }
-            ).insert()
+        return create_registered_customer("_Test Registered Customer FX", currency="USD")
 
-        address = f"{name}-Billing"
-        if not frappe.db.exists("Address", address):
-            frappe.get_doc(
-                {
-                    "doctype": "Address",
-                    "address_title": name,
-                    "address_type": "Billing",
-                    "address_line1": "Test Address - FX",
-                    "city": "Test City",
-                    "state": "Gujarat",
-                    "pincode": "380015",
-                    "country": "India",
-                    "gstin": "24AANCA4892J1Z8",
-                    "gst_category": "Registered Regular",
-                    "is_primary_address": 1,
-                    "links": [{"link_doctype": "Customer", "link_name": name}],
-                }
-            ).insert()
 
-        return name
+def create_registered_customer(name, currency="INR"):
+    if not frappe.db.exists("Customer", name):
+        frappe.get_doc(
+            {
+                "doctype": "Customer",
+                "customer_name": name,
+                "customer_type": "Company",
+                "gstin": "24AANCA4892J1Z8",
+                "gst_category": "Registered Regular",
+                "default_currency": currency,
+            }
+        ).insert()
+
+    address = f"{name}-Billing"
+    if not frappe.db.exists("Address", address):
+        frappe.get_doc(
+            {
+                "doctype": "Address",
+                "address_title": name,
+                "address_type": "Billing",
+                "address_line1": "Test Address",
+                "city": "Test City",
+                "state": "Gujarat",
+                "pincode": "380015",
+                "country": "India",
+                "gstin": "24AANCA4892J1Z8",
+                "gst_category": "Registered Regular",
+                "is_primary_address": 1,
+                "links": [{"link_doctype": "Customer", "link_name": name}],
+            }
+        ).insert()
+
+    return name
+
+
+class TestGetAdvancesReceived(LedgerNetMixin, IntegrationTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.addClassCleanup(frappe.db.rollback)
+
+    def setUp(self):
+        # advances left by one test would be allocated in the next
+        frappe.db.savepoint("before_get_advances")
+        self.addCleanup(frappe.db.rollback, save_point="before_get_advances")
+
+        self.customer = create_registered_customer("_Test Registered Customer Advance")
+
+    def test_allocation_leaves_room_for_gst(self):
+        for inclusive in (False, True):
+            for automatic in (0, 1):
+                with self.subTest(inclusive=inclusive, automatic=automatic):
+                    self._assert_invoice_settled_by_advance(inclusive, automatic)
+
+    def _assert_invoice_settled_by_advance(self, inclusive, automatic):
+        # advance 1,00,000 + 18,000 GST, invoice 60,000 + 10,800 GST
+        payment_doc = self._advance(118000 if inclusive else 100000, inclusive=inclusive)
+        invoice_doc = self._invoice(60000, allocate_advances_automatically=automatic)
+
+        if not automatic:
+            invoice_doc.set_advances()
+
+        # saving again must not reduce the allocation further
+        for _save in range(2):
+            invoice_doc.save()
+            self.assertEqual([row.allocated_amount for row in invoice_doc.advances], [60000])
+            self.assertEqual(invoice_doc.total_advance, 70800)
+            self.assertEqual(invoice_doc.outstanding_amount, 0)
+
+        invoice_doc.submit()
+        invoice_doc.reload()
+        payment_doc.reload()
+
+        self.assertEqual(invoice_doc.outstanding_amount, 0)
+        self.assertEqual(invoice_doc.status, "Paid")
+        self.assertEqual(payment_doc.unallocated_amount, 40000)
+        self.assertEqual(
+            self._gl_net_by_account(payment_doc),
+            {
+                "Cash - _TIRC": 118000,
+                "Debtors - _TIRC": -110800,  # 1,00,000 advance + 10,800 GST reversed
+                "Output Tax CGST - _TIRC": -3600,  # 9,000 - 5,400 reversed
+                "Output Tax SGST - _TIRC": -3600,
+            },
+        )
+
+        # nothing left for the next subtest
+        invoice_doc.cancel()
+        payment_doc.reload()
+        payment_doc.cancel()
+
+    def test_advance_smaller_than_invoice(self):
+        self._advance(10000)
+        invoice_doc = self._invoice(60000)
+        invoice_doc.set_advances()
+        invoice_doc.submit()
+
+        self.assertEqual(invoice_doc.advances[0].allocated_amount, 10000)
+        self.assertEqual(invoice_doc.outstanding_amount, 59000)
+        self.assertEqual(self._outstanding(invoice_doc), 59000)
+
+    def test_open_amount_less_than_gst_on_advance(self):
+        # 1,180 - (990 + 178.20) = 11.80
+        self._advance(990)
+        invoice_doc = self._invoice(1000)
+        invoice_doc.set_advances()
+        invoice_doc.submit()
+
+        self.assertEqual(invoice_doc.advances[0].allocated_amount, 990)
+        self.assertEqual(invoice_doc.outstanding_amount, 11.8)
+        self.assertEqual(self._outstanding(invoice_doc), 11.8)
+
+    def test_balance_flows_to_later_advances(self):
+        first = self._advance(500, days_ago=3)
+        without_gst = self._advance(118, days_ago=2, with_gst=False)
+        last = self._advance(500, days_ago=1)
+
+        invoice_doc = self._invoice(1000)
+        invoice_doc.set_advances()
+
+        # 1,180 = (500 + 90) + 118 + (400 + 72)
+        self.assertEqual(
+            {row.reference_name: row.allocated_amount for row in invoice_doc.advances},
+            {first.name: 500, without_gst.name: 118, last.name: 400},
+        )
+
+        invoice_doc.submit()
+        self.assertEqual(invoice_doc.total_advance, 1180)
+        self.assertEqual(self._outstanding(invoice_doc), 0)
+
+    def test_write_off_is_not_covered_by_advances(self):
+        self._advance(5000)
+        invoice_doc = self._invoice(1000)
+        invoice_doc.update({"write_off_amount": 118, "base_write_off_amount": 118})
+        invoice_doc.set_advances()
+
+        # 1,180 - 118 = 900 + 162
+        self.assertEqual(invoice_doc.advances[0].allocated_amount, 900)
+
+    def test_gst_rounded_for_each_account(self):
+        self._advance(5000)
+
+        # 18% of these rates is not the sum of 9% CGST and 9% SGST, each rounded
+        for rate in (1.03, 1.3, 84.75):
+            with self.subTest(rate=rate):
+                invoice_doc = self._invoice(rate, disable_rounded_total=1)
+                invoice_doc.set_advances()
+                invoice_doc.submit()
+
+                self.assertEqual(invoice_doc.advances[0].allocated_amount, rate)
+                self.assertEqual(invoice_doc.outstanding_amount, 0)
+                self.assertEqual(self._outstanding(invoice_doc), 0)
+
+    def test_foreign_currency_invoice(self):
+        # INR receivable, so the advance is allocated in INR
+        self._advance(500)
+        invoice_doc = self._invoice(1, currency="USD", conversion_rate=FX_RATE)
+        invoice_doc.set_advances()
+        invoice_doc.submit()
+
+        self.assertEqual(invoice_doc.advances[0].allocated_amount, 100)
+        self.assertEqual(invoice_doc.total_advance, 118)
+        self.assertEqual(self._outstanding(invoice_doc), 0)
+
+    def test_amount_entered_by_user_is_not_changed(self):
+        self._advance(5000)
+        invoice_doc = self._invoice(1000)
+        invoice_doc.set_advances()
+        invoice_doc.advances[0].allocated_amount = 1100
+
+        self.assertRaisesRegex(frappe.ValidationError, "Allocated amount with taxes", invoice_doc.save)
+        self.assertEqual(invoice_doc.advances[0].allocated_amount, 1100)
+
+    def test_invoice_from_sales_order(self):
+        order = create_transaction(
+            doctype="Sales Order", customer=self.customer, is_in_state=1, rate=1000, qty=1
+        )
+        payment_doc = self._advance(
+            1500,
+            references=[
+                {"reference_doctype": "Sales Order", "reference_name": order.name, "allocated_amount": 600}
+            ],
+        )
+
+        invoice_doc = make_sales_invoice(order.name)
+        invoice_doc.allocate_advances_automatically = 1
+        invoice_doc.save()
+
+        # one payment gives two rows: against the order and unallocated
+        self.assertEqual(
+            [(row.reference_name, row.advance_amount, row.allocated_amount) for row in invoice_doc.advances],
+            [(payment_doc.name, 600, 600), (payment_doc.name, 900, 400)],
+        )
+        invoice_doc.submit()
+        self.assertEqual(self._outstanding(invoice_doc), 0)
+
+    def _advance(self, paid_amount, days_ago=0, with_gst=True, inclusive=False, references=None):
+        payment_doc = create_transaction(
+            doctype="Payment Entry",
+            payment_type="Receive",
+            mode_of_payment="Cash",
+            posting_date=add_days(getdate(), -days_ago),
+            company_address="_Test Indian Registered Company-Billing",
+            party_type="Customer",
+            party=self.customer,
+            customer_address=f"{self.customer}-Billing",
+            paid_to="Cash - _TIRC",
+            paid_amount=paid_amount,
+            references=references or [],
+            is_in_state=with_gst,
+            do_not_save=True,
+        )
+        for tax in payment_doc.taxes:
+            tax.included_in_paid_amount = inclusive
+
+        payment_doc.setup_party_account_field()
+        payment_doc.set_missing_values()
+        payment_doc.set_exchange_rate()
+        payment_doc.received_amount = payment_doc.paid_amount
+        payment_doc.submit()
+
+        return payment_doc
+
+    def _invoice(self, rate, **data):
+        return create_transaction(
+            doctype="Sales Invoice",
+            customer=self.customer,
+            is_in_state=1,
+            rate=rate,
+            do_not_submit=True,
+            **data,
+        )
+
+    def _outstanding(self, invoice_doc):
+        return frappe.db.get_value("Sales Invoice", invoice_doc.name, "outstanding_amount")
