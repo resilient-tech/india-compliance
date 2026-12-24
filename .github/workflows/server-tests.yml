@@ -116,7 +116,7 @@ jobs:
           MARIADB_ROOT_PASSWORD: "travis"
         ports:
           - 3306:3306
-        options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
+        options: --tmpfs /var/lib/mysql:rw,size=2g --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
 
     steps:
       - name: Clone
@@ -182,8 +182,9 @@ jobs:
       - name: Run Tests
         run: |
           cd ~/frappe-bench/
-          bench --site test_site run-parallel-tests --app ${{ env.APP_NAME }} --with-coverage \
-            --total-builds ${{ strategy.job-total }} --build-number ${{ matrix.container }}
+          # no --lightmode: it skips before_tests, which creates the test records
+          bench --site test_site run-tests --app ${{ env.APP_NAME }} --coverage \
+            --workers 3 --shard ${{ matrix.container }}/${{ strategy.job-total }} --retries 1
         env:
           TYPE: server
 
