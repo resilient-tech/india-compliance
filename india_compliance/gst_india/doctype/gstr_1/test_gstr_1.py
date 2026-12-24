@@ -1,7 +1,7 @@
 # Copyright (c) 2024, Resilient Tech and Contributors
 # See license.txt
 
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 import frappe
 from erpnext.controllers.sales_and_purchase_return import make_return_doc
@@ -411,14 +411,19 @@ class TestGSTR1(IntegrationTestCase):
                 **kwargs,
             )
 
-        # page actions
-        for action in ("reset_gstr1", "proceed_to_file_gstr1", "file_gstr1", "get_amendment_data"):
+        # page actions, with the arguments the page sends
+        for action, kwargs in {
+            "reset_gstr1": {"is_nil_return": "false", "force": "false"},
+            "proceed_to_file_gstr1": {"is_nil_return": "false", "force": "false"},
+            "file_gstr1": {"pan": "AAAAA0000A", "otp": "000000", "force": "false"},
+            "get_amendment_data": {},
+        }.items():
             with (
                 self.subTest(action=action),
-                patch.object(GSTReturnLog, action, return_value=None) as method,
+                patch.object(GSTReturnLog, action, autospec=True, return_value=None) as method,
             ):
-                perform(action, force="0")
-                method.assert_called_once_with(force="0")
+                perform(action, **kwargs)
+                method.assert_called_once_with(ANY, **kwargs)
 
         # upload
         books = {"b2b": []}
@@ -426,11 +431,12 @@ class TestGSTR1(IntegrationTestCase):
             patch(
                 "india_compliance.gst_india.doctype.gstr_1.gstr_1_export.get_gstr_1_json",
                 return_value={"data": books},
-            ),
-            patch.object(GSTReturnLog, "upload_gstr1", return_value=None) as upload,
+            ) as get_json,
+            patch.object(GSTReturnLog, "upload_gstr1", autospec=True, return_value=None) as upload,
         ):
-            perform("upload_gstr1", force="0")
-            upload.assert_called_once_with(force="0", json_data=books)
+            perform("upload_gstr1", force="false")
+            self.assertTrue(get_json.call_args.kwargs["delete_missing"])
+            upload.assert_called_once_with(ANY, force="false", json_data=books)
 
         # unknown action
         for action in ("submit_gstr1", "get_return_status"):
