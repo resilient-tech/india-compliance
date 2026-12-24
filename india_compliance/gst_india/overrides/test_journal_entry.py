@@ -158,6 +158,20 @@ class TestJournalEntry(IntegrationTestCase):
             2,
         )
 
+    def test_invoice_linked_only_on_a_non_gst_row_cannot_be_cancelled(self):
+        """An ITC entry linking the invoice only on its non-GST row lets the invoice be cancelled."""
+        invoice = create_purchase_invoice(is_in_state=1)
+        reversal = create_itc_reversal_journal_entry(
+            tax_amount=9, company_gstin=invoice.company_gstin, do_not_submit=True
+        )
+        reversal.accounts[0].reference_type = "Purchase Invoice"
+        reversal.accounts[0].reference_name = invoice.name
+        reversal.submit()
+
+        self.assertRaisesRegex(
+            frappe.ValidationError, f"Cancel ITC Journal Entry {reversal.name}", invoice.cancel
+        )
+
     def test_itc_journal_entry_rejects_invalid_invoice_links(self):
         """An ITC entry can link a draft invoice, a return or an invoice of another GSTIN."""
         draft = create_purchase_invoice(is_in_state=1, do_not_submit=True)
