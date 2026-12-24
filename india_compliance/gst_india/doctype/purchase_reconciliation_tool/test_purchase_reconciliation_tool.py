@@ -6,14 +6,9 @@ import json
 from unittest.mock import patch
 
 import frappe
-<<<<<<< HEAD
+from frappe.core.doctype.communication.email import make
 from frappe.test_runner import make_test_objects
 from frappe.tests.utils import FrappeTestCase, change_settings
-=======
-from frappe.core.doctype.communication.email import make
-from frappe.tests import IntegrationTestCase, change_settings
-from frappe.tests.utils import make_test_objects
->>>>>>> add1753 (fix(purchase-reconciliation): save the supplier Excel like other export files)
 from frappe.utils import formatdate, getdate
 
 from india_compliance.gst_india.doctype.bill_of_entry.bill_of_entry import (
