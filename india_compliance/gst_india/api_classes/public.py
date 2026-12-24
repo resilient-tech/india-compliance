@@ -1,18 +1,13 @@
-from typing import ClassVar
-
 import frappe
 from frappe import _
 
+from india_compliance.exceptions import GSTINNotFoundError
 from india_compliance.gst_india.api_classes.base import BaseAPI
 
 
 class PublicAPI(BaseAPI):
     API_NAME = "GST Public"
-    BASE_PATH = "commonapi"
-    IGNORED_ERROR_CODES: ClassVar[dict] = {
-        "RET13510": "no_docs_found",
-        "FO8000": "no_docs_found",
-    }
+    BASE_PATH = "gst/gstin"
 
     def setup(self, doc=None):
         if self.sandbox_mode:
@@ -24,37 +19,23 @@ class PublicAPI(BaseAPI):
                 reference_name=doc.name,
             )
 
-        self.default_headers.update({"requestid": self.generate_request_id()})
-
     def get_gstin_info(self, gstin):
-        self.gstin = gstin
-        response = self.get("search", params={"action": "TP", "gstin": gstin})
-        if self.sandbox_mode:
-            response.update(
-                {
-                    "tradeNam": "Resilient Tech",
-                    "lgnm": "Resilient Tech",
-                }
-            )
-
-        return response
+        try:
+            return self.get(gstin).data
+        except GSTINNotFoundError:
+            return frappe._dict(gstin=gstin, status="Invalid")
 
     def get_returns_info(self, gstin, fy):
-        return self.get("returns", params={"action": "RETTRACK", "gstin": gstin, "fy": fy})
+        filed_returns = self.get(f"{gstin}/returns", params={"financial_year": fy}).data
 
-    def is_ignored_error(self, response_json):
-        error_code = response_json.get("errorCode", "").strip()
+        for row in filed_returns:
+            # 2026-03 => 032026
+            row.return_period = "".join(reversed((row.period or "").split("-")))
 
-        if error_code == "FO8000":
-            response_json.update(
-                {
-                    "sts": "Invalid",
-                    "gstin": self.gstin,
-                }
-            )
+        return filed_returns
 
-        if error_code in self.IGNORED_ERROR_CODES:
-            response_json.error_code = error_code
-            return True
+    def handle_api_error(self, error):
+        if error.code == "gstin_not_found":
+            raise GSTINNotFoundError(error.message)
 
-        return False
+        super().handle_api_error(error)

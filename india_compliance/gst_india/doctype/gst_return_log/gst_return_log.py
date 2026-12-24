@@ -3,7 +3,6 @@
 
 import gzip
 import json
-from datetime import datetime
 
 import frappe
 from frappe.model.document import Document
@@ -226,8 +225,8 @@ def process_gstr_1_returns_info(company, gstin, e_filed_list):
 
     # compile gstr-1 returns info
     for info in e_filed_list:
-        if info["rtntype"] == "GSTR1":
-            return_info[f"GSTR1-{info['ret_prd']}-{gstin}"] = info
+        if info["return_type"] == "GSTR1":
+            return_info[f"GSTR1-{info['return_period']}-{gstin}"] = info
 
     # existing logs
     gstr1_logs = frappe._dict(
@@ -245,7 +244,7 @@ def process_gstr_1_returns_info(company, gstin, e_filed_list):
             "return_type": "GSTR1",
             "filing_status": info["status"],
             "acknowledgement_number": info["arn"],
-            "filing_date": datetime.strptime(info["dof"], "%d-%m-%Y").date(),
+            "filing_date": info["filed_on"],
         }
 
         if key in gstr1_logs:
@@ -260,23 +259,23 @@ def process_gstr_1_returns_info(company, gstin, e_filed_list):
                 "doctype": DOCTYPE,
                 "company": company,
                 "gstin": gstin,
-                "return_period": info["ret_prd"],
+                "return_period": info["return_period"],
                 **filing_details,
             }
         ).insert()
 
     # lock even on an unchanged log: filing through the app stores the ARN before this sync
-    filed_periods = [info["ret_prd"] for info in return_info.values() if info["status"] == "Filed"]
+    filed_periods = [info["return_period"] for info in return_info.values() if info["status"] == "Filed"]
     if filed_periods:
         update_gstr_1_filed_upto(gstin, max(filed_periods, key=period_sort_key))
 
 
 def process_gstr_3b_returns_info(company, gstin, e_filed_list):
     for info in e_filed_list:
-        if info["rtntype"] != "GSTR3B" or info["status"] != "Filed":
+        if info["return_type"] != "GSTR3B" or info["status"] != "Filed":
             continue
 
-        log_name = f"GSTR3B-{info['ret_prd']}-{gstin}"
+        log_name = f"GSTR3B-{info['return_period']}-{gstin}"
         if frappe.db.exists("GST Return Log", log_name):
             gstr3b_log = frappe.get_doc("GST Return Log", log_name)
         else:
@@ -284,13 +283,13 @@ def process_gstr_3b_returns_info(company, gstin, e_filed_list):
 
         gstr3b_log.update(
             {
-                "return_period": info["ret_prd"],
+                "return_period": info["return_period"],
                 "company": company,
                 "gstin": gstin,
                 "return_type": "GSTR3B",
                 "filing_status": "Filed",
                 "acknowledgement_number": info["arn"],
-                "filing_date": datetime.strptime(info["dof"], "%d-%m-%Y").date(),
+                "filing_date": info["filed_on"],
             }
         )
         gstr3b_log.save(ignore_permissions=True)
