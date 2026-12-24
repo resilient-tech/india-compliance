@@ -579,6 +579,11 @@ Object.assign(india_compliance, {
         }, 0);
     },
 
+    // the filter of a data table reads the HTML of a cell, where "&amp;" would match "amp"
+    escape_cell_text(value) {
+        return cstr(value).replace(/</g, "&lt;");
+    },
+
     get_user_default_json(key) {
         // Read a user default that stores a JSON value (e.g. a saved list of
         // download sections/categories). Returns null when unset or malformed.
