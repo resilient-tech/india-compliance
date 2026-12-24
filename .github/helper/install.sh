@@ -47,19 +47,11 @@ sed -i 's/schedule:/# schedule:/g' Procfile
 sed -i 's/socketio:/# socketio:/g' Procfile
 sed -i 's/redis_socketio:/# redis_socketio:/g' Procfile
 
-<<<<<<< HEAD
-bench get-app erpnext --branch "$BRANCH_TO_CLONE" --resolve-deps
-bench get-app india_compliance "${GITHUB_WORKSPACE}"
-=======
-ERPNEXT_REMOTE=${ERPNEXT_REMOTE:-https://github.com/frappe/erpnext.git}
-ERPNEXT_BRANCH=${ERPNEXT_BRANCH:-$BRANCH_TO_CLONE}
-
-bench get-app "$ERPNEXT_REMOTE" --branch "$ERPNEXT_BRANCH" --resolve-deps --skip-assets
+bench get-app erpnext --branch "$BRANCH_TO_CLONE" --resolve-deps --skip-assets
 bench get-app india_compliance "${GITHUB_WORKSPACE}" --skip-assets
 # printing crashes when this file is missing, and nothing is built here
 mkdir -p sites/assets
 echo '{}' > sites/assets/assets.json
->>>>>>> 1618eee (ci: skip building assets in test setup)
 bench setup requirements --dev
 
 wait $wkpid
