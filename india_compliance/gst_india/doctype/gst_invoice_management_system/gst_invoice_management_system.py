@@ -43,7 +43,11 @@ from india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_re
 from india_compliance.gst_india.doctype.purchase_reconciliation_tool.purchase_reconciliation_utils import (
     unlink_documents as _unlink_documents,
 )
-from india_compliance.gst_india.utils import period_sort_key, validate_gstin_permission
+from india_compliance.gst_india.utils import (
+    period_sort_key,
+    validate_gstin_permission,
+    validate_tool_access,
+)
 from india_compliance.gst_india.utils.exporter import ExcelExporter
 from india_compliance.gst_india.utils.gstin_info import (
     get_latest_3b_filed_period,
@@ -74,7 +78,7 @@ CATEGORY_MAP = {
 class GSTInvoiceManagementSystem(Document):
     @frappe.whitelist()
     def autoreconcile_and_get_data(self):
-        frappe.has_permission("GST Invoice Management System", "write", throw=True)
+        validate_tool_access(self.doctype, self)
 
         filters = frappe._dict(
             {
@@ -153,7 +157,7 @@ class GSTInvoiceManagementSystem(Document):
     def update_action(
         self, invoice_names: str | list, action: str, declared_overrides: str | dict | None = None
     ):
-        frappe.has_permission("GST Invoice Management System", "write", throw=True)
+        validate_tool_access(self.doctype, self)
 
         if action not in ACTION_MAP.values():
             frappe.throw(_("{0} is not an IMS action.").format(frappe.bold(action)))
@@ -202,7 +206,7 @@ class GSTInvoiceManagementSystem(Document):
 
     @frappe.whitelist()
     def get_invoice_details(self, purchase_name: str | None, inward_supply_name: str | None):
-        frappe.has_permission("GST Invoice Management System", "write", throw=True)
+        validate_tool_access(self.doctype, self)
 
         inward_supply_names = [inward_supply_name] if inward_supply_name else None
         purchase_names = [purchase_name] if purchase_name else None
@@ -238,7 +242,7 @@ class GSTInvoiceManagementSystem(Document):
         inward_supply_name: str | None,
         link_doctype: str | None,
     ):
-        frappe.has_permission("GST Invoice Management System", "write", throw=True)
+        validate_tool_access(self.doctype, self)
 
         purchases, inward_supplies = _link_documents(purchase_invoice_name, inward_supply_name, link_doctype)
 
@@ -246,7 +250,7 @@ class GSTInvoiceManagementSystem(Document):
 
     @frappe.whitelist()
     def unlink_documents(self, data: str | list, exclude_from_reconciliation: bool = False):
-        frappe.has_permission("GST Invoice Management System", "write", throw=True)
+        validate_tool_access(self.doctype, self)
 
         purchases, inward_supplies = _unlink_documents(data, exclude_from_reconciliation)
 
@@ -254,7 +258,7 @@ class GSTInvoiceManagementSystem(Document):
 
     @frappe.whitelist()
     def copy_details(self, data: str | list, fields: str | list | None = None):
-        frappe.has_permission("GST Invoice Management System", "write", throw=True)
+        validate_tool_access(self.doctype, self)
 
         copied = _copy_details(data, fields, tool=self.doctype)
 
@@ -267,7 +271,7 @@ class GSTInvoiceManagementSystem(Document):
 
     @frappe.whitelist()
     def get_link_options(self, doctype: str, filters: dict | frappe._dict):
-        frappe.has_permission("GST Invoice Management System", "write", throw=True)
+        validate_tool_access(self.doctype, self)
 
         if isinstance(filters, dict):
             filters = frappe._dict(filters)
@@ -275,7 +279,10 @@ class GSTInvoiceManagementSystem(Document):
         PI = frappe.qb.DocType("Purchase Invoice")
         query = (
             PurchaseInvoice()
-            .get_query(additional_fields=["gst_category", "is_return"])
+            .get_query(
+                filters=frappe._dict(company=self.company),
+                additional_fields=["gst_category", "is_return"],
+            )
             .where(PI.supplier_gstin.like(f"%{filters.supplier_gstin}%"))
         )
 

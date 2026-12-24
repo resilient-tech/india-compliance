@@ -25,6 +25,7 @@ from india_compliance.gst_india.utils import (
     get_period,
     period_sort_key,
     period_to_date,
+    validate_company_access,
     validate_company_gstin_access,
     validate_gstin_permission,
 )
@@ -83,6 +84,9 @@ class GSTR1(Document):
         only_books_data: bool = False,
         message: str | None = None,
     ):
+        validate_company_access(self.company, "GST Return Log")
+        validate_company_gstin_access(self.company_gstin, "GST Return Log")
+
         period = get_period(self.month_or_quarter, self.year)
         log_name = f"GSTR1-{period}-{self.company_gstin}"
 
@@ -317,6 +321,8 @@ def get_journal_entries(month_or_quarter: str, year: str, company: str, filing_p
     if not frappe.has_permission("Journal Entry", "create"):
         return
 
+    validate_company_access(company, "Journal Entry")
+
     from_date, to_date = get_gstr_1_from_and_to_date(month_or_quarter, year, filing_preference)
 
     gst_accounts = list(get_gst_accounts_by_type(company, "Sales Reverse Charge", throw=False).values())
@@ -338,6 +344,7 @@ def get_journal_entries(month_or_quarter: str, year: str, company: str, filing_p
             Case().when(net_amount > 0, net_amount).else_(0).as_("debit_in_account_currency"),
             Case().when(net_amount < 0, net_amount * -1).else_(0).as_("credit_in_account_currency"),
         )
+        .where(sales_invoice.company == company)
         .where(sales_invoice.is_reverse_charge == 1)
         .where(Date(sales_invoice.posting_date).between(getdate(from_date), getdate(to_date)))
         .where(IfNull(sales_invoice_taxes.gst_tax_type, "") != "")
@@ -363,6 +370,8 @@ def get_gst_and_round_off_accounts(month_or_quarter: str, year: str, company: st
     """
     if not frappe.has_permission("Journal Entry", "create"):
         return
+
+    validate_company_access(company, "Journal Entry")
 
     _, to_date = get_gstr_1_from_and_to_date(month_or_quarter, year, filing_preference)
 

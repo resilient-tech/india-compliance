@@ -327,6 +327,17 @@ def validate_company_gstin_access(company_gstin, doctype="GST Inward Supply"):
     validate_company_access(company, doctype)
 
 
+def validate_tool_access(doctype, tool, perm="write"):
+    """Throw unless the user may use the tool for the Company and GSTIN selected in it."""
+    frappe.has_permission(doctype, perm, throw=True)
+
+    if not tool.company and not tool.company_gstin:
+        frappe.throw(_("Please select a Company or Company GSTIN"))
+
+    validate_company_access(tool.company)
+    validate_company_gstin_access(tool.company_gstin)
+
+
 def validate_gstin_permission(fn=None, *, doctype=None):
     """Whitelist decorator gating a method on its company_gstin / gstin argument.
     Place below @frappe.whitelist() and above @otp_handler.

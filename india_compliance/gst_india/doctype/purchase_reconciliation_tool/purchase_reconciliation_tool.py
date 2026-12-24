@@ -50,6 +50,7 @@ from india_compliance.gst_india.utils import (
     period_to_date,
     validate_company_gstin_access,
     validate_gstin_permission,
+    validate_tool_access,
 )
 from india_compliance.gst_india.utils.exporter import COLOR_PALLATE, ExcelExporter
 from india_compliance.gst_india.utils.gstin_info import (
@@ -103,7 +104,7 @@ class PurchaseReconciliationTool(Document):
 
     @frappe.whitelist()
     def reconcile_and_generate_data(self):
-        frappe.has_permission("Purchase Reconciliation Tool", "write", throw=True)
+        validate_tool_access(self.doctype, self)
 
         # reconcile purchases and inward supplies
         if frappe.flags.in_install or frappe.flags.in_migrate:
@@ -286,7 +287,7 @@ class PurchaseReconciliationTool(Document):
 
     @frappe.whitelist()
     def get_invoice_details(self, purchase_name: str | None, inward_supply_name: str | None):
-        frappe.has_permission("Purchase Reconciliation Tool", "write", throw=True)
+        validate_tool_access(self.doctype, self)
 
         return self.ReconciledData.get_manually_matched_data(purchase_name, inward_supply_name)
 
@@ -297,7 +298,7 @@ class PurchaseReconciliationTool(Document):
         inward_supply_name: str | None,
         link_doctype: str | None,
     ):
-        frappe.has_permission("Purchase Reconciliation Tool", "write", throw=True)
+        validate_tool_access(self.doctype, self)
 
         purchases, inward_supplies = _link_documents(purchase_invoice_name, inward_supply_name, link_doctype)
 
@@ -305,7 +306,7 @@ class PurchaseReconciliationTool(Document):
 
     @frappe.whitelist()
     def unlink_documents(self, data: str | list, exclude_from_reconciliation: bool = False):
-        frappe.has_permission("Purchase Reconciliation Tool", "write", throw=True)
+        validate_tool_access(self.doctype, self)
 
         purchases, inward_supplies = _unlink_documents(data, exclude_from_reconciliation)
 
@@ -313,7 +314,7 @@ class PurchaseReconciliationTool(Document):
 
     @frappe.whitelist()
     def copy_details(self, data: str | list, fields: str | list | None = None):
-        frappe.has_permission("Purchase Reconciliation Tool", "write", throw=True)
+        validate_tool_access(self.doctype, self)
 
         copied = _copy_details(data, fields, tool=self.doctype)
 
@@ -326,7 +327,7 @@ class PurchaseReconciliationTool(Document):
 
     @frappe.whitelist()
     def apply_action(self, data: str | dict | frappe._dict | list, action: str):
-        frappe.has_permission("Purchase Reconciliation Tool", "write", throw=True)
+        validate_tool_access(self.doctype, self)
 
         data = frappe.parse_json(data)
         status = STATUS_MAP.get(action)
@@ -368,7 +369,7 @@ class PurchaseReconciliationTool(Document):
 
     @frappe.whitelist()
     def get_link_options(self, doctype: str, filters: dict | frappe._dict):
-        frappe.has_permission("Purchase Reconciliation Tool", "write", throw=True)
+        validate_tool_access(self.doctype, self)
 
         if isinstance(filters, dict):
             filters = frappe._dict(filters)
@@ -634,7 +635,8 @@ def has_missing_2b_documents(date_range, return_type: ReturnType, company_gstin,
 
 @frappe.whitelist()
 def generate_excel_attachment(data: str | list, doc: str | dict | frappe._dict):
-    frappe.has_permission("Purchase Reconciliation Tool", "email", throw=True)
+    doc = frappe._dict(frappe.parse_json(doc))
+    validate_tool_access("Purchase Reconciliation Tool", doc, "email")
 
     build_data = BuildExcel(doc, data, is_supplier_specific=True, email=True)
 
@@ -660,7 +662,8 @@ def generate_excel_attachment(data: str | list, doc: str | dict | frappe._dict):
 def download_excel_report(
     data: str | list, doc: str | dict | frappe._dict, is_supplier_specific: bool = False
 ):
-    frappe.has_permission("Purchase Reconciliation Tool", "export", throw=True)
+    doc = frappe._dict(frappe.parse_json(doc))
+    validate_tool_access("Purchase Reconciliation Tool", doc, "export")
 
     build_data = BuildExcel(doc, data, is_supplier_specific)
     build_data.export_data()
