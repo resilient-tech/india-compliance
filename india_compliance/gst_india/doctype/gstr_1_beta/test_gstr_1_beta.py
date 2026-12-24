@@ -15,19 +15,12 @@ from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
 )
 from india_compliance.gst_india.doctype.gst_settings.gst_settings import GSTSettings
 from india_compliance.gst_india.doctype.gstin.gstin import get_gstr_1_filed_upto
-<<<<<<< HEAD:india_compliance/gst_india/doctype/gstr_1_beta/test_gstr_1_beta.py
-from india_compliance.gst_india.doctype.gstr_1_beta.gstr_1_beta import GSTR1Beta, mark_as_unfiled
-from india_compliance.gst_india.doctype.gstr_1_beta.gstr_1_export import (
-=======
-from india_compliance.gst_india.doctype.gstr_1.gstr_1 import (
-    GSTR1,
-    get_journal_entries,
-    make_journal_entry,
+from india_compliance.gst_india.doctype.gstr_1_beta.gstr_1_beta import (
+    GSTR1Beta,
     mark_as_unfiled,
     perform_gstr1_action,
 )
-from india_compliance.gst_india.doctype.gstr_1.gstr_1_export import (
->>>>>>> 462d3a4 (fix(gstr-1): show a clear message for an unknown action):india_compliance/gst_india/doctype/gstr_1/test_gstr_1.py
+from india_compliance.gst_india.doctype.gstr_1_beta.gstr_1_export import (
     GovExcel,
     _filter_data_by_sections,
     _get_excel_sheet_names,
@@ -380,7 +373,7 @@ class TestGSTR1Beta(FrappeTestCase):
         books = {"b2b": []}
         with (
             patch(
-                "india_compliance.gst_india.doctype.gstr_1.gstr_1_export.get_gstr_1_json",
+                "india_compliance.gst_india.doctype.gstr_1_beta.gstr_1_export.get_gstr_1_json",
                 return_value={"data": books},
             ) as get_json,
             patch.object(GSTReturnLog, "upload_gstr1", autospec=True, return_value=None) as upload,
