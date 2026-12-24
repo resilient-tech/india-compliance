@@ -175,7 +175,7 @@ jobs:
         run: |
           cd ~/frappe-bench/
           # no --lightmode: it skips before_tests, which creates the test records
-          bench --site test_site run-tests --app ${{ env.APP_NAME }} --coverage \
+          bench --site test_site run-tests --app ${{ env.APP_NAME }} ${{ github.event_name == 'push' && '--coverage' || '' }} \
             --workers 3 --shard ${{ matrix.container }}/${{ strategy.job-total }} --retries 1
         env:
           TYPE: server
@@ -185,6 +185,7 @@ jobs:
         run: cat ~/frappe-bench/bench_start.log || true
 
       - name: Upload coverage data
+        if: ${{ github.event_name == 'push' }}
         uses: actions/upload-artifact@v7
         with:
           name: coverage-${{ matrix.container }}
