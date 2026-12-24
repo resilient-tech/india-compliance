@@ -130,7 +130,7 @@ frappe.ui.form.on("ITC Reversal and Reclaim", {
                 frappe.show_alert({ message: __("Report for {0} is ready", [period]), indicator: "green" });
             }
 
-            if (is_current) load_report(frm);
+            if (is_current) load_report(frm, { ignore_running: true });
         });
 
         frappe.realtime.on("itc_reversal_and_reclaim_posting", ({ done, total, ...filters }) => {
@@ -178,7 +178,7 @@ function apply_route_options(frm) {
     return true;
 }
 
-async function load_report(frm) {
+async function load_report(frm, { ignore_running = false } = {}) {
     const { company, company_gstin, month, year, period_basis } = frm.doc;
     frm.doc.__itc_data = null;
     frm.__report = null;
@@ -186,7 +186,14 @@ async function load_report(frm) {
     if (company && company_gstin && month && year && period_basis) {
         const { message } = await frappe.call({
             method: "india_compliance.gst_india.doctype.itc_reversal_and_reclaim.itc_reversal_and_reclaim.get_report",
-            args: { company, company_gstin, month, year, period_basis },
+            args: {
+                company,
+                company_gstin,
+                month,
+                year,
+                period_basis,
+                ignore_running: ignore_running ? 1 : 0,
+            },
         });
         frm.__report = message;
         frm.doc.__itc_data = message.data || null;
