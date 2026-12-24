@@ -164,6 +164,32 @@ class TestITC04Export(FrappeTestCase):
             data = download_itc_04_json(filters)
         self.assertEqual(data["data"]["m2jw"][0]["chnum"], self.se.name)
 
+        # every document of a permitted company, none of another company
+        for allow, value, permitted in (
+            ("Company", self.scr.company, True),
+            ("Supplier", "_Test Registered Composition Supplier", True),
+            ("Company", "_Test Indian Unregistered Company", False),
+        ):
+            with self.subTest(allow=allow, value=value):
+                user_permission = frappe.get_doc(
+                    {"doctype": "User Permission", "user": user.name, "allow": allow, "for_value": value}
+                ).insert(ignore_permissions=True)
+
+                with self.set_user(user.name):
+                    if permitted:
+                        self.assertEqual(download_itc_04_json(filters), data)
+                    else:
+                        self.assertRaises(frappe.PermissionError, download_itc_04_json, filters)
+
+                user_permission.delete(ignore_permissions=True)
+
+        self.assertRaisesRegex(
+            frappe.ValidationError,
+            "Please select Company GSTIN",
+            download_itc_04_json,
+            {**filters, "company_gstin": None},
+        )
+
         # not a role of the report
         user.set("roles", [{"role": "Sales User"}])
         user.save(ignore_permissions=True)
