@@ -509,7 +509,7 @@ def _bulk_update_transporter_in_docs(doctype, docnames, values):
     Bulk update transporter details in the given documents.
     """
 
-    docs_to_update = frappe.get_all(
+    docs_to_update = frappe.get_list(
         doctype,
         filters={
             "name": ("in", docnames),
@@ -975,7 +975,7 @@ def get_valid_and_invalid_e_waybill_log(
 
     e_waybill_map = {
         doc.name: doc.ewaybill
-        for doc in frappe.get_all(doctype, filters={"name": ["in", docs]}, fields=["name", "ewaybill"])
+        for doc in frappe.get_list(doctype, filters={"name": ["in", docs]}, fields=["name", "ewaybill"])
     }
 
     e_waybill_log = {
