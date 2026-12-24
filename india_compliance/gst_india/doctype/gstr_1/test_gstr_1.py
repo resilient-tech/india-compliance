@@ -15,7 +15,17 @@ from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
 )
 from india_compliance.gst_india.doctype.gst_settings.gst_settings import GSTSettings
 from india_compliance.gst_india.doctype.gstin.gstin import get_gstr_1_filed_upto
+<<<<<<< HEAD
 from india_compliance.gst_india.doctype.gstr_1.gstr_1 import GSTR1, mark_as_unfiled
+=======
+from india_compliance.gst_india.doctype.gstr_1.gstr_1 import (
+    GSTR1,
+    get_journal_entries,
+    make_journal_entry,
+    mark_as_unfiled,
+    perform_gstr1_action,
+)
+>>>>>>> 462d3a4 (fix(gstr-1): show a clear message for an unknown action)
 from india_compliance.gst_india.doctype.gstr_1.gstr_1_export import (
     GovExcel,
     _filter_data_by_sections,
@@ -328,6 +338,46 @@ class TestGSTR1(IntegrationTestCase):
 
         mark_as_unfiled(filters, force=False)
         self.assertEqual(get_gstr_1_filed_upto(self.company_gstin), previous_month_end)
+
+    def test_gstr1_actions(self):
+        period = get_period(self.month_or_quarter, self.year)
+        get_gst_return_log(f"GSTR1-{period}-{self.company_gstin}", company=self.company)
+
+        def perform(action, **kwargs):
+            return perform_gstr1_action(
+                action=action,
+                month_or_quarter=self.month_or_quarter,
+                year=self.year,
+                company_gstin=self.company_gstin,
+                cmd="perform_gstr1_action",
+                **kwargs,
+            )
+
+        # page actions
+        for action in ("reset_gstr1", "proceed_to_file_gstr1", "file_gstr1", "get_amendment_data"):
+            with (
+                self.subTest(action=action),
+                patch.object(GSTReturnLog, action, return_value=None) as method,
+            ):
+                perform(action, force="0")
+                method.assert_called_once_with(force="0")
+
+        # upload
+        books = {"b2b": []}
+        with (
+            patch(
+                "india_compliance.gst_india.doctype.gstr_1.gstr_1_export.get_gstr_1_json",
+                return_value={"data": books},
+            ),
+            patch.object(GSTReturnLog, "upload_gstr1", return_value=None) as upload,
+        ):
+            perform("upload_gstr1", force="0")
+            upload.assert_called_once_with(force="0", json_data=books)
+
+        # unknown action
+        for action in ("submit_gstr1", "get_return_status"):
+            with self.subTest(action=action):
+                self.assertRaisesRegex(frappe.ValidationError, "Invalid GSTR-1 action", perform, action)
 
 
 class TestGSTR1APIErrorHandling(IntegrationTestCase):
