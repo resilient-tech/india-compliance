@@ -11,7 +11,7 @@ from pypika.terms import Case
 
 from india_compliance.gst_india.constants import TAX_TYPES
 from india_compliance.gst_india.overrides.transaction import (
-    get_gst_details,
+    _get_gst_details,
     set_gst_tax_type,
 )
 from india_compliance.gst_india.overrides.transaction import (
@@ -20,7 +20,7 @@ from india_compliance.gst_india.overrides.transaction import (
 from india_compliance.gst_india.overrides.transaction import (
     validate_transaction as validate_transaction_for_advance_payment,
 )
-from india_compliance.gst_india.utils import get_all_gst_accounts
+from india_compliance.gst_india.utils import get_all_gst_accounts, validate_party_permission
 
 
 @frappe.whitelist()
@@ -121,6 +121,7 @@ def update_party_details(party_details: str | dict | frappe._dict, doctype: str,
 
     address = get_default_address("Customer", party_details.get("customer"))
     party_details.update(customer_address=address)
+    validate_party_permission(party_details, company)
 
     # update gst details
     if address:
@@ -136,7 +137,7 @@ def update_party_details(party_details: str | dict | frappe._dict, doctype: str,
     # Update address for update
     response = {
         "customer_address": address,  # should be set first as gst_category and gstin is fetched from address
-        **get_gst_details(party_details, doctype, company, update_place_of_supply=True),
+        **_get_gst_details(party_details, doctype, company, update_place_of_supply=True),
     }
 
     return response
