@@ -1,7 +1,7 @@
 """Sales Invoices as GSTR-1 sorts them, and advances: Tables 4, 5, 10, 11 and 17 of GSTR-9."""
 
 import frappe
-from frappe.utils import add_days, add_months
+from frappe.utils import add_days, add_months, getdate
 
 from india_compliance.gst_india.utils.gstr3b.gstr3b_outward_data import GSTR3BOutwardInvoices
 from india_compliance.gst_india.utils.gstr_1.gstr_1_data import GSTR1Invoices
@@ -83,6 +83,8 @@ class Sales:
     def add_sales_document(self, gstr9_row, row, voucher_type):
         """A row of the GSTR-1 query, which names cess `total_cess_amount`."""
         row[ItemField.CESS] = row.total_cess_amount
+        # a sale is returned in the month it is posted
+        row.itc_claim_period = getdate(row.posting_date).strftime("%m%Y")
         self.books.add_document(
             gstr9_row, row, voucher_type, row.invoice_no, row.get("billing_address_gstin"), row.customer_name
         )
