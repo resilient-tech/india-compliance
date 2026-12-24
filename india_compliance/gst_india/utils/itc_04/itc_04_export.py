@@ -1,5 +1,6 @@
 import frappe
 from frappe import _
+from frappe.desk.query_report import get_report_doc
 from frappe.utils import cint, format_date, get_date_str
 
 from india_compliance.gst_india.doctype.gst_return_log.generate_gstr_1 import (
@@ -19,7 +20,8 @@ from india_compliance.gst_india.utils.itc_04.itc_04_json_map import (
 
 @frappe.whitelist()
 def download_itc_04_json(filters: str | dict | frappe._dict):
-    frappe.has_permission("GST Job Work Stock Movement", "export", throw=True)
+    # whoever can open the report can download its JSON
+    get_report_doc("GST Job Work Stock Movement")
 
     filters = frappe.parse_json(filters)
     company_gstin = filters.get("company_gstin")
