@@ -215,6 +215,9 @@ class Worksheet:
                 cell = self.ws.cell(row=self.row_dimension, column=idx)
                 self.apply_format(row=self.row_dimension, column=idx, **kwargs)
                 cell.value = val
+                # saved text starting with "=" stays text; only the total row is meant as formulas
+                if isinstance(val, str) and cell.data_type == "f" and not kwargs.get("is_total"):
+                    cell.data_type = "s"
 
             self.row_dimension += 1
 
