@@ -29,7 +29,6 @@ from frappe.desk.form.load import run_onload
 from frappe.model.mapper import get_mapped_doc
 from frappe.tests import IntegrationTestCase, change_settings
 from frappe.utils import add_days, add_to_date, flt, getdate, now_datetime, today
-from parameterized import parameterized_class
 
 from india_compliance.gst_india.constants import (
     GST_TAX_TYPES,
@@ -74,22 +73,9 @@ from india_compliance.income_tax_india.overrides.test_tax_withholding_category i
 from india_compliance.patches.post_install import set_out_of_scope_of_gst
 
 
-@parameterized_class(
-    ("doctype",),
-    [
-        ("Purchase Order",),
-        ("Purchase Receipt",),
-        ("Purchase Invoice",),
-        ("Supplier Quotation",),
-        ("Quotation",),
-        ("Sales Order",),
-        ("Delivery Note",),
-        ("Sales Invoice",),
-        # TODO: Fix in ERPNext
-        # ("POS Invoice"),
-    ],
-)
-class TestTransaction(IntegrationTestCase):
+# Each doctype runs these from its own test_transaction_<doctype>.py, so that parallel workers can share the load
+# TODO: add POS Invoice once fixed in ERPNext
+class TransactionTestMixin:
     @classmethod
     def setUpClass(cls):
         frappe.db.savepoint("before_test_transaction")

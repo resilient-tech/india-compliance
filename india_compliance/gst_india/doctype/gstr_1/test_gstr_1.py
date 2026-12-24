@@ -1,7 +1,7 @@
 # Copyright (c) 2024, Resilient Tech and Contributors
 # See license.txt
 
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 import frappe
 from erpnext.controllers.sales_and_purchase_return import make_return_doc
@@ -21,6 +21,7 @@ from india_compliance.gst_india.doctype.gstr_1.gstr_1 import (
     get_journal_entries,
     make_journal_entry,
     mark_as_unfiled,
+    perform_gstr1_action,
 )
 from india_compliance.gst_india.doctype.gstr_1.gstr_1_export import (
     GovExcel,
@@ -395,6 +396,52 @@ class TestGSTR1(IntegrationTestCase):
 
         mark_as_unfiled(filters, force=False)
         self.assertEqual(get_gstr_1_filed_upto(self.company_gstin), previous_month_end)
+
+    def test_gstr1_actions(self):
+        period = get_period(self.month_or_quarter, self.year)
+        get_gst_return_log(f"GSTR1-{period}-{self.company_gstin}", company=self.company)
+
+        def perform(action, **kwargs):
+            return perform_gstr1_action(
+                action=action,
+                month_or_quarter=self.month_or_quarter,
+                year=self.year,
+                company_gstin=self.company_gstin,
+                cmd="perform_gstr1_action",
+                **kwargs,
+            )
+
+        # page actions, with the arguments the page sends
+        for action, kwargs in {
+            "reset_gstr1": {"is_nil_return": "false", "force": "false"},
+            "proceed_to_file_gstr1": {"is_nil_return": "false", "force": "false"},
+            "file_gstr1": {"pan": "AAAAA0000A", "otp": "000000", "force": "false"},
+            "get_amendment_data": {},
+        }.items():
+            with (
+                self.subTest(action=action),
+                patch.object(GSTReturnLog, action, autospec=True, return_value=None) as method,
+            ):
+                perform(action, **kwargs)
+                method.assert_called_once_with(ANY, **kwargs)
+
+        # upload
+        books = {"b2b": []}
+        with (
+            patch(
+                "india_compliance.gst_india.doctype.gstr_1.gstr_1_export.get_gstr_1_json",
+                return_value={"data": books},
+            ) as get_json,
+            patch.object(GSTReturnLog, "upload_gstr1", autospec=True, return_value=None) as upload,
+        ):
+            perform("upload_gstr1", force="false")
+            self.assertTrue(get_json.call_args.kwargs["delete_missing"])
+            upload.assert_called_once_with(ANY, force="false", json_data=books)
+
+        # unknown action
+        for action in ("submit_gstr1", "get_return_status"):
+            with self.subTest(action=action):
+                self.assertRaisesRegex(frappe.ValidationError, "Invalid GSTR-1 action", perform, action)
 
 
 class TestGSTR1APIErrorHandling(IntegrationTestCase):
