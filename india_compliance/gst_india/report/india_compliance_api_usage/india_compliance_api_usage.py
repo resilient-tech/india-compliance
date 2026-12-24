@@ -1,11 +1,17 @@
 # Copyright (c) 2025, Resilient Tech and contributors
 # For license information, please see license.txt
 
+import re
+from collections import Counter
+
 import frappe
 from frappe import _
-from frappe.query_builder.functions import Count, Date, Replace
+from frappe.query_builder.functions import Count, Date
 
+from india_compliance.gst_india.api_classes.api_url import API_URL, FALLBACK_API_URL
 from india_compliance.gst_india.api_classes.base import BASE_URL
+
+GSTIN_IN_URL_REGEX = re.compile("(?<=/gst/gstin/)[^/]+")
 
 
 def execute(filters: dict | None = None):
@@ -108,15 +114,23 @@ class IndiaComplianceAPIUsageReport:
 
         query = (
             self._get_api_requests_query(integration_requests)
-            .select(
-                # Replace base url for all API endpoints
-                Replace(integration_requests.url, BASE_URL, "").as_("endpoint"),
-                Count("*").as_("api_requests_count"),
-            )
+            .select(integration_requests.url, Count("*"))
             .groupby(integration_requests.url)
         )
 
-        return query.run(as_dict=True)
+        api_requests_count = Counter()
+        for url, count in query.run():
+            endpoint = url or ""
+            # fallback address starts with the old one, so it goes first
+            for api_url in (API_URL, FALLBACK_API_URL, BASE_URL):
+                endpoint = endpoint.removeprefix(api_url)
+
+            api_requests_count[GSTIN_IN_URL_REGEX.sub("{gstin}", endpoint)] += count
+
+        return [
+            {"endpoint": endpoint, "api_requests_count": count}
+            for endpoint, count in api_requests_count.items()
+        ]
 
     def _get_data_by_date(self):
         integration_requests = frappe.qb.DocType("Integration Request")

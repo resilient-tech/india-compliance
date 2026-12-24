@@ -15,7 +15,7 @@ from frappe.tests import IntegrationTestCase, change_settings
 from frappe.utils import get_system_timezone
 
 from india_compliance.exceptions import OTPRequestedError
-from india_compliance.gst_india.api_classes.base import BASE_URL
+from india_compliance.gst_india.api_classes.api_url import API_URL
 from india_compliance.gst_india.api_classes.taxpayer_base import TaxpayerBaseAPI
 from india_compliance.gst_india.utils.cryptography import aes_encrypt_data
 from india_compliance.gst_india.utils.gstr_utils import authenticate_otp, auto_refresh_authtoken
@@ -23,7 +23,7 @@ from india_compliance.gst_india.utils.gstr_utils import authenticate_otp, auto_r
 GSTIN = "24AAQCA8719H1ZC"
 APP_KEY = "a" * 32
 SESSION_KEY = "s" * 32
-AUTHENTICATE_URL = f"{BASE_URL}/standard/gstn_/authenticate"
+AUTHENTICATE_URL = f"{API_URL}/gst/gov/gstn/authenticate"
 LOGIN_TIME = datetime.datetime(2026, 12, 10, 10, 0)
 
 # portal's API access set to 30 days
@@ -65,8 +65,8 @@ class TestReturnsLogin(IntegrationTestCase):
         self.addCleanup(self.mock.stop)
         self.addCleanup(self.mock.reset)
 
-        self.mock.get(f"{BASE_URL}/get-public-ip", json={"ip": "203.0.113.1"})
-        self.mock.get(f"{BASE_URL}/standard/gstn_/returns", json={"status_cd": 1})
+        self.mock.get(f"{API_URL}/client-ip", json={"success": True, "data": {"ip": "203.0.113.1"}})
+        self.mock.get(f"{API_URL}/gst/gov/gstn/returns", json={"status_cd": 1})
         self.mock.add_callback(responses.POST, AUTHENTICATE_URL, callback=self.reply_to_authenticate)
         self.replies = {"OTPREQUEST": {"status_cd": 1}}
         self.mock_token_reply("AUTHTOKEN", "token-1")
@@ -124,12 +124,12 @@ class TestReturnsLogin(IntegrationTestCase):
                 "message": "Invalid Data Format. Please verify app key and ensure latest public key",
             },
         }
-        self.mock.get(f"{BASE_URL}/static/gstn_public_certificate", json={"message": "new"})
+        self.mock.get(f"{API_URL}/gst/public-keys/gstn", json={"data": {"certificate": "new"}})
 
         # timer: no certificate download, clears the dead token
         self.travel(hours=5, minutes=5)
         auto_refresh_authtoken()
-        self.assertNotIn("gstn_public_certificate", str([call.request.url for call in self.mock.calls]))
+        self.assertNotIn("public-keys", str([call.request.url for call in self.mock.calls]))
         self.assertEqual(self.sent_actions(), ["REFRESHTOKEN"])
         self.assertIsNone(frappe.db.get_value("GST Credential", {"gstin": GSTIN}, "auth_token"))
 

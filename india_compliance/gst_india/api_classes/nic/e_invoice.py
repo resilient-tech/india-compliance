@@ -151,6 +151,7 @@ class EInvoiceAPI(BaseAPI):
 
 class EnrichedEInvoiceAPI(EInvoiceAPI):
     BASE_PATH = "ei/api"
+    USES_OLD_API = True
 
     def setup(self, doc=None, *, company_gstin=None):
         super().setup(doc, company_gstin=company_gstin)
@@ -177,7 +178,7 @@ class EnrichedEInvoiceAPI(EInvoiceAPI):
 
 
 class StandardEInvoiceAPI(EInvoiceAPI):
-    BASE_PATH = "standard/ei/api"
+    BASE_PATH = "gst/gov/irp"
 
     def setup(self, doc=None, *, company_gstin=None):
         super().setup(doc, company_gstin=company_gstin)

@@ -6,6 +6,7 @@ import responses
 from frappe.tests import IntegrationTestCase
 from frappe.utils import getdate
 
+from india_compliance.gst_india.api_classes.api_url import API_URL, FALLBACK_API_URL
 from india_compliance.gst_india.api_classes.base import BASE_URL
 from india_compliance.gst_india.report.india_compliance_api_usage.india_compliance_api_usage import (
     execute,
@@ -59,6 +60,12 @@ class TestIndiaComplianceAPIUsage(EInvoiceTestMixin, IntegrationTestCase):
         # insert
         for service, url, docname in (
             ("India Compliance API", f"{BASE_URL}/test/api-usage", "IC-USAGE-INVOICE"),
+            ("India Compliance API", f"{API_URL}/gst/gstin/24AUTPV8831F1ZZ/usage", "IC-USAGE-INVOICE"),
+            (
+                "India Compliance API",
+                f"{FALLBACK_API_URL}/gst/gstin/24AAUPV7468F1ZW/usage",
+                "IC-USAGE-INVOICE",
+            ),
             ("Other App", "https://api.example.com/payout", "OTHER-APP-INVOICE"),
         ):
             frappe.get_doc(
@@ -72,8 +79,9 @@ class TestIndiaComplianceAPIUsage(EInvoiceTestMixin, IntegrationTestCase):
             ).insert(ignore_permissions=True, ignore_links=True)
 
         # check
-        endpoints = [row["endpoint"] for row in self.run_report("Endpoint")]
-        self.assertIn("/test/api-usage", endpoints)
+        endpoints = {row["endpoint"]: row["api_requests_count"] for row in self.run_report("Endpoint")}
+        self.assertEqual(endpoints["/test/api-usage"], 1)
+        self.assertEqual(endpoints["/gst/gstin/{gstin}/usage"], 2)
         self.assertNotIn("https://api.example.com/payout", endpoints)
 
         documents = [row["reference_docname"] for row in self.run_report("Linked Document")]
@@ -81,4 +89,4 @@ class TestIndiaComplianceAPIUsage(EInvoiceTestMixin, IntegrationTestCase):
         self.assertNotIn("OTHER-APP-INVOICE", documents)
 
         requests_after = sum(row["api_requests_count"] for row in self.run_report("Date"))
-        self.assertEqual(requests_after, requests_before + 1)
+        self.assertEqual(requests_after, requests_before + 3)
