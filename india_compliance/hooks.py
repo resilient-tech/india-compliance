@@ -489,6 +489,7 @@ scheduler_events = {
         "0 3 * * *": [
             "india_compliance.gst_india.doctype.gst_return_export.gst_return_export.delete_export_files",
         ],
+        "0 5 1,15 * *": ["india_compliance.gst_india.api_classes.api_url.recheck_api_url"],
     }
 }
 

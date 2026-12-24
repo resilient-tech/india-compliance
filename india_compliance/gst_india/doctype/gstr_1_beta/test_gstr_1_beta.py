@@ -256,11 +256,11 @@ class TestGSTR1Beta(FrappeTestCase):
             self.company_gstin,
             [
                 {
-                    "rtntype": "GSTR1",
-                    "ret_prd": previous_month_end.strftime("%m%Y"),
+                    "return_type": "GSTR1",
+                    "return_period": previous_month_end.strftime("%m%Y"),
                     "status": "Filed",
                     "arn": "AA2401260000002",
-                    "dof": getdate().strftime("%d-%m-%Y"),
+                    "filed_on": getdate().isoformat(),
                 }
             ],
         )

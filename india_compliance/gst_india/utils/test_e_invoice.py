@@ -17,6 +17,7 @@ from frappe.utils.data import format_date
 from responses import matchers
 
 from india_compliance.exceptions import GSPServerError
+from india_compliance.gst_india.api_classes.api_url import API_URL
 from india_compliance.gst_india.api_classes.base import BASE_URL
 from india_compliance.gst_india.api_classes.nic.e_invoice import EInvoiceAPI
 from india_compliance.gst_india.constants import SHIP_TO_GSTIN_APPLICABLE_DATE
@@ -455,7 +456,7 @@ class TestEInvoice(EInvoiceTestMixin, FrappeTestCase):
 
         responses.add(
             responses.POST,
-            BASE_URL + "/standard/ei/api/invoice",
+            API_URL + "/gst/gov/irp/invoice",
             json=error_response,
             status=200,
         )
@@ -464,7 +465,7 @@ class TestEInvoice(EInvoiceTestMixin, FrappeTestCase):
 
         responses.add(
             responses.GET,
-            BASE_URL + "/standard/ei/api/master/syncgstin",
+            API_URL + "/gst/gov/irp/master/syncgstin",
             match=[matchers.query_param_matcher({"gstin": "29AAACI1195H2ZH"})],
             json=sync_gstin_response,
             status=200,

@@ -14,6 +14,7 @@ from india_compliance.exceptions import (
     GSPLimitExceededError,
     GSPServerError,
 )
+from india_compliance.gst_india.api_classes.api_url import forget_api_url, get_api_url
 from india_compliance.gst_india.utils import (
     SLOW_RESPONSE_SECONDS,
     is_api_enabled,
@@ -25,12 +26,14 @@ from india_compliance.gst_india.utils import (
 )
 from india_compliance.gst_india.utils.api import enqueue_integration_request
 
+# for calls that set USES_OLD_API: sandbox, and the NIC fallback
 BASE_URL = "https://asp.resilient.tech"
 
 
 class BaseAPI:
     API_NAME = "GST"
     BASE_PATH = ""
+    USES_OLD_API = False
     SENSITIVE_INFO = ("x-api-key",)
 
     # (connect, read) secs. no read limit, downloads can be slow.
@@ -95,6 +98,9 @@ class BaseAPI:
 
         if self.BASE_PATH:
             parts.insert(0, self.BASE_PATH)
+
+        if not self.USES_OLD_API:
+            return "/".join([get_api_url(), *(part.strip("/") for part in parts if part)])
 
         if self.sandbox_mode:
             parts.insert(0, "test")
@@ -169,9 +175,13 @@ class BaseAPI:
             with track_inflight(self.FAIL_FAST_IF_SERVER_DOWN):
                 try:
                     response = requests.request(method, timeout=self.REQUEST_TIMEOUT, **request_args)
+                except requests.exceptions.ConnectTimeout as e:
+                    forget_api_url()
+                    raise GatewayTimeoutError(str(e)) from e
                 except requests.exceptions.Timeout as e:
                     raise GatewayTimeoutError(str(e)) from e
                 except requests.exceptions.ConnectionError as e:
+                    forget_api_url()
                     raise GSPServerError(str(e)) from e
 
             # slow reply: send the next submits to the queue
@@ -310,7 +320,17 @@ class BaseAPI:
         # Override in subclass, return truthy value to stop frappe.throw
         pass
 
+    def get_api_error(self, response_json):
+        """Error from the API itself. The portal's own errors have no source."""
+        error = isinstance(response_json, dict) and response_json.get("error")
+
+        if isinstance(error, dict) and error.get("source"):
+            return error
+
     def handle_http_code(self, status_code, response_json):
+        if api_error := self.get_api_error(response_json):
+            self.handle_api_error(api_error)
+
         # GSP connectivity issues
         if status_code == 401 or (
             status_code == 403 and response_json and response_json.get("error") == "access_denied"
@@ -325,16 +345,10 @@ class BaseAPI:
 
         # ASP connectivity issues
         if status_code == 429:
-            frappe.throw(
-                _("Your India Compliance API credits have exhausted"),
-                title=_("API Credits Exhausted"),
-            )
+            self.throw_credits_exhausted()
 
         if status_code == 403:
-            frappe.throw(
-                _("Your India Compliance API key is invalid"),
-                title=_("Invalid API Key"),
-            )
+            self.throw_invalid_api_key()
 
         # upstream down, next request would hit it too
         if status_code in (502, 503):
@@ -342,6 +356,35 @@ class BaseAPI:
 
         if status_code == 504:
             raise GatewayTimeoutError
+
+    def handle_api_error(self, error):
+        if error.type == "unauthorized":
+            self.throw_invalid_api_key()
+
+        if error.type == "credits_exhausted":
+            self.throw_credits_exhausted()
+
+        # passes on its own, so auto-retry can pick it up
+        if error.type in ("rate_limited", "credits_held"):
+            frappe.throw(error.message, exc=GSPLimitExceededError, title=_("API Limit Reached"))
+
+        if error.type == "upstream_unavailable":
+            raise GSPServerError(error.message)
+
+        if error.type == "upstream_timeout":
+            raise GatewayTimeoutError(error.message)
+
+        self.handle_server_error([error.message])
+        frappe.throw(error.message, title=_("API Request Failed"))
+
+    def throw_invalid_api_key(self):
+        frappe.throw(_("Your India Compliance API key is invalid"), title=_("Invalid API Key"))
+
+    def throw_credits_exhausted(self):
+        frappe.throw(
+            _("Your India Compliance API credits have exhausted"),
+            title=_("API Credits Exhausted"),
+        )
 
     def generate_request_id(self, length=12):
         return f"IC{frappe.generate_hash(length=length - 2)}".upper()

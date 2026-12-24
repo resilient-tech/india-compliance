@@ -8,7 +8,7 @@ from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_to_date, now_datetime
 from responses import matchers
 
-from india_compliance.gst_india.api_classes.base import BASE_URL
+from india_compliance.gst_india.api_classes.api_url import API_URL
 from india_compliance.gst_india.api_classes.nic.auth import (
     EnrichedAuth,
     StandardAuth,
@@ -372,20 +372,21 @@ class TestStandardAuth(TestNICAuth):
         """Test that Returns API fetches IP during auth token generation"""
         from india_compliance.exceptions import OTPRequestedError
         from india_compliance.gst_india.api_classes.taxpayer_base import (
+            StaticResourcesAPI,
             TaxpayerAuthenticate,
         )
 
         # Mock HTTP endpoints only
         responses.add(
             responses.GET,
-            f"{BASE_URL}/get-public-ip",
-            json={"ip": "203.0.113.1"},
+            f"{API_URL}/client-ip",
+            json={"success": True, "data": {"ip": "203.0.113.1"}},
             status=200,
         )
 
         responses.add(
             responses.POST,
-            f"{BASE_URL}/authenticate",
+            f"{API_URL}/authenticate",
             json={"status_cd": 1, "message": "OTP sent successfully"},
             status=200,
         )
@@ -405,7 +406,7 @@ class TestStandardAuth(TestNICAuth):
 
             # Test auth reset with minimal mocking
             with patch("frappe.db.set_value") as mock_db_set:
-                with patch.object(api, "get_public_ip", return_value="203.0.113.1"):
+                with patch.object(StaticResourcesAPI, "get_public_ip", return_value="203.0.113.1"):
                     with patch.object(api, "request_otp", side_effect=OTPRequestedError()):
                         try:
                             api.autheticate_with_otp(otp=None)
@@ -434,7 +435,7 @@ class TestStandardAuth(TestNICAuth):
         # Mock HTTP endpoint
         responses.add(
             responses.POST,
-            f"{BASE_URL}/authenticate",
+            f"{API_URL}/authenticate",
             json={
                 "status_cd": 1,
                 "auth_token": "test_token",
@@ -456,10 +457,8 @@ class TestStandardAuth(TestNICAuth):
             api.username = "test_user"
             api.app_key = "12345678901234567890123456789012"
             api.sandbox_mode = False
-            api.base_url = BASE_URL
             api.default_headers = {"ip-usr": "192.168.1.100"}
             api.default_log_values = {}
-            api.base_path = ""
 
             # Mock encryption and database operations
             with patch.object(api, "encrypt_request"):
@@ -469,8 +468,7 @@ class TestStandardAuth(TestNICAuth):
                         api.autheticate_with_otp(otp="123456")
 
                         # Verify the request was made with ip-usr header
-                        self.assertEqual(len(responses.calls), 1)
-                        request_headers = responses.calls[0].request.headers
+                        request_headers = responses.calls[-1].request.headers
 
                         # Check that ip-usr header was included in the request
                         self.assertIn("ip-usr", request_headers)
@@ -628,8 +626,8 @@ class TestEWaybillAuth(TestNICAuth):
         """Mock fetching NIC public key"""
         responses.add(
             responses.GET,
-            f"{BASE_URL}/static/nic_public_key",
-            json={"message": self.test_data.public_key},
+            f"{API_URL}/gst/public-keys/nic",
+            json={"success": True, "data": {"public_key": self.test_data.public_key}},
             status=200,
         )
 
@@ -637,7 +635,7 @@ class TestEWaybillAuth(TestNICAuth):
         """Mock e-Waybill authentication response"""
         responses.add(
             responses.POST,
-            f"{BASE_URL}/standard/ewb/auth",
+            f"{API_URL}/gst/gov/ewb/auth",
             json=response_data,
             status=200,
         )
@@ -653,7 +651,7 @@ class TestEWaybillAuth(TestNICAuth):
 
         responses.add(
             responses.POST,
-            f"{BASE_URL}/standard/ewb/ewayapi/",
+            f"{API_URL}/gst/gov/ewb/api",
             json=response_data,
             match=[matchers.json_params_matcher(json_data)],
             status=200,
@@ -670,7 +668,7 @@ class TestEWaybillAuth(TestNICAuth):
 
         responses.add(
             responses.POST,
-            f"{BASE_URL}/standard/ewb/ewayapi/",
+            f"{API_URL}/gst/gov/ewb/api",
             json=response_data,
             match=[matchers.json_params_matcher(json_data)],
             status=200,
@@ -687,7 +685,7 @@ class TestEWaybillAuth(TestNICAuth):
 
         responses.add(
             responses.POST,
-            f"{BASE_URL}/standard/ewb/ewayapi/",
+            f"{API_URL}/gst/gov/ewb/api",
             json=response_data,
             match=[matchers.json_params_matcher(json_data)],
             status=200,
@@ -829,8 +827,8 @@ class TestEInvoiceAuth(TestNICAuth):
         """Mock fetching NIC public key"""
         responses.add(
             responses.GET,
-            f"{BASE_URL}/static/nic_public_key",
-            json={"message": self.test_data.public_key},
+            f"{API_URL}/gst/public-keys/nic",
+            json={"success": True, "data": {"public_key": self.test_data.public_key}},
             status=200,
         )
 
@@ -838,7 +836,7 @@ class TestEInvoiceAuth(TestNICAuth):
         """Mock e-Invoice authentication response"""
         responses.add(
             responses.POST,
-            f"{BASE_URL}/standard/ei/api/auth",
+            f"{API_URL}/gst/gov/irp/auth",
             json=response_data,
             status=200,
         )
@@ -852,7 +850,7 @@ class TestEInvoiceAuth(TestNICAuth):
         }
         responses.add(
             responses.POST,
-            f"{BASE_URL}/standard/ei/api/invoice",
+            f"{API_URL}/gst/gov/irp/invoice",
             json=response_data,
             match=[matchers.json_params_matcher(json_data)],
             status=200,
@@ -868,7 +866,7 @@ class TestEInvoiceAuth(TestNICAuth):
 
         responses.add(
             responses.POST,
-            f"{BASE_URL}/standard/ei/api/invoice/cancel",
+            f"{API_URL}/gst/gov/irp/invoice/cancel",
             json=response_data,
             match=[matchers.json_params_matcher(json_data)],
             status=200,
