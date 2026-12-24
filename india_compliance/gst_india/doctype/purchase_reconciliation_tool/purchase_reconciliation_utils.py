@@ -1,6 +1,6 @@
 import frappe
 from frappe import _
-from frappe.utils import get_link_to_form
+from frappe.utils import cstr, get_link_to_form
 
 from india_compliance.gst_india.doctype.purchase_reconciliation_tool import (
     BaseUtil,
@@ -301,7 +301,9 @@ def get_formatted_options(data):
         if not row.get("classification"):
             row.classification = ReconciledData.guess_classification(row)
 
-        row.description = f"{row.bill_no}, {row.bill_date}, Taxable Amount: {row.taxable_value}"
+        # shown as HTML; the search reads the same text, so "&" stays as typed
+        bill_no = cstr(row.bill_no).replace("<", "&lt;")
+        row.description = f"{bill_no}, {row.bill_date}, Taxable Amount: {row.taxable_value}"
         row.description += f", Tax Amount: {BaseUtil.get_total_tax(row)}, {row.classification}"
 
     return data

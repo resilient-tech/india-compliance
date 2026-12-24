@@ -35,10 +35,10 @@
 			<tr data-compare="bill_no">
 				<td><input type="checkbox" data-copy-field="bill_no"></td>
 				<th>Bill No</th>
-				<td data-label="bill_no">{{ inward_supply.bill_no || '-' }}</td>
+				<td data-label="bill_no">{{ frappe.utils.escape_html(inward_supply.bill_no || '-') }}</td>
 				<td data-label="bill_no">
-					<span data-booked>{{ purchase.bill_no || '-' }}</span><br>
-					<span data-reported class="hide">{{ inward_supply.bill_no }}</span>
+					<span data-booked>{{ frappe.utils.escape_html(purchase.bill_no || '-') }}</span><br>
+					<span data-reported class="hide">{{ frappe.utils.escape_html(inward_supply.bill_no) }}</span>
 				</td>
 			</tr>
 			<tr data-compare="bill_date">
@@ -55,8 +55,8 @@
 			<tr data-compare="place_of_supply">
 				<td></td>
 				<th>Place of Supply</th>
-				<td data-label="place_of_supply">{{ inward_supply.place_of_supply || '-' }}</td>
-				<td data-label="place_of_supply">{{ purchase.place_of_supply || '-' }}</td>
+				<td data-label="place_of_supply">{{ frappe.utils.escape_html(inward_supply.place_of_supply || '-') }}</td>
+				<td data-label="place_of_supply">{{ frappe.utils.escape_html(purchase.place_of_supply || '-') }}</td>
 			</tr>
 			<tr data-compare="is_reverse_charge">
 				<td></td>

@@ -237,20 +237,26 @@ reconciliation.reconciliation_tabs = class ReconciliationTabs {
         )}">${match_status}</a>`;
     }
 
-    get_supplier_name_gstin(row) {
+    get_supplier_cell(row) {
+        return {
+            // plain text, so the column filter finds names with "&"
+            supplier_name_gstin: `${row.supplier_name} ${row.supplier_gstin || ""}`,
+            supplier_html: this.get_supplier_html(row),
+        };
+    }
+
+    get_supplier_html(row) {
         const status = get_gstin_status_at_invoice_date(row);
-        const gstin_link = $(
-            `<a href="#" style="font-size: 0.9em;" class="supplier-gstin">${row.supplier_gstin || ""}</a>`,
-        )
-            .addClass(`indicator ${get_gstin_indicator_color(status)}`)
-            .attr("title", status || __("Unknown"))
-            .prop("outerHTML");
+        const color = get_gstin_indicator_color(status);
+        const title = frappe.utils.escape_html(status || __("Unknown"));
+        const gstin = india_compliance.escape_cell_text(row.supplier_gstin);
+        const gstin_link = `<a href="#" style="font-size: 0.9em;" class="supplier-gstin indicator ${color}" title="${title}">${gstin}</a>`;
 
         this.refresh_btn_html ??= india_compliance.get_gstin_refresh_btn()?.prop("outerHTML") || "";
         const refresh_btn =
             row.supplier_name === "Unknown" && row.supplier_gstin ? this.refresh_btn_html : "";
 
-        return `${row.supplier_name} ${refresh_btn}<br />${gstin_link}`;
+        return `${india_compliance.escape_cell_text(row.supplier_name)} ${refresh_btn}<br />${gstin_link}`;
     }
 
     get_value_with_indicator(value, column, data) {
