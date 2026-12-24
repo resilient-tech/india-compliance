@@ -1,4 +1,5 @@
 import frappe
+from frappe.query_builder.functions import IfNull
 from frappe.utils import flt
 from frappe.utils.data import format_date
 
@@ -53,7 +54,7 @@ class IMS:
         self.existing_transactions = self.get_existing_transactions()
 
     def create_transactions(self, invoices, rejected_data):
-        self.reset_previous_ims_action()
+        in_sync = self.reset_previous_ims_action()
 
         if not invoices:
             self.handle_missing_transactions()
@@ -62,7 +63,7 @@ class IMS:
         transactions = self.get_all_transactions(invoices)
 
         for transaction in transactions:
-            inward_supply = create_inward_supply(transaction)
+            inward_supply = create_inward_supply(transaction, in_sync)
             self.existing_transactions.pop(inward_supply.name, None)
 
         self.handle_missing_transactions()
@@ -242,17 +243,34 @@ class IMS:
     def reset_previous_ims_action(self):
         category, doc_type = CLASSIFICATION_MAP[self.ims_category()]
         inward_supply = frappe.qb.DocType("GST Inward Supply")
+        in_section = (
+            (inward_supply.classification == category)
+            & (inward_supply.doc_type == doc_type)
+            & (inward_supply.company_gstin == self.company_gstin)
+        )
+
+        # no change of ours waiting -> a different action on the portal was taken there
+        in_sync = (
+            frappe.qb.from_(inward_supply)
+            .select(inward_supply.name)
+            .where(in_section)
+            .where(inward_supply.ims_action == inward_supply.previous_ims_action)
+            .where(inward_supply.ims_action != "")
+            .where(IfNull(inward_supply.is_declaration_pending_upload, 0) == 0)
+            .for_update()
+            .run(pluck=True)
+        )
 
         # blank baseline; download re-fills action and re-flags declaration if ours differs
         (
             frappe.qb.update(inward_supply)
             .set(inward_supply.previous_ims_action, "")
             .set(inward_supply.is_declaration_pending_upload, 0)
-            .where(inward_supply.classification == category)
-            .where(inward_supply.doc_type == doc_type)
-            .where(inward_supply.company_gstin == self.company_gstin)
+            .where(in_section)
             .run()
         )
+
+        return set(in_sync)
 
     def ims_category(self):
         return type(self).__name__.removeprefix("IMS")
