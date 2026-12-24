@@ -15,17 +15,7 @@ from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
 )
 from india_compliance.gst_india.doctype.gst_settings.gst_settings import GSTSettings
 from india_compliance.gst_india.doctype.gstin.gstin import get_gstr_1_filed_upto
-<<<<<<< HEAD
-from india_compliance.gst_india.doctype.gstr_1.gstr_1 import GSTR1, mark_as_unfiled
-=======
-from india_compliance.gst_india.doctype.gstr_1.gstr_1 import (
-    GSTR1,
-    get_journal_entries,
-    make_journal_entry,
-    mark_as_unfiled,
-    perform_gstr1_action,
-)
->>>>>>> 462d3a4 (fix(gstr-1): show a clear message for an unknown action)
+from india_compliance.gst_india.doctype.gstr_1.gstr_1 import GSTR1, mark_as_unfiled, perform_gstr1_action
 from india_compliance.gst_india.doctype.gstr_1.gstr_1_export import (
     GovExcel,
     _filter_data_by_sections,
