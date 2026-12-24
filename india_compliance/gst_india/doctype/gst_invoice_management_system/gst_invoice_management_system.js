@@ -1123,8 +1123,9 @@ class ITCReductionDialog {
             const data = { supplier_name: row.supplier_name, bill_no: row.bill_no };
             TAX_HEADS.forEach((head) => {
                 data[head] = row._inward_supply[`declared_${head}`] || 0; // last saved declared value
-                data[`books_${head}`] = row._purchase_invoice[head] || 0;
-                data[`supplier_${head}`] = row._inward_supply[head] || 0;
+                // credit notes load as negative, a declared reduction is positive
+                data[`books_${head}`] = Math.abs(row._purchase_invoice[head] || 0);
+                data[`supplier_${head}`] = Math.abs(row._inward_supply[head] || 0);
             });
             data.remarks = row._inward_supply.remarks || "";
             return data;
