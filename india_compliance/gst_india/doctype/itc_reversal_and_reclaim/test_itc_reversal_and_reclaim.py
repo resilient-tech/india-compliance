@@ -284,6 +284,10 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
                     get_report(COMPANY, self.gstin, "July", "2025"),
                     {"filing_status": "Not Filed", "posting_status": "In Process"},
                 )
+                # the done event's reload must not hit the job that is still finishing
+                report = get_report(COMPANY, self.gstin, "July", "2025", ignore_running=True)
+                summary = {row["description"]: row for row in report["data"]["summary"]}
+                self.assertEqual(summary[ALREADY_REVERSED]["total"], 36)
                 with self.assertRaisesRegex(frappe.ValidationError, "already being created"):
                     create_journal_entry(*args)
 

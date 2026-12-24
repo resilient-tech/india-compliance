@@ -50,15 +50,20 @@ class ITCReversalandReclaim(Document):
 
 @frappe.whitelist()
 def get_report(
-    company: str, company_gstin: str, month: str, year: str, period_basis: str = CLAIM_PERIOD_BASIS
+    company: str,
+    company_gstin: str,
+    month: str,
+    year: str,
+    period_basis: str = CLAIM_PERIOD_BASIS,
+    ignore_running: bool = False,
 ) -> dict:
     frappe.has_permission(DOCTYPE, "read", throw=True)
     report = get_report_context(company, company_gstin, month, year, period_basis)
     result = {"filing_status": report.filing_status}
 
-    if is_job_enqueued(report.posting_job_id):
+    if not ignore_running and is_job_enqueued(report.posting_job_id):
         result["posting_status"] = "In Process"
-    elif is_job_enqueued(report.job_id):
+    elif not ignore_running and is_job_enqueued(report.job_id):
         result["generation_status"] = "In Process"
     elif file := get_report_file(report):
         data = get_decompressed_data(file.get_content(encodings=[]))
