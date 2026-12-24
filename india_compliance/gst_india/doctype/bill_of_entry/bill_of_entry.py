@@ -762,20 +762,23 @@ def get_purchase_invoice_details(boe):
 
 
 def get_pi_items(purchase_invoices):
+    purchase_invoices = frappe.get_list(
+        "Purchase Invoice", filters={"name": ["in", purchase_invoices]}, pluck="name"
+    )
+    if not purchase_invoices:
+        return []
+
     pi_item = frappe.qb.DocType("Purchase Invoice Item")
     pi = frappe.qb.DocType("Purchase Invoice")
 
     return (
-        frappe.qb.get_query(
-            "Purchase Invoice",
-            fields=[pi.name.as_("purchase_invoice")],
-            ignore_permissions=False,
-        )
-        .join(pi_item)
+        frappe.qb.from_(pi_item)
+        .join(pi)
         .on(pi_item.parent == pi.name)
         .select(
             pi_item.item_code,
             pi_item.item_name,
+            pi_item.parent.as_("purchase_invoice"),
             pi_item.pending_boe_qty.as_("qty"),
             pi_item.uom,
             pi_item.cost_center,
