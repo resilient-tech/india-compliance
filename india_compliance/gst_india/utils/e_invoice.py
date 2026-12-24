@@ -5,12 +5,10 @@ import frappe
 import jwt
 from frappe import _
 from frappe.desk.form.load import run_onload
-from frappe.model.document import Document
 from frappe.utils import (
     add_days,
     add_to_date,
     cstr,
-    flt,
     format_date,
     get_datetime,
     getdate,
@@ -147,13 +145,7 @@ def generate_e_invoice(docname: str, throw: bool = True, doctype: str = "Sales I
     settings = frappe.get_cached_doc("GST Settings")
 
     try:
-        if doc.irn:
-            frappe.throw(
-                _("e-Invoice has already been generated for {0} {1}").format(
-                    _(doc.doctype), frappe.bold(doc.name)
-                ),
-                exc=AlreadyGeneratedError,
-            )
+        validate_e_invoice_not_generated(doc)
 
         if (
             settings.e_invoice_reporting_time_limit_days
@@ -187,15 +179,7 @@ def generate_e_invoice(docname: str, throw: bool = True, doctype: str = "Sales I
 
         # Handle Duplicate IRN
         if result.InfCd == "DUPIRN":
-            current_gstin = data.get("BuyerDtls").get("Gstin")
-            current_invoice_amount = data.get("ValDtls").get("TotInvVal")
-
-            return handle_duplicate_irn_error(
-                irn_data=result.Desc,
-                current_gstin=current_gstin,
-                current_invoice_amount=current_invoice_amount,
-                doc=doc,
-            )
+            return handle_duplicate_irn(doc, result.Desc, data)
 
         # Handle Invalid GSTIN Error
         if result.error_code in ("3028", "3029", "3001"):
@@ -269,65 +253,32 @@ def generate_e_invoice(docname: str, throw: bool = True, doctype: str = "Sales I
     return log_and_process_e_invoice_generation(doc, result, api.sandbox_mode)
 
 
-@frappe.whitelist()
-@otp_handler
-def handle_duplicate_irn_error(
-    irn_data: str | dict | frappe._dict,
-    current_gstin: str,
-    current_invoice_amount: float,
-    doc: str | dict | Document | None = None,
-    docname: str | None = None,
-    taxpayer_api: bool = False,
-    doctype: str = "Sales Invoice",
-):
-    """
-    Handle Duplicate IRN errors by fetching the IRN details and comparing with the current invoice.
-
-    Steps:
-    1. Fetch IRN details using the IRN number using e-Invoice API.
-    2. If the IRN details cannot be fetched, fetch the IRN details from the GST Portal.
-    3. Compare the buyer GSTIN and invoice amount with the current invoice and throw an error if they don't match.
-    """
-
-    if isinstance(irn_data, str):
-        irn_data = json.loads(irn_data, object_hook=frappe._dict)
-        current_invoice_amount = flt(current_invoice_amount)
-    elif isinstance(irn_data, dict):
-        irn_data = frappe._dict(irn_data)
-
-    if doc and not isinstance(doc, Document):
-        doc = None  # To avoid doc injection
-
-    validate_e_invoice_doctype(doctype)
-    doc = doc or load_doc(doctype, docname, "submit")
-
-    if taxpayer_api:
-        api = TaxpayerEInvoiceAPI(doc)
-        response = api.get_irn_details(irn_data.Irn)
-        response = frappe._dict(response.data or response.error)
-
-    else:
-        api = EInvoiceAPI.create(doc)
-        response = api.get_e_invoice_by_irn(irn_data.Irn)
-
-    # Handle error 2283:
-    # IRN details cannot be provided as it is generated more than 2 days ago
-    if response.error_code == "2283" and api.settings.fetch_e_invoice_details_from_gst_portal:
-        response.update(
-            {
-                "irn_data": irn_data,
-                "current_gstin": current_gstin,
-                "current_invoice_amount": current_invoice_amount,
-                "docname": doc.name,
-                "doctype": doc.doctype,
-                "taxpayer_api": True,
-            }
+def validate_e_invoice_not_generated(doc):
+    if doc.irn:
+        frappe.throw(
+            _("e-Invoice has already been generated for {0} {1}").format(
+                _(doc.doctype), frappe.bold(doc.name)
+            ),
+            exc=AlreadyGeneratedError,
         )
 
+
+def handle_duplicate_irn(doc, irn_data, invoice_data):
+    """Update the invoice with its existing IRN. Returns the details for the OTP step if only the GST Portal has them."""
+    irn_data = frappe._dict(frappe.parse_json(irn_data))
+
+    # fetch
+    api = EInvoiceAPI.create(doc)
+    response = api.get_e_invoice_by_irn(irn_data.Irn)
+
+    # 2283: IRN was generated more than 2 days ago
+    if response.error_code == "2283" and api.settings.fetch_e_invoice_details_from_gst_portal:
+        response.update({"irn_data": irn_data, "docname": doc.name, "doctype": doc.doctype})
         return response
 
-    if signed_data := response.SignedInvoice:
-        verify_e_invoice_details(current_gstin, current_invoice_amount, signed_data, doc.doctype)
+    # verify
+    if response.SignedInvoice:
+        verify_e_invoice_details(invoice_data, response.SignedInvoice, doc.doctype)
 
     if response.error_code:
         response = irn_data
@@ -338,11 +289,56 @@ def handle_duplicate_irn_error(
     return log_and_process_e_invoice_generation(doc, response, api.sandbox_mode)
 
 
-def verify_e_invoice_details(current_gstin, current_invoice_amount, signed_data, doctype):
-    invoice_data = json.loads(jwt.decode(signed_data, options={"verify_signature": False})["data"])
+@frappe.whitelist()
+@otp_handler
+def handle_duplicate_irn_using_taxpayer_api(
+    irn_data: str | dict, docname: str, doctype: str = "Sales Invoice"
+):
+    """Update the invoice with its existing IRN from the GST Portal."""
+    validate_e_invoice_doctype(doctype)
+    doc = load_doc(doctype, docname, "submit")
+    validate_e_invoice_not_generated(doc)
 
-    previous_gstin = invoice_data.get("BuyerDtls").get("Gstin")
-    previous_invoice_amount = invoice_data.get("ValDtls").get("TotInvVal")
+    # fetch
+    invoice_data = EInvoiceData(doc).get_data()
+    api = TaxpayerEInvoiceAPI(doc)
+    response = api.get_irn_details(frappe.parse_json(irn_data).get("Irn"))
+    response = frappe._dict(response.data or {})
+
+    if not (response.Irn and response.SignedInvoice):
+        frappe.throw(_("e-Invoice generation failed"))
+
+    # verify
+    validate_e_invoice_document(doc, invoice_data, response.SignedInvoice)
+    verify_e_invoice_details(invoice_data, response.SignedInvoice, doc.doctype)
+
+    return log_and_process_e_invoice_generation(doc, response, api.sandbox_mode)
+
+
+def validate_e_invoice_document(doc, invoice_data, signed_data):
+    previous_data = decode_signed_invoice(signed_data)
+
+    for section, key in (("SellerDtls", "Gstin"), ("DocDtls", "Typ"), ("DocDtls", "No")):
+        # the portal ignores case in invoice numbers
+        if cstr(previous_data[section][key]).upper() != cstr(invoice_data[section][key]).upper():
+            frappe.throw(
+                _("The e-Invoice on the GST Portal is not for {0} {1}").format(
+                    _(doc.doctype), frappe.bold(doc.name)
+                )
+            )
+
+
+def decode_signed_invoice(signed_data):
+    return json.loads(jwt.decode(signed_data, options={"verify_signature": False})["data"])
+
+
+def verify_e_invoice_details(invoice_data, signed_data, doctype):
+    previous_data = decode_signed_invoice(signed_data)
+
+    current_gstin = invoice_data.get("BuyerDtls").get("Gstin")
+    previous_gstin = previous_data.get("BuyerDtls").get("Gstin")
+    current_invoice_amount = invoice_data.get("ValDtls").get("TotInvVal")
+    previous_invoice_amount = previous_data.get("ValDtls").get("TotInvVal")
 
     error_message = ""
     if previous_gstin != current_gstin:
@@ -370,7 +366,7 @@ def verify_e_invoice_details(current_gstin, current_invoice_amount, signed_data,
                 "<li>Generate a new Invoice for the same transaction.</li>"
                 "<li>Try cancelling e-Invoice from e-Invoice portal if possible. Alternatively, clear/update e-Invoice as posted automatically in GSTR-1.</li>"
             ).format(
-                frappe.bold(invoice_data.get("DocDtls").get("No")),
+                frappe.bold(previous_data.get("DocDtls").get("No")),
                 error_message,
             ),
         )
@@ -391,10 +387,7 @@ def log_and_process_e_invoice_generation(doc, result, sandbox_mode=False, messag
 
     invoice_data = None
     if result.SignedInvoice:
-        decoded_invoice = json.loads(
-            jwt.decode(result.SignedInvoice, options={"verify_signature": False})["data"]
-        )
-        invoice_data = frappe.as_json(decoded_invoice, indent=4)
+        invoice_data = frappe.as_json(decode_signed_invoice(result.SignedInvoice), indent=4)
 
     log_e_invoice(
         doc,

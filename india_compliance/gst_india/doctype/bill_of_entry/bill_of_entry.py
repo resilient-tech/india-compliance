@@ -762,6 +762,12 @@ def get_purchase_invoice_details(boe):
 
 
 def get_pi_items(purchase_invoices):
+    purchase_invoices = frappe.get_list(
+        "Purchase Invoice", filters={"name": ["in", purchase_invoices]}, pluck="name"
+    )
+    if not purchase_invoices:
+        return []
+
     pi_item = frappe.qb.DocType("Purchase Invoice Item")
     pi = frappe.qb.DocType("Purchase Invoice")
 

@@ -800,6 +800,38 @@ class TestBillofEntry(FrappeTestCase):
 
         self.assertNotIn(pi.name, [invoice.name for invoice in pending_invoices])
 
+    def test_get_items_follows_invoice_permissions(self):
+        pi = create_purchase_invoice(supplier="_Test Foreign Supplier", update_stock=1)
+        user = frappe.get_doc(
+            {
+                "doctype": "User",
+                "email": "boe-items@example.com",
+                "first_name": "BoE Items",
+                "send_welcome_email": 0,
+                "roles": [{"role": "Accounts User"}],
+            }
+        ).insert(ignore_permissions=True)
+        user_permission = frappe.get_doc(
+            {
+                "doctype": "User Permission",
+                "user": user.name,
+                "allow": "Company",
+                "for_value": pi.company,
+            }
+        ).insert(ignore_permissions=True)
+
+        def get_items():
+            boe = frappe.new_doc("Bill of Entry", company=pi.company, company_gstin=pi.company_gstin)
+            with self.set_user(user.name):
+                boe.get_items_from_purchase_invoice([pi.name])
+            return [row.purchase_invoice for row in boe.items]
+
+        self.assertEqual(get_items(), [pi.name])
+
+        user_permission.for_value = "_Test Indian Unregistered Company"
+        user_permission.save(ignore_permissions=True)
+        self.assertEqual(get_items(), [])
+
     def test_get_items_keeps_existing_rows(self):
         pi1, pi2, pi3, pi4, pi5 = (
             create_purchase_invoice(supplier="_Test Foreign Supplier", update_stock=1) for _ in range(5)

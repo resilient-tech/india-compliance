@@ -117,6 +117,20 @@ class TestRequestTimeout(FrappeTestCase):
 
         self.assertEqual(mocked.call_args.kwargs.get("timeout"), (10, None))
 
+    def test_api_key_is_sent_only_to_our_api(self):
+        api = self.create_api(DownloadAPI)
+
+        for endpoint, api_key in (
+            ("ping", "test_api_secret"),
+            ("https://files.gst.gov.in/file.tar.gz", None),
+        ):
+            with (
+                self.subTest(endpoint),
+                self.mock_request(requests.exceptions.Timeout("timed out")) as mocked,
+            ):
+                self.assertRaises(GatewayTimeoutError, api.get, endpoint)
+                self.assertEqual(mocked.call_args.kwargs["headers"].get("x-api-key"), api_key)
+
     def test_timeout_marks_server_down(self):
         api = self.create_api()
 

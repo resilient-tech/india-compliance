@@ -1,11 +1,15 @@
 import frappe
 from frappe import _
+from frappe.desk.query_report import get_report_doc
 from frappe.utils import cint, format_date, get_date_str
 
 from india_compliance.gst_india.doctype.gst_return_log.generate_gstr_1 import (
     GenerateGSTR1,
 )
-from india_compliance.gst_india.utils import get_full_gst_uom
+from india_compliance.gst_india.utils import (
+    get_full_gst_uom,
+    validate_company_gstin_access,
+)
 from india_compliance.gst_india.utils.itc_04 import (
     ITC04_DataField,
     ITC04_ItemField,
@@ -19,10 +23,17 @@ from india_compliance.gst_india.utils.itc_04.itc_04_json_map import (
 
 @frappe.whitelist()
 def download_itc_04_json(filters: str | dict | frappe._dict):
-    frappe.has_permission("GST Job Work Stock Movement", "export", throw=True)
+    # whoever can open the report can download its JSON
+    get_report_doc("GST Job Work Stock Movement")
 
     filters = frappe.parse_json(filters)
     company_gstin = filters.get("company_gstin")
+    if not company_gstin:
+        frappe.throw(_("Please select Company GSTIN"), title=_("Missing Filter"))
+
+    # the return needs every document, so access is checked for the company and not per document
+    validate_company_gstin_access(company_gstin, "Subcontracting Order")
+
     ret_period = get_return_period(filters)
 
     data = get_data(filters)

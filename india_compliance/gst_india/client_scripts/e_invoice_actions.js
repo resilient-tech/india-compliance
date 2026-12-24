@@ -73,7 +73,7 @@ function add_e_invoice_generation_buttons(frm) {
                     callback: async (r) => {
                         if (r.message?.error_code == "2283") {
                             await taxpayer_api.call({
-                                method: "india_compliance.gst_india.utils.e_invoice.handle_duplicate_irn_error",
+                                method: "india_compliance.gst_india.utils.e_invoice.handle_duplicate_irn_using_taxpayer_api",
                                 args: r.message,
                             });
                         }

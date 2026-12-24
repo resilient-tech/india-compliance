@@ -47,8 +47,11 @@ sed -i 's/schedule:/# schedule:/g' Procfile
 sed -i 's/socketio:/# socketio:/g' Procfile
 sed -i 's/redis_socketio:/# redis_socketio:/g' Procfile
 
-bench get-app erpnext --branch "$BRANCH_TO_CLONE" --resolve-deps
-bench get-app india_compliance "${GITHUB_WORKSPACE}"
+bench get-app erpnext --branch "$BRANCH_TO_CLONE" --resolve-deps --skip-assets
+bench get-app india_compliance "${GITHUB_WORKSPACE}" --skip-assets
+# printing crashes when this file is missing, and nothing is built here
+mkdir -p sites/assets
+echo '{}' > sites/assets/assets.json
 bench setup requirements --dev
 
 wait $wkpid

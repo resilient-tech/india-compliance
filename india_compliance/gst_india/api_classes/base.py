@@ -140,6 +140,10 @@ class BaseAPI:
             },
         )
 
+        # a link to GSTN's own file server, which has no use for our key
+        if endpoint.startswith("https"):
+            request_args.headers.pop("x-api-key", None)
+
         log_headers = request_args.headers.copy()
         log = frappe._dict(
             **self.default_log_values,
