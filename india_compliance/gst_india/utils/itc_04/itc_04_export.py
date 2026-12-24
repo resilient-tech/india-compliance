@@ -84,9 +84,7 @@ def get_data(filters):
         as_dict=True
     )
 
-    table_5a_data = itc04.get_query_table_5A_se().run(as_dict=True) + itc04.get_query_table_5A_sr().run(
-        as_dict=True
-    )
+    table_5a_data = itc04.get_table_5A_data()
 
     fg_received_data = process_table_5a_data(table_5a_data)
 
@@ -122,7 +120,7 @@ def process_table_4_data(invoice_data):
 
         if key not in res:
             res[key] = {
-                ITC04_DataField.JOB_WORKER_STATE_CODE.value: invoice.place_of_supply,
+                ITC04_DataField.JOB_WORKER_STATE_CODE.value: invoice.job_worker_state,
                 ITC04_DataField.FLAG.value: "N",
                 ITC04_DataField.ITEMS.value: [create_item(invoice, uom)],
                 ITC04_DataField.ORIGINAL_CHALLAN_NUMBER.value: invoice.invoice_no,
@@ -162,7 +160,7 @@ def process_table_5a_data(invoice_data):
                 ITC04_DataField.ORIGINAL_CHALLAN_NUMBER.value: invoice.original_challan_no,
                 ITC04_DataField.JOB_WORK_CHALLAN_NUMBER.value: invoice.invoice_no,
                 ITC04_DataField.JOB_WORKER_GSTIN.value: invoice.supplier_gstin,
-                ITC04_DataField.JOB_WORKER_STATE_CODE.value: invoice.place_of_supply,
+                ITC04_DataField.JOB_WORKER_STATE_CODE.value: invoice.job_worker_state,
                 ITC04_DataField.FLAG.value: "N",
                 ITC04_DataField.ITEMS.value: [create_item(invoice, uom, jw_challan_date, challan_date)],
             }
