@@ -645,6 +645,37 @@ class TestGSTR3BReport(IntegrationTestCase):
         # Must NOT be double-reported in section 3.2 comp_details
         self.assertEqual(output["inter_sup"]["comp_details"], [])
 
+    def test_credit_note_is_netted_in_section_3_2(self):
+        invoice = {
+            "customer": "_Test Unregistered Customer",
+            "place_of_supply": "06-Haryana",
+            "is_out_state": True,
+        }
+
+        # invoice and credit note
+        create_sales_invoice(**invoice, rate=500)
+        create_sales_invoice(**invoice, rate=200, qty=-1, is_return=1)
+
+        output = self.get_report_output()
+
+        self.assertEqual(output["sup_details"]["osup_det"]["txval"], 300.0)
+        self.assertEqual(output["sup_details"]["osup_det"]["iamt"], 54.0)
+        self.assertEqual(
+            output["inter_sup"]["unreg_details"],
+            [{"txval": 300.0, "pos": "06", "iamt": 54.0}],
+        )
+
+        # credit notes exceed invoices
+        create_sales_invoice(**invoice, rate=400, qty=-1, is_return=1)
+
+        output = self.get_report_output()
+
+        self.assertEqual(output["sup_details"]["osup_det"]["txval"], -100.0)
+        self.assertEqual(
+            output["inter_sup"]["unreg_details"],
+            [{"txval": -100.0, "pos": "06", "iamt": -18.0}],
+        )
+
     def test_reverse_charge_sales_invoice(self):
         create_sales_invoice(
             customer="_Test Registered Customer",
