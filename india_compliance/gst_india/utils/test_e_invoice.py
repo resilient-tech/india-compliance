@@ -1620,16 +1620,23 @@ class TestEInvoice(EInvoiceTestMixin, IntegrationTestCase):
     def test_refund_transaction_invoice_total(self):
         """Test for e-Invoice generation for Refund Transaction"""
 
+        # invoice
         si = create_refund_transaction()
         si.items[0].rate = 100.25
         si.save()
+        si.submit()
 
-        data = EInvoiceData(si).get_data()
+        # credit note
+        credit_note = make_return_doc("Sales Invoice", si.name)
+        credit_note.save()
 
-        self.assertEqual(data.get("ValDtls").get("TotInvVal"), 118.04)
-        self.assertEqual(data.get("ValDtls").get("OthChrg"), 0)
-        self.assertEqual(data.get("ValDtls").get("Discount"), 0)
-        self.assertEqual(data.get("ValDtls").get("IgstVal"), 18.04)
+        for doc in (si, credit_note):
+            data = EInvoiceData(doc).get_data()
+
+            self.assertEqual(data.get("ValDtls").get("TotInvVal"), 118.04)
+            self.assertEqual(data.get("ValDtls").get("OthChrg"), 0)
+            self.assertEqual(data.get("ValDtls").get("Discount"), 0)
+            self.assertEqual(data.get("ValDtls").get("IgstVal"), 18.04)
 
     @responses.activate
     def test_cancellation_when_e_invoice_not_cancellable(self):
