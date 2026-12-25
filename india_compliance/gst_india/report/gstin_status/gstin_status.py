@@ -162,10 +162,10 @@ class GSTINDetailedReport:
             customer = frappe.qb.DocType("Customer")
             supplier = frappe.qb.DocType("Supplier")
             party_query = (
-                party_query.inner_join(customer)
-                .on(dynamic_link.link_name == customer.name)
-                .inner_join(supplier)
-                .on(dynamic_link.link_name == supplier.name)
+                party_query.left_join(customer)
+                .on((dynamic_link.link_doctype == "Customer") & (dynamic_link.link_name == customer.name))
+                .left_join(supplier)
+                .on((dynamic_link.link_doctype == "Supplier") & (dynamic_link.link_name == supplier.name))
             )
 
             party_query_select_fields.append(
