@@ -12,7 +12,8 @@ from typing import Literal
 import frappe
 import redis
 from dateutil import parser
-from erpnext.accounts.party import get_default_contact
+from erpnext import require_party_permission, require_permission
+from erpnext.accounts.party import get_default_contact, is_company_address
 from erpnext.accounts.utils import get_fiscal_year
 from erpnext.stock.get_item_details import purchase_doctypes
 from frappe import _
@@ -310,6 +311,24 @@ def validate_company_access(company, doctype="GST Inward Supply", perm="read", t
         )
 
     return has_access
+
+
+def validate_party_permission(party_details, company):
+    """Throw unless the user may use the party and its addresses, as in ERPNext's get_party_details."""
+    for party_type in ("Customer", "Supplier"):
+        require_party_permission(party_type, party_details.get(party_type.lower()))
+
+    for fieldname in (
+        "customer_address",
+        "shipping_address_name",
+        "supplier_address",
+        "bill_from_address",
+        "bill_to_address",
+    ):
+        # cstr: a filter sent in place of a name must not match any record
+        address = cstr(party_details.get(fieldname))
+        if address and not is_company_address(address, cstr(company)):
+            require_permission("Address", address)
 
 
 def validate_company_gstin_access(company_gstin, doctype="GST Inward Supply"):
