@@ -39,14 +39,19 @@ class GSTInwardSupply(Document):
             )
 
 
-def create_inward_supply(transaction):
+def create_inward_supply(transaction, in_sync=()):
     if name := frappe.get_value("GST Inward Supply", get_inward_supply_filters(transaction)):
         gst_inward_supply = frappe.get_doc("GST Inward Supply", name)
-        preserve_pending_itc_declaration(gst_inward_supply, transaction)
+
+        if name in in_sync and transaction.previous_ims_action != gst_inward_supply.ims_action:
+            # action taken on the portal
+            transaction.ims_action = transaction.previous_ims_action
+        else:
+            preserve_pending_itc_declaration(gst_inward_supply, transaction)
     else:
         gst_inward_supply = frappe.new_doc("GST Inward Supply")
 
-    update_reco_action(gst_inward_supply.link_name, gst_inward_supply.action, transaction)
+    update_reco_action(gst_inward_supply, transaction)
 
     gst_inward_supply.update(transaction)
     return gst_inward_supply.save(ignore_permissions=True)
@@ -101,18 +106,27 @@ def preserve_pending_itc_declaration(existing, transaction):
     transaction["is_declaration_pending_upload"] = 1
 
 
-def update_reco_action(linked_doc, reco_action, transaction):
+def update_reco_action(existing, transaction):
     """
     This function updates the invoice action based on the ims_action of invoice.
     1. If invoice is "Rejected" then mark action as "Ignore" only if invoice is not matched.
     2. And copy current action to previous action.
+    3. If invoice is no longer "Rejected" then copy previous action back to action.
     """
-    if transaction.previous_ims_action != "Rejected":
+    ims_action = transaction.ims_action or existing.ims_action or transaction.previous_ims_action
+
+    # matched, or our own IMS action is yet to be uploaded
+    if existing.link_name or ims_action != transaction.previous_ims_action:
         return
 
-    if not linked_doc:
-        transaction.previous_action = reco_action
+    if ims_action == "Rejected":
+        # ignored by an earlier download of this rejection -> keep the action to go back to
+        if existing.ims_action != "Rejected" or existing.action != "Ignore":
+            transaction.previous_action = existing.action
         transaction.action = "Ignore"
+
+    elif existing.ims_action == "Rejected" and existing.action == "Ignore" and existing.previous_action:
+        transaction.action = existing.previous_action
 
 
 def update_previous_ims_action(transaction):
