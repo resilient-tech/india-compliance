@@ -5,13 +5,8 @@ from erpnext.accounts.doctype.payment_reconciliation.test_payment_reconciliation
     create_fiscal_year,
 )
 from erpnext.accounts.utils import get_fiscal_year
-<<<<<<< HEAD
 from frappe.tests.utils import FrappeTestCase
-from frappe.utils import flt, getdate
-=======
-from frappe.tests import IntegrationTestCase
 from frappe.utils import flt, getdate, today
->>>>>>> 6823cba (fix: use the selected company and supplier in access checks)
 
 from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import get_gst_return_log
 from india_compliance.gst_india.doctype.gstin.gstin import get_gstr_1_filed_upto
@@ -244,7 +239,7 @@ class TestGstinPermission(FrappeTestCase):
         own_company = "_Test Indian Registered Company"
         self.restrict_user_to_own_company()
 
-        with self.set_user(self.user):
+        with self.set_user(TEST_USER):
             result = get_distribution_addresses("Company", own_company, own_company, today())
             self.assertTrue(result["addresses"])
 
@@ -270,14 +265,14 @@ class TestGstinPermission(FrappeTestCase):
         frappe.get_doc(
             {
                 "doctype": "User Permission",
-                "user": self.user,
+                "user": TEST_USER,
                 "allow": "Supplier",
                 "for_value": own_supplier,
             }
         ).insert(ignore_permissions=True)
-        frappe.clear_cache(user=self.user)
+        frappe.clear_cache(user=TEST_USER)
 
-        with self.set_user(self.user):
+        with self.set_user(TEST_USER):
             self.assertEqual(get_party_contact_details(own_supplier)["contact_email"], contacts[own_supplier])
             with self.assertRaises(frappe.PermissionError):
                 get_party_contact_details(other_supplier)
