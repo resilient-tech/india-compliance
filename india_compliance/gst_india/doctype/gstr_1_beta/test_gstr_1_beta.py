@@ -249,7 +249,7 @@ class TestGSTR1Beta(FrappeTestCase):
         )
 
         def get_books(log):
-            gstr1 = frappe.get_doc("GSTR-1")
+            gstr1 = frappe.get_doc("GSTR-1 Beta")
             gstr1.update(
                 {
                     "company": self.company,
