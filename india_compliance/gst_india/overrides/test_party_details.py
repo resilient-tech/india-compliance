@@ -32,6 +32,16 @@ class TestPartyDetails(IntegrationTestCase):
         cls.stock_user = cls.create_user("stock", "Stock User")
         # no access to customers
         cls.purchase_user = cls.create_user("purchase", "Purchase User")
+        # can read only one supplier
+        cls.restricted_user = cls.create_user("restricted", "Purchase User")
+        frappe.get_doc(
+            {
+                "doctype": "User Permission",
+                "user": cls.restricted_user,
+                "allow": "Supplier",
+                "for_value": "_Test Unregistered Supplier",
+            }
+        ).insert(ignore_if_duplicate=True)
 
     @classmethod
     def create_user(cls, name, role, user_type="System User"):
@@ -98,6 +108,28 @@ class TestPartyDetails(IntegrationTestCase):
             details = update_party_details(json.dumps({"customer": CUSTOMER}), "Payment Entry", COMPANY)
             self.assertEqual(details["customer_address"], ADDRESS)
             self.assertEqual(details["place_of_supply"], "24-Gujarat")
+
+    def test_subcontracting_checks_the_supplier_and_its_address(self):
+        for doctype, party_details in (
+            ("Subcontracting Order", {"supplier": SUPPLIER}),
+            ("Stock Entry", {"supplier": SUPPLIER, "purpose": "Send to Subcontractor"}),
+        ):
+            args = (json.dumps(party_details), doctype, COMPANY)
+            with self.subTest(doctype=doctype):
+                with self.set_user(self.purchase_user):
+                    details = get_party_details_for_subcontracting(*args)
+                    self.assertIn(SUPPLIER_ADDRESS, details.values())
+
+                # reads suppliers, but not their addresses
+                with self.set_user(self.stock_user):
+                    self.assertTrue(frappe.has_permission("Supplier", "read", doc=SUPPLIER))
+                    self.assertRaises(frappe.PermissionError, get_party_details_for_subcontracting, *args)
+
+                # reads addresses, but only another supplier
+                with self.set_user(self.restricted_user):
+                    self.assertTrue(frappe.has_permission("Supplier", "read"))
+                    self.assertTrue(frappe.has_permission("Address", "read", doc=SUPPLIER_ADDRESS))
+                    self.assertRaises(frappe.PermissionError, get_party_details_for_subcontracting, *args)
 
     def test_company_address_needs_no_address_permission(self):
         party_details = json.dumps(
