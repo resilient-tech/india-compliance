@@ -86,7 +86,15 @@ def load_doc(doctype, name, perm="read"):
 
 
 def has_changed(doc, fieldname):
-    return doc.meta.has_field(fieldname) and doc.has_value_changed(fieldname)
+    if not doc.meta.has_field(fieldname) or not doc.has_value_changed(fieldname):
+        return False
+
+    previous_doc = doc.get_doc_before_save()
+    if not previous_doc:
+        return True
+
+    # TODO: temporary, until frappe's has_value_changed treats NULL and "" as the same blank
+    return any(value not in (None, "") for value in (previous_doc.get(fieldname), doc.get(fieldname)))
 
 
 def get_changed_fields(doc, fieldnames):
