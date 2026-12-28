@@ -4,6 +4,7 @@
 import frappe
 from frappe.tests.utils import FrappeTestCase, change_settings
 
+from india_compliance.gst_india.doctype.gstin.gstin import create_or_update_gstin_status
 from india_compliance.gst_india.report.gstin_status.gstin_status import execute
 
 
@@ -84,6 +85,32 @@ class TestGSTINStatus(FrappeTestCase):
                 self.assertEqual(self.GSTIN, rows[0]["gstin"])
                 self.assertEqual(party_type, rows[0]["party_type"])
                 self.assertEqual(party.get(field), rows[0]["party_name"])
+
+    def test_is_blocked_is_blank_until_gstin_is_checked(self):
+        gstin = "24AAUPV7468F1ZW"
+        supplier = frappe.get_doc(
+            {
+                "doctype": "Supplier",
+                "supplier_name": "_Test GSTIN Status Blocked",
+                "gstin": gstin,
+                "gst_category": "Registered Regular",
+            }
+        ).insert()
+
+        def get_is_blocked():
+            rows = [row for row in self.run_report() if row["party"] == supplier.name]
+            self.assertEqual(1, len(rows))
+            return rows[0]["is_blocked"]
+
+        # never checked
+        self.assertIsNone(get_is_blocked())
+
+        # checked
+        for block_status, is_blocked in (("U", "No"), ("B", "Yes")):
+            create_or_update_gstin_status(
+                response=frappe._dict(gstin=gstin, status="ACT", is_blocked=block_status)
+            )
+            self.assertEqual(is_blocked, get_is_blocked())
 
     def test_invalid_party_type_filter(self):
         with self.assertRaisesRegex(frappe.ValidationError, "Party Type must be either"):
