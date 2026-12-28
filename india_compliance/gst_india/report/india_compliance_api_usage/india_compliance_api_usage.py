@@ -8,8 +8,7 @@ import frappe
 from frappe import _
 from frappe.query_builder.functions import Count, Date
 
-from india_compliance.gst_india.api_classes.api_url import API_URL, FALLBACK_API_URL
-from india_compliance.gst_india.api_classes.base import BASE_URL
+from india_compliance.gst_india.api_classes.api_url import API_URL, FALLBACK_API_URL, OLD_API_URL
 
 GSTIN_IN_URL_REGEX = re.compile("(?<=/gst/gstin/)[^/]+")
 
@@ -122,7 +121,7 @@ class IndiaComplianceAPIUsageReport:
         for url, count in query.run():
             endpoint = url or ""
             # fallback address starts with the old one, so it goes first
-            for api_url in (API_URL, FALLBACK_API_URL, BASE_URL):
+            for api_url in (API_URL, FALLBACK_API_URL, OLD_API_URL):
                 endpoint = endpoint.removeprefix(api_url)
 
             api_requests_count[GSTIN_IN_URL_REGEX.sub("{gstin}", endpoint)] += count

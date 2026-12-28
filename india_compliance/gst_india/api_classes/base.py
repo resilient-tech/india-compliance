@@ -15,7 +15,7 @@ from india_compliance.exceptions import (
     GSPLimitExceededError,
     GSPServerError,
 )
-from india_compliance.gst_india.api_classes.api_url import forget_api_url, get_api_url
+from india_compliance.gst_india.api_classes.api_url import OLD_API_URL, forget_api_url, get_api_url
 from india_compliance.gst_india.utils import (
     SLOW_RESPONSE_SECONDS,
     is_api_enabled,
@@ -27,8 +27,8 @@ from india_compliance.gst_india.utils import (
 )
 from india_compliance.gst_india.utils.api import enqueue_integration_request
 
-# for calls that set USES_OLD_API: sandbox, and the NIC fallback
-BASE_URL = "https://asp.resilient.tech"
+# deprecated: use OLD_API_URL. Kept for other apps that import it.
+BASE_URL = OLD_API_URL
 DEFAULT_SUPPORT_EMAIL = "api-support@indiacompliance.app"
 
 
@@ -128,7 +128,7 @@ class BaseAPI:
         if self.sandbox_mode:
             parts.insert(0, "test")
 
-        return urljoin(BASE_URL, "/".join(part.strip("/") for part in parts))
+        return urljoin(OLD_API_URL, "/".join(part.strip("/") for part in parts))
 
     def get(self, *args, **kwargs):
         return self._make_request("GET", *args, **kwargs)
@@ -197,14 +197,14 @@ class BaseAPI:
             with track_inflight(self.FAIL_FAST_IF_SERVER_DOWN):
                 try:
                     response = requests.request(method, timeout=self.REQUEST_TIMEOUT, **request_args)
-                except requests.exceptions.ConnectTimeout as e:
+                except requests.exceptions.ConnectionError as e:
+                    # the address may be blocked now: the next call checks which one works
                     forget_api_url()
-                    raise GatewayTimeoutError(str(e)) from e
+                    if isinstance(e, requests.exceptions.ConnectTimeout):
+                        raise GatewayTimeoutError(str(e)) from e
+                    raise GSPServerError(str(e)) from e
                 except requests.exceptions.Timeout as e:
                     raise GatewayTimeoutError(str(e)) from e
-                except requests.exceptions.ConnectionError as e:
-                    forget_api_url()
-                    raise GSPServerError(str(e)) from e
 
             # slow reply: send the next submits to the queue
             if self.tracks_portal_health and time.monotonic() - started > SLOW_RESPONSE_SECONDS:

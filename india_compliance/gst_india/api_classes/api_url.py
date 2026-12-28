@@ -10,6 +10,9 @@ API_URL = "https://api.taxrail.dev"
 # the same API, for networks that allow only our earlier domain
 FALLBACK_API_URL = "https://asp.resilient.tech/v2"
 
+# for calls that set USES_OLD_API: sandbox, and the NIC fallback
+OLD_API_URL = "https://asp.resilient.tech"
+
 API_URL_CACHE_KEY = "gst_api_url"
 NOTIFICATION_KEY = "needs_api_access_notification"
 
