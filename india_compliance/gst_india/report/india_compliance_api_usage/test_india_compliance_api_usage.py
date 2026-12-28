@@ -5,8 +5,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import getdate
 
-from india_compliance.gst_india.api_classes.api_url import API_URL, FALLBACK_API_URL
-from india_compliance.gst_india.api_classes.base import BASE_URL
+from india_compliance.gst_india.api_classes.api_url import API_URL, FALLBACK_API_URL, OLD_API_URL
 from india_compliance.gst_india.report.india_compliance_api_usage.india_compliance_api_usage import (
     execute,
 )
@@ -29,7 +28,7 @@ class TestIndiaComplianceAPIUsage(FrappeTestCase):
 
         # insert
         for service, url, docname in (
-            ("India Compliance API", f"{BASE_URL}/test/api-usage", "IC-USAGE-INVOICE"),
+            ("India Compliance API", f"{OLD_API_URL}/test/api-usage", "IC-USAGE-INVOICE"),
             ("India Compliance API", f"{API_URL}/gst/gstin/24AUTPV8831F1ZZ/usage", "IC-USAGE-INVOICE"),
             (
                 "India Compliance API",

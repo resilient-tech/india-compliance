@@ -17,8 +17,7 @@ from frappe.utils.data import format_date
 from responses import matchers
 
 from india_compliance.exceptions import GSPServerError
-from india_compliance.gst_india.api_classes.api_url import API_URL
-from india_compliance.gst_india.api_classes.base import BASE_URL
+from india_compliance.gst_india.api_classes.api_url import API_URL, OLD_API_URL
 from india_compliance.gst_india.api_classes.nic.e_invoice import EInvoiceAPI
 from india_compliance.gst_india.constants import SHIP_TO_GSTIN_APPLICABLE_DATE
 from india_compliance.gst_india.doctype.gst_settings.gst_settings import update_e_invoice_status
@@ -86,7 +85,7 @@ class EInvoiceTestMixin:
 
     def _mock_e_invoice_response(self, data, api="ei/api/invoice"):
         """Mock response for e-Invoice API"""
-        url = BASE_URL + "/test/" + api
+        url = OLD_API_URL + "/test/" + api
 
         responses.add(
             responses.POST,
@@ -420,7 +419,7 @@ class TestEInvoice(EInvoiceTestMixin, FrappeTestCase):
 
         responses.add(
             responses.POST,
-            BASE_URL + "/test/ei/api/invoice",
+            OLD_API_URL + "/test/ei/api/invoice",
             json=error_response,
             status=200,
         )
@@ -429,7 +428,7 @@ class TestEInvoice(EInvoiceTestMixin, FrappeTestCase):
 
         responses.add(
             responses.GET,
-            BASE_URL + "/test/ei/api/master/syncgstin",
+            OLD_API_URL + "/test/ei/api/master/syncgstin",
             match=[matchers.query_param_matcher({"gstin": "29AAACI1195H2ZH"})],
             json=sync_gstin_response,
             status=200,
@@ -1458,12 +1457,12 @@ class TestEInvoice(EInvoiceTestMixin, FrappeTestCase):
 
         responses.add(
             responses.POST,
-            BASE_URL + "/test/ei/api/invoice",
+            OLD_API_URL + "/test/ei/api/invoice",
             json=test_data["response_data"],
         )
         responses.add(
             responses.GET,
-            BASE_URL + "/test/ei/api/invoice/irn",
+            OLD_API_URL + "/test/ei/api/invoice/irn",
             json={"success": False, "message": "2283 : IRN details cannot be provided"},
         )
 
@@ -1856,7 +1855,7 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, FrappeTestCase):
         e_waybill_data = e_waybill_test_data.pi_data_for_unregistered_supplier
         responses.add(
             responses.POST,
-            BASE_URL + "/test/ewb/ewayapi/",
+            OLD_API_URL + "/test/ewb/ewayapi/",
             json=e_waybill_data.get("response_data"),
             match=[
                 matchers.query_string_matcher(e_waybill_data.get("params")),
@@ -1873,7 +1872,7 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, FrappeTestCase):
         cancel_e_waybill = e_waybill_test_data.cancel_e_waybill
         responses.add(
             responses.POST,
-            BASE_URL + "/test/ewb/ewayapi/",
+            OLD_API_URL + "/test/ewb/ewayapi/",
             json=cancel_e_waybill.get("response_data"),
             match=[matchers.query_string_matcher(cancel_e_waybill.get("params"))],
         )
@@ -2247,7 +2246,7 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, FrappeTestCase):
         get_by_irn = test_data.get("get_by_irn")
         responses.add(
             responses.GET,
-            BASE_URL + "/test/ei/api/invoice/irn",
+            OLD_API_URL + "/test/ei/api/invoice/irn",
             body=json.dumps(get_by_irn.get("response_data")),
             match=[matchers.query_string_matcher(get_by_irn.get("request_data"))],
             status=200,
