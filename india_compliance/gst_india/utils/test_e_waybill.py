@@ -52,11 +52,13 @@ from india_compliance.gst_india.utils.e_waybill import (
     _generate_e_waybill,
     _get_e_waybill_threshold,
     auto_cancel_e_waybill_for_doc,
+    bulk_update_transporter_in_docs,
     cancel_e_waybill,
     fetch_e_waybill_data,
     generate_e_waybill,
     get_e_waybills_to_extend,
     get_source_destination_address,
+    get_valid_and_invalid_e_waybill_log,
     link_matching_e_waybill,
     mark_e_waybill_as_cancelled,
     mark_e_waybill_as_generated,
@@ -2799,3 +2801,51 @@ class TestEWaybill604Recovery(IntegrationTestCase):
         self.assertIsNone(run.raised)
         # still logged, so an orphan at the portal is never silent
         run.log_error.assert_called_once()
+
+
+class TestBulkActionPermissions(IntegrationTestCase):
+    def test_bulk_actions_follow_invoice_permissions(self):
+        invoice = create_sales_invoice()
+        printed = create_sales_invoice()
+        e_waybill = frappe.get_doc(
+            {"doctype": "e-Waybill Log", "e_waybill_number": "391009999001", "is_latest_data": 1}
+        ).insert(ignore_permissions=True)
+        printed.db_set("ewaybill", e_waybill.name)
+
+        user = frappe.get_doc(
+            {
+                "doctype": "User",
+                "email": "bulk-e-waybill@example.com",
+                "first_name": "Bulk e-Waybill",
+                "send_welcome_email": 0,
+                "roles": [{"role": "Accounts User"}],
+            }
+        ).insert(ignore_permissions=True)
+        user_permission = frappe.get_doc(
+            {
+                "doctype": "User Permission",
+                "user": user.name,
+                "allow": "Company",
+                "for_value": "_Test Indian Unregistered Company",
+            }
+        ).insert(ignore_permissions=True)
+
+        def update_transporter_details():
+            values = {"vehicle_no": "GJ05DL9009", "distance": 10}
+            with self.set_user(user.name):
+                bulk_update_transporter_in_docs("Sales Invoice", frappe.as_json([invoice.name]), values)
+
+            return frappe.db.get_value("Sales Invoice", invoice.name, "vehicle_no")
+
+        def get_printable():
+            with self.set_user(user.name):
+                return get_valid_and_invalid_e_waybill_log("Sales Invoice", [printed.name])["valid_log"]
+
+        self.assertFalse(update_transporter_details())
+        self.assertRaisesRegex(frappe.ValidationError, "No Valid e-Waybill log", get_printable)
+
+        user_permission.for_value = invoice.company
+        user_permission.save(ignore_permissions=True)
+
+        self.assertEqual(update_transporter_details(), "GJ05DL9009")
+        self.assertEqual(get_printable(), [e_waybill.name])

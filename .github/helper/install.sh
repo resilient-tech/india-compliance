@@ -77,7 +77,10 @@ ERPNEXT_REMOTE=${ERPNEXT_REMOTE:-https://github.com/frappe/erpnext.git}
 ERPNEXT_BRANCH=${ERPNEXT_BRANCH:-$BRANCH_TO_CLONE}
 
 bench get-app "$ERPNEXT_REMOTE" --branch "$ERPNEXT_BRANCH" --resolve-deps --skip-assets
-bench get-app india_compliance "${GITHUB_WORKSPACE}"
+bench get-app india_compliance "${GITHUB_WORKSPACE}" --skip-assets
+# printing crashes when this file is missing, and nothing is built here
+mkdir -p sites/assets
+echo '{}' > sites/assets/assets.json
 bench setup requirements --dev
 
 wait $wkpid
