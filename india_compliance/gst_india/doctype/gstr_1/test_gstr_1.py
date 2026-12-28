@@ -29,6 +29,7 @@ from india_compliance.gst_india.utils.gstr_1 import (
     JSON_CATEGORY_EXCEL_CATEGORY_MAPPING,
     JsonKey,
     SheetName,
+    SubCategory,
 )
 from india_compliance.gst_india.utils.tests import create_sales_invoice
 
@@ -223,6 +224,64 @@ class TestGSTR1(IntegrationTestCase):
         first_month_log.delete()
         generate_after_new_invoice(quarter_end)
         login.assert_called_once()
+
+    @change_settings("GST Settings", {"enable_gstr_1_api": 0})
+    def test_quarter_end_return_leaves_out_only_filed_invoices(self):
+        """Invoices filed in the first two months are not reported again, all others are."""
+        quarter_end = add_days(get_quarter_start(getdate()), -1)
+        quarter_start = get_quarter_start(quarter_end)
+        year = quarter_end.year
+        b2b = SubCategory.B2B_REGULAR.value
+        first, second, last = (
+            get_gst_return_log(
+                f"GSTR1-{quarter_end.month - months_before:02d}{year}-{self.company_gstin}",
+                company=self.company,
+                filing_preference="Quarterly",
+            )
+            for months_before in (2, 1, 0)
+        )
+
+        def get_books(log):
+            gstr1 = frappe.get_doc("GSTR-1")
+            gstr1.update(
+                {
+                    "company": self.company,
+                    "company_gstin": self.company_gstin,
+                    "month_or_quarter": MONTHS[int(log.return_period[:2]) - 1],
+                    "year": str(year),
+                    "filing_preference": "Quarterly",
+                }
+            )
+            gstr1.recompute_books()
+            return log.reload().get_json_for("books")
+
+        def create_invoice(posting_date):
+            return create_sales_invoice(
+                customer="_Test Registered Customer",
+                is_in_state=1,
+                posting_date=posting_date,
+                set_posting_time=1,
+            ).name
+
+        # file the first two months
+        filed = [create_invoice(quarter_start), create_invoice(add_months(quarter_start, 1))]
+        for log in (first, second):
+            log.db_set("filing_status", "Filed")
+            log.update_json_for("filed", get_books(log))
+
+        missed = create_invoice(add_days(quarter_start, 1))
+        new = create_invoice(quarter_end)
+
+        books = get_books(last)
+        self.assertCountEqual(books[b2b], [missed, new])
+        self.assertCountEqual(
+            [row["document_number"] for row in books["already_included_docs_for_quarterly"]], filed
+        )
+
+        # nothing filed earlier
+        for log in (first, second):
+            log.update_json_for("filed", {b2b: {}})
+        self.assertCountEqual(get_books(last)[b2b], [*filed, missed, new])
 
     @patch(
         "india_compliance.gst_india.doctype.gstr_1.gstr_1.get_gstr_1_return_status",
