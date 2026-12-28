@@ -237,7 +237,7 @@ class TestGstinPermission(IntegrationTestCase):
         own_company = "_Test Indian Registered Company"
         self.restrict_user_to_own_company()
 
-        with self.set_user(self.user):
+        with self.set_user(TEST_USER):
             result = get_distribution_addresses("Company", own_company, own_company, today())
             self.assertTrue(result["addresses"])
 
@@ -263,14 +263,14 @@ class TestGstinPermission(IntegrationTestCase):
         frappe.get_doc(
             {
                 "doctype": "User Permission",
-                "user": self.user,
+                "user": TEST_USER,
                 "allow": "Supplier",
                 "for_value": own_supplier,
             }
         ).insert(ignore_permissions=True)
-        frappe.clear_cache(user=self.user)
+        frappe.clear_cache(user=TEST_USER)
 
-        with self.set_user(self.user):
+        with self.set_user(TEST_USER):
             self.assertEqual(get_party_contact_details(own_supplier)["contact_email"], contacts[own_supplier])
             with self.assertRaises(frappe.PermissionError):
                 get_party_contact_details(other_supplier)
