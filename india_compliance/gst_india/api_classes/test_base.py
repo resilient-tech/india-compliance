@@ -7,7 +7,12 @@ import responses
 from frappe.tests import IntegrationTestCase
 
 from india_compliance.exceptions import GatewayTimeoutError, GSPLimitExceededError, GSPServerError
-from india_compliance.gst_india.api_classes.api_url import API_URL, API_URL_CACHE_KEY, forget_api_url
+from india_compliance.gst_india.api_classes.api_url import (
+    API_URL,
+    API_URL_CACHE_KEY,
+    OLD_API_URL,
+    forget_api_url,
+)
 from india_compliance.gst_india.api_classes.base import BaseAPI, check_scheduler_status
 from india_compliance.gst_india.utils import (
     INFLIGHT_STALE_SECONDS,
@@ -39,6 +44,10 @@ class OtherPortalAPI(FailFastAPI):
 class DownloadAPI(BaseAPI):
     API_NAME = "Test Download"
     BASE_PATH = "test"
+
+
+class OldAPI(DownloadAPI):
+    USES_OLD_API = True
 
 
 class TestRequestTimeout(IntegrationTestCase):
@@ -248,6 +257,21 @@ class TestRequestTimeout(IntegrationTestCase):
 
         self.assertRaises(GSPLimitExceededError, self.create_api().get, "ping")
         self.assertFalse(is_server_down(FailFastAPI.API_NAME))
+
+    @responses.activate
+    def test_status_code_alone_names_an_error_only_on_the_old_api(self):
+        cases = ((403, "API key is invalid"), (429, "credits have exhausted"))
+
+        for status, message in cases:
+            with self.subTest(status=status):
+                url = f"{OLD_API_URL}/test/ping"
+                responses.upsert(responses.GET, url, json={"message": "Forbidden"}, status=status)
+                with self.assertRaisesRegex(frappe.ValidationError, message):
+                    self.create_api(OldAPI).get("ping")
+
+                # not ours on the new API: a firewall's block page, for one
+                responses.upsert(responses.GET, TEST_URL, json={"message": "Forbidden"}, status=status)
+                self.assertRaises(requests.exceptions.HTTPError, self.create_api().get, "ping")
 
     @responses.activate
     def test_api_errors(self):
