@@ -343,7 +343,7 @@ class ITCReversalAndReclaim {
 
     get_category_rows(category) {
         return this.data.rows
-            .filter((row) => row.totals[category])
+            .filter((row) => Object.values(row.amounts[category]).some(Boolean))
             .map((row) => {
                 const amounts = row.amounts[category];
                 return {
