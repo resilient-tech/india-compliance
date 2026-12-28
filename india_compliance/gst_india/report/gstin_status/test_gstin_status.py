@@ -2,11 +2,7 @@
 # For license information, please see license.txt
 
 import frappe
-<<<<<<< HEAD
-from frappe.tests.utils import FrappeTestCase
-=======
-from frappe.tests import IntegrationTestCase, change_settings
->>>>>>> 48c59a8 (fix: show GSTINs held on addresses in GSTIN Status when parties use a naming series)
+from frappe.tests.utils import FrappeTestCase, change_settings
 
 from india_compliance.gst_india.report.gstin_status.gstin_status import execute
 
