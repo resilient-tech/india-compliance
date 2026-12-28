@@ -4,7 +4,7 @@ from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_ent
 from frappe.tests import IntegrationTestCase
 from frappe.utils import get_last_day, getdate
 
-from india_compliance.gst_india.utils import get_period
+from india_compliance.gst_india.utils import get_gst_accounts_by_type, get_period
 from india_compliance.gst_india.utils.itc_reversal.engine import (
     ALREADY_RECLAIMED,
     ALREADY_REVERSED,
@@ -151,6 +151,39 @@ class TestITCReversalEngine(IntegrationTestCase):
         self.link(create_itc_reversal_journal_entry, invoice, 6, "2025-07-31")
         self.assertEqual(self.summary("July")[REVERSAL_REQUIRED]["total"], 0)
         self.assertEqual(self.summary("August")[RECLAIM_AVAILABLE]["total"], 6)
+
+    def test_tax_heads_that_cancel_out_are_still_shown(self):
+        """An entry moving +4.5 CGST and -4.5 SGST nets to zero and drops out of the summary."""
+        invoice = self.make_invoice()
+        self.pay(invoice, 59, "2025-03-01")
+        self.link(create_itc_reversal_journal_entry, invoice, 4.5, "2025-07-31")
+        self.pay(invoice, 59, "2025-08-10")
+
+        gst_accounts = get_gst_accounts_by_type(COMPANY, "Input")
+        with time_machine.travel("2025-08-20", tick=False):
+            create_itc_reclaim_journal_entry(
+                company_gstin=self.gstin,
+                accounts=[
+                    {
+                        "account": gst_accounts.cgst_account,
+                        "debit_in_account_currency": 4.5,
+                        "reference_type": "Purchase Invoice",
+                        "reference_name": invoice.name,
+                    },
+                    {
+                        "account": gst_accounts.sgst_account,
+                        "credit_in_account_currency": 4.5,
+                        "reference_type": "Purchase Invoice",
+                        "reference_name": invoice.name,
+                    },
+                ],
+            )
+
+        reclaimed = self.summary("August")[ALREADY_RECLAIMED]
+        self.assertEqual(
+            (reclaimed["no_of_invoices"], reclaimed["cgst"], reclaimed["sgst"], reclaimed["total"]),
+            (1, 4.5, -4.5, 0),
+        )
 
     def test_tds_on_invoice_is_counted_as_paid(self):
         """TDS cut on the invoice is counted as unpaid, so more ITC is reversed than is due."""

@@ -46,7 +46,8 @@ def get_invoice_rows(report):
             payments[invoice.name],
             itc_entries[invoice.name],
         )
-        if any(row["totals"].values()):
+        # a category's tax heads can cancel out, so its total alone can hide amounts
+        if any(any(amounts.values()) for amounts in row["amounts"].values()):
             rows.append(row)
 
     return rows
@@ -171,7 +172,7 @@ def get_rows_for_period_basis(rows, period_basis):
 def get_summary(rows):
     summary = []
     for category in CATEGORIES:
-        category_rows = [row for row in rows if row["totals"][category]]
+        category_rows = [row for row in rows if any(row["amounts"][category].values())]
         tax_totals = {
             tax_type: flt(sum(row["amounts"][category][tax_type] for row in category_rows), 2)
             for tax_type in GST_TAX_TYPES
