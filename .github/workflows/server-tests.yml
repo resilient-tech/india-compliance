@@ -110,7 +110,7 @@ jobs:
           MARIADB_ROOT_PASSWORD: "travis"
         ports:
           - 3306:3306
-        options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
+        options: --tmpfs /var/lib/mysql:rw,size=2g --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
 
     steps:
       - name: Clone
@@ -172,7 +172,7 @@ jobs:
       - name: Run Tests
         run: |
           cd ~/frappe-bench/
-          bench --site test_site run-parallel-tests --app ${{ env.APP_NAME }} --with-coverage \
+          bench --site test_site run-parallel-tests --app ${{ env.APP_NAME }} ${{ github.event_name == 'push' && '--with-coverage' || '' }} \
             --total-builds ${{ strategy.job-total }} --build-number ${{ matrix.container }}
         env:
           TYPE: server
@@ -182,6 +182,7 @@ jobs:
         run: cat ~/frappe-bench/bench_start.log || true
 
       - name: Upload coverage data
+        if: ${{ github.event_name == 'push' }}
         uses: actions/upload-artifact@v7
         with:
           name: coverage-${{ matrix.container }}
