@@ -2,7 +2,7 @@ import json
 
 import frappe
 from erpnext.accounts.party import _get_party_details
-from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import FrappeTestCase
 
 from india_compliance.gst_india.overrides.payment_entry import update_party_details
 from india_compliance.gst_india.overrides.transaction import (
@@ -11,6 +11,7 @@ from india_compliance.gst_india.overrides.transaction import (
 )
 
 COMPANY = "_Test Indian Registered Company"
+COMPANY_GSTIN = "24AAQCA8719H1ZC"
 CUSTOMER = "_Test Registered Customer"
 CUSTOMER_GSTIN = "24AANFA2641L1ZF"
 SUPPLIER = "_Test Registered Supplier"
@@ -20,7 +21,7 @@ SUPPLIER_ADDRESS = "_Test Registered Supplier-Billing"
 COMPANY_ADDRESS = "_Test Indian Registered Company-Billing"
 
 
-class TestPartyDetails(IntegrationTestCase):
+class TestPartyDetails(FrappeTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -105,6 +106,7 @@ class TestPartyDetails(IntegrationTestCase):
                 "purpose": "Material Transfer",
                 "bill_from_address": COMPANY_ADDRESS,
                 "bill_to_address": COMPANY_ADDRESS,
+                "bill_to_gstin": COMPANY_GSTIN,
             }
         )
         with self.set_user(self.stock_user):
