@@ -262,7 +262,7 @@ class GSTR3BOutwardInvoices(GSTR3BCategoryConditions):
             doctype == "Sales Invoice"
             and invoice.invoice_sub_category == "Taxable"
             and invoice.gst_category in INTER_STATE_GST_CATEGORIES
-            and (invoice.igst_amount or 0) > 0
+            and (invoice.igst_amount or 0) != 0
             and (invoice.gst_rate or 0) > 0
         )
 
