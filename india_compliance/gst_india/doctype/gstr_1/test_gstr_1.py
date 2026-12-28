@@ -264,7 +264,7 @@ class TestGSTR1(IntegrationTestCase):
             ).name
 
         # file the first two months
-        filed = create_invoice(quarter_start)
+        filed = [create_invoice(quarter_start), create_invoice(add_months(quarter_start, 1))]
         for log in (first, second):
             log.db_set("filing_status", "Filed")
             log.update_json_for("filed", get_books(log))
@@ -274,13 +274,14 @@ class TestGSTR1(IntegrationTestCase):
 
         books = get_books(last)
         self.assertCountEqual(books[b2b], [missed, new])
-        self.assertEqual(
-            [row["document_number"] for row in books["already_included_docs_for_quarterly"]], [filed]
+        self.assertCountEqual(
+            [row["document_number"] for row in books["already_included_docs_for_quarterly"]], filed
         )
 
         # nothing filed earlier
-        first.update_json_for("filed", {b2b: {}})
-        self.assertCountEqual(get_books(last)[b2b], [filed, missed, new])
+        for log in (first, second):
+            log.update_json_for("filed", {b2b: {}})
+        self.assertCountEqual(get_books(last)[b2b], [*filed, missed, new])
 
     @patch(
         "india_compliance.gst_india.doctype.gstr_1.gstr_1.get_gstr_1_return_status",
