@@ -21,7 +21,8 @@ build-backend = "flit_core.buildapi"
 
 [tool.bench.frappe-dependencies]
 frappe = ">=16.0.0,<17.0.0"
-erpnext = ">=16.0.0,<17.0.0"
+# ERPNext permission helpers (is_company_address, require_party_permission)
+erpnext = ">=16.62.0,<17.0.0"
 
 [tool.bench.dev-dependencies]
 time-machine = "~=3.2.0"
