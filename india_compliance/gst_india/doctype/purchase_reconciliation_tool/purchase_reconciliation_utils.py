@@ -1,3 +1,5 @@
+from collections import defaultdict
+
 import frappe
 from frappe import _
 from frappe.utils import get_link_to_form
@@ -39,21 +41,36 @@ def link_documents(purchase_invoice_name, inward_supply_name, link_doctype):
     if not purchase_invoice_name or not inward_supply_name or not link_doctype:
         return purchases, inward_supplies
 
-    validate_documents_access(
-        {"GST Inward Supply": [inward_supply_name], link_doctype: [purchase_invoice_name]}
-    )
-
-    # silently handle existing links
-    if isup_linked_with := frappe.db.get_value("GST Inward Supply", inward_supply_name, "link_name"):
-        set_reconciliation_status(link_doctype, (isup_linked_with,), "Unreconciled")
-        _unlink_documents((inward_supply_name,))
-        purchases.append(isup_linked_with)
-
     link_doc = {
         "link_doctype": link_doctype,
         "link_name": purchase_invoice_name,
     }
-    if pur_linked_with := frappe.db.get_all("GST Inward Supply", link_doc, pluck="name"):
+    existing_link = (
+        frappe.db.get_value(
+            "GST Inward Supply", inward_supply_name, ("link_doctype", "link_name"), as_dict=True
+        )
+        or frappe._dict()
+    )
+    pur_linked_with = frappe.db.get_all(
+        "GST Inward Supply", {**link_doc, "name": ("!=", inward_supply_name)}, pluck="name"
+    )
+
+    # documents losing their link are changed too
+    documents = defaultdict(list)
+    documents["GST Inward Supply"] += [inward_supply_name, *pur_linked_with]
+    documents[link_doctype].append(purchase_invoice_name)
+    if existing_link.link_name:
+        documents[existing_link.link_doctype].append(existing_link.link_name)
+
+    validate_documents_access(documents)
+
+    # silently handle existing links
+    if existing_link.link_name:
+        set_reconciliation_status(existing_link.link_doctype, (existing_link.link_name,), "Unreconciled")
+        _unlink_documents((inward_supply_name,))
+        purchases.append(existing_link.link_name)
+
+    if pur_linked_with:
         _unlink_documents(pur_linked_with)
         inward_supplies.extend(pur_linked_with)
 

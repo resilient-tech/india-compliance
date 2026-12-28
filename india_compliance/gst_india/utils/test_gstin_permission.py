@@ -326,11 +326,12 @@ class TestGstinPermission(IntegrationTestCase):
         documents = self.create_reconciliation_documents()
         self.restrict_user_to_own_company(company=self.other_company)
 
-        for tool in self.get_reconciliation_tools(None, None):
-            with self.subTest(tool=tool.doctype), self.set_user(self.user):
-                self.assertRaisesRegex(
-                    frappe.ValidationError, "select a Company", tool.get_invoice_details, *documents
-                )
+        for company_gstin in (None, "All"):
+            for tool in self.get_reconciliation_tools(None, company_gstin):
+                with self.subTest(tool=tool.doctype, gstin=company_gstin), self.set_user(self.user):
+                    self.assertRaisesRegex(
+                        frappe.ValidationError, "select a Company", tool.get_invoice_details, *documents
+                    )
 
     def test_reconciliation_tools_check_the_company_of_each_document(self):
         purchase, inward_supply = self.create_reconciliation_documents()
@@ -347,6 +348,33 @@ class TestGstinPermission(IntegrationTestCase):
                 self.assertRaises(frappe.PermissionError, method, *args)
 
         self.assertEqual(frappe.get_doc("GST Inward Supply", inward_supply).as_dict(), before)
+
+    def test_linking_checks_the_company_of_replaced_links(self):
+        purchase, inward_supply = self.create_reconciliation_documents()
+        bill = {"bill_no": "COMPANY-ACCESS-2", "bill_date": "2031-11-10", "company": self.other_company}
+        other_purchase = create_purchase_invoice(**bill, do_not_submit=True).name
+        other_inward_supply = create_gst_inward_supply(**bill, company_gstin=OTHER_GSTIN).name
+
+        # linked across companies by a user with access to both
+        prt, _ims = self.get_reconciliation_tools(OWN_COMPANY, OWN_GSTIN)
+        prt.link_documents(purchase, other_inward_supply, "Purchase Invoice")
+
+        for company, company_gstin, args in (
+            (OWN_COMPANY, OWN_GSTIN, (purchase, inward_supply, "Purchase Invoice")),
+            (self.other_company, OTHER_GSTIN, (other_purchase, other_inward_supply, "Purchase Invoice")),
+            # the doctype comes from the request
+            (OWN_COMPANY, OWN_GSTIN, (inward_supply, other_inward_supply, "GST Inward Supply")),
+        ):
+            frappe.db.delete("User Permission", {"user": self.user})
+            self.restrict_user_to_own_company(company=company)
+            for tool in self.get_reconciliation_tools(company, company_gstin):
+                with self.subTest(tool=tool.doctype, args=args), self.set_user(self.user):
+                    self.assertRaises(frappe.PermissionError, tool.link_documents, *args)
+
+        self.assertEqual(frappe.db.get_value("GST Inward Supply", other_inward_supply, "link_name"), purchase)
+        self.assertEqual(
+            frappe.db.get_value("Purchase Invoice", purchase, "reconciliation_status"), "Match Found"
+        )
 
     def test_reconciliation_tools_use_the_company_of_the_gstin(self):
         purchase, _inward_supply = self.create_reconciliation_documents()
