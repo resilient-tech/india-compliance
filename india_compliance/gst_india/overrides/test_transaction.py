@@ -842,8 +842,22 @@ class TransactionTestMixin:
             },
         )
 
-        # locked once the e-Waybill is generated
         doc.reload()
+        # Frappe fetches the Supplier's empty ID over the stored NULL on save.
+        doc.db_set({"gst_transporter_id": None, "lr_no": None})
+        supplier_transporter_id = frappe.db.get_value("Supplier", doc.transporter, "gst_transporter_id")
+        self.addCleanup(
+            frappe.db.set_value,
+            "Supplier",
+            doc.transporter,
+            "gst_transporter_id",
+            supplier_transporter_id,
+            update_modified=False,
+        )
+        frappe.db.set_value("Supplier", doc.transporter, "gst_transporter_id", "", update_modified=False)
+
+        # locked once the e-Waybill is generated
+        doc.lr_no = ""
         doc.vehicle_no = "GJ01AA5678"
         self.assertRaisesRegex(
             frappe.exceptions.ValidationError,
@@ -852,9 +866,12 @@ class TransactionTestMixin:
         )
 
         doc.reload()
+        doc.lr_no = ""
         doc.driver_name = "Test Driver"
         doc.save()
         self.assertEqual(frappe.db.get_value(doc.doctype, doc.name, "driver_name"), "Test Driver")
+        self.assertEqual(doc.gst_transporter_id, "")
+        self.assertEqual(doc.lr_no, "")
 
         mark_e_waybill_as_cancelled(
             doc.doctype,

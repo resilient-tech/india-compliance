@@ -2144,6 +2144,14 @@ def validate_transporter_fields_after_submit(doc, method=None):
     if not changed_fields:
         return
 
+    previous_doc = doc.get_doc_before_save()
+    # An unset field can arrive as an empty string when saved as NULL.
+    if previous_doc and all(
+        previous_doc.get(fieldname) in (None, "") and doc.get(fieldname) in (None, "")
+        for fieldname in changed_fields
+    ):
+        return
+
     if doc.get("ewaybill"):
         frappe.throw(
             _(
