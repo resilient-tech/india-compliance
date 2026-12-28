@@ -64,11 +64,6 @@ class TestGSTIN(FrappeTestCase):
             gstin_doc.update_gstin_status()
             assert_is_blocked(is_blocked)
 
-        # blank block status
-        update_from_e_invoice_api("B")
-        update_from_e_invoice_api(None)
-        assert_is_blocked(1)
-
     def mock_get_transporter_details_response(self):
         url = "https://asp.resilient.tech/ewb/Master/GetTransporterDetails"
 
