@@ -86,6 +86,7 @@ export default {
     data() {
         return {
             isLoading: true,
+            hasSubscriptionDetails: false,
             message: null,
         };
     },
@@ -197,10 +198,6 @@ export default {
             return frappe.datetime.str_to_user(datetime);
         },
 
-        hasSubscriptionDetails() {
-            return !!this.$store.state.account.subscriptionDetails;
-        },
-
         subscriptionDetails() {
             return this.$store.state.account.subscriptionDetails || {};
         },
@@ -226,6 +223,7 @@ export default {
         try {
             await this.$store.dispatch("fetchDetails", "subscription");
             if (!this.$store.getters.isLoggedIn) return await this.$router.replace({ name: "auth" });
+            this.hasSubscriptionDetails = true;
         } finally {
             // even if the call fails, the user can log out
             this.isLoading = false;
