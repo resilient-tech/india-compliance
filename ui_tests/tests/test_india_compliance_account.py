@@ -55,7 +55,8 @@ class TestIndiaComplianceAccount(UITest):
         # error
         account.open_signed_in()
         expect(self.page.get_by_text("Your API key no longer works")).to_be_visible()
-        self.page.keyboard.press("Escape")
+        # its button, not Escape: that does nothing while the message is still opening
+        self.page.locator(".modal.show .btn-modal-close").first.click()
 
         # log out
         self.page.get_by_text("Logout", exact=True).click()

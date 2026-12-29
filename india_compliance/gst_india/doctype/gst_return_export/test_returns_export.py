@@ -345,6 +345,8 @@ class TestGSTReturnExportController(IntegrationTestCase):
         cls.doc = frappe.get_doc("GST Return Export")
         # a real GSTIN, not a mocked check: a module first imported here would keep the mock
         frappe.db.set_value("Company", "_Test Indian Registered Company", "gstin", GSTIN)
+        # the lookup of a GSTIN is remembered, and an earlier test may have made it
+        frappe.local.request_cache.clear()
 
     def test_get_summary_maps_return_type_and_delegates(self):
         """The UI label must reach the adapter as the enum value the logs are named with."""
