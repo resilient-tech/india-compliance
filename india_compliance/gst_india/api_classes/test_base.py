@@ -259,19 +259,31 @@ class TestRequestTimeout(FrappeTestCase):
         self.assertFalse(is_server_down(FailFastAPI.API_NAME))
 
     @responses.activate
-    def test_status_code_alone_names_an_error_only_on_the_old_api(self):
-        cases = ((403, "API key is invalid"), (429, "credits have exhausted"))
-
-        for status, message in cases:
+    def test_status_code_alone_is_not_our_error(self):
+        # a firewall's block page, for one
+        for status in (403, 429):
             with self.subTest(status=status):
-                url = f"{OLD_API_URL}/test/ping"
-                responses.upsert(responses.GET, url, json={"message": "Forbidden"}, status=status)
-                with self.assertRaisesRegex(frappe.ValidationError, message):
-                    self.create_api(OldAPI).get("ping")
-
-                # not ours on the new API: a firewall's block page, for one
                 responses.upsert(responses.GET, TEST_URL, json={"message": "Forbidden"}, status=status)
                 self.assertRaises(requests.exceptions.HTTPError, self.create_api().get, "ping")
+
+    @responses.activate
+    def test_old_api_errors(self):
+        cases = (
+            (403, "unauthorized", "API key is invalid"),
+            (429, "credits_exhausted", "credits have exhausted"),
+        )
+
+        for status, error_type, message in cases:
+            with self.subTest(error_type=error_type):
+                error = {"type": error_type, "message": "Sample message", "source": "taxrail"}
+                responses.upsert(
+                    responses.GET,
+                    f"{OLD_API_URL}/test/ping",
+                    json={"message": "Forbidden", "success": False, "error": error},
+                    status=status,
+                )
+                with self.assertRaisesRegex(frappe.ValidationError, message):
+                    self.create_api(OldAPI).get("ping")
 
     @responses.activate
     def test_api_errors(self):
