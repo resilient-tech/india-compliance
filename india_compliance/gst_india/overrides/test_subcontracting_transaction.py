@@ -24,7 +24,7 @@ from india_compliance.gst_india.overrides.stock_entry import (
     onload as run_stock_entry_onload,
 )
 from india_compliance.gst_india.utils import get_items_fieldname
-from india_compliance.gst_india.utils.e_waybill import mark_e_waybill_as_generated
+from india_compliance.gst_india.utils.e_waybill import EWaybillData, mark_e_waybill_as_generated
 from india_compliance.gst_india.utils.taxes_controller import (
     CustomTaxController,
     set_item_wise_tax_rates,
@@ -605,6 +605,21 @@ class TestAddressMappingAfterMapping(IntegrationTestCase):
         self.assertEqual(return_se.company_gstin, return_se.bill_to_gstin)
         self.assertEqual(return_se.supplier_gstin, return_se.bill_from_gstin)
         self.assertEqual(return_se.gst_category, return_se.bill_from_gst_category)
+
+    @change_settings("GST Settings", {"enable_e_waybill": 1, "enable_e_waybill_for_sc": 1, "sandbox_mode": 0})
+    def test_e_waybill_addresses_for_material_transfer_return(self):
+        """Goods move from the subcontractor to the company, as Bill From and Bill To say."""
+        return_se = self._make_material_transfer_return(make_sco())
+        return_se.update({"vehicle_no": "GJ05DL9009", "mode_of_transport": "Road", "distance": 10})
+        return_se.save()
+        return_se.run_method("onload")
+        return_se._sub_supply_type = 6  # Job Work Returns
+
+        data = EWaybillData(return_se).get_data()
+
+        self.assertEqual(data["userGstin"], return_se.bill_to_gstin)
+        self.assertEqual(data["fromGstin"], return_se.bill_from_gstin)
+        self.assertEqual(data["toGstin"], return_se.bill_to_gstin)
 
     def test_onload_gstins_for_send_to_subcontractor(self):
         """The outward counterpart: company is Bill From."""
