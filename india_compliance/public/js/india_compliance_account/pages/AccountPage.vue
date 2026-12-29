@@ -3,7 +3,7 @@
         <PreLoader v-if="isLoading" />
         <div v-else>
             <PageTitle title="India Compliance Account" />
-            <div class="subtext">
+            <div class="subtext" v-if="hasSubscriptionDetails">
                 <span class="subtext-item">
                     <strong>Registered Email:</strong>
                     <a :href="`mailto:${subscriptionDetails.email}`">{{ subscriptionDetails.email }}</a>
@@ -11,7 +11,7 @@
             </div>
             <Message v-if="message" :message="message.message" :color="message.color" />
             <div class="main-content">
-                <div class="card subscription-info">
+                <div class="card subscription-info" v-if="hasSubscriptionDetails">
                     <p class="last-updated-text">Last Updated On {{ last_synced_on }}</p>
                     <div class="subscription-details-item">
                         <p class="label">{{ is_unlimited_account ? "Used Credits" : "Available Credits" }}</p>
@@ -185,6 +185,10 @@ export default {
             return frappe.datetime.str_to_user(datetime);
         },
 
+        hasSubscriptionDetails() {
+            return !!this.$store.state.account.subscriptionDetails;
+        },
+
         subscriptionDetails() {
             return this.$store.state.account.subscriptionDetails || {};
         },
@@ -207,8 +211,13 @@ export default {
     },
 
     async created() {
-        await this.$store.dispatch("fetchDetails", "subscription");
-        this.isLoading = false;
+        try {
+            await this.$store.dispatch("fetchDetails", "subscription");
+            if (!this.$store.getters.isLoggedIn) return await this.$router.replace({ name: "auth" });
+        } finally {
+            // even if the call fails, the user can log out
+            this.isLoading = false;
+        }
 
         this.message = this.$store.state.account.message;
         this.$store.dispatch("resetMessage");
