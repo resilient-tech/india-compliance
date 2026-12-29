@@ -113,6 +113,20 @@ class TestGSTHSNCode(IntegrationTestCase):
             update_taxes_in_item_master(taxes=[{"item_tax_template": template}], hsn_code="100000")
             self.assertEqual(create_sales_invoice(**invoice).items[0].item_tax_template, template)
 
+        # taxes of an Item Group and a GST HSN Code with an item's name stay
+        frappe.copy_doc(item).update({"item_code": "100000", "taxes": []}).insert()
+        item_group = frappe.get_doc(
+            {
+                "doctype": "Item Group",
+                "item_group_name": "SKU9999",
+                "parent_item_group": "All Item Groups",
+                "taxes": [{"item_tax_template": "GST 18% - _TIRC"}],
+            }
+        ).insert()
+        update_taxes_in_item_master(taxes=taxes, hsn_code="100000")
+        self.assertEqual(len(item_group.reload().taxes), 1)
+        self.assertEqual(len(doc.reload().taxes), 1)
+
     def test_item_comment_is_by_the_users_email(self):
         from frappe.core.doctype.user.test_user import test_user
 
