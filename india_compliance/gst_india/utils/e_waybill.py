@@ -725,7 +725,7 @@ def schedule_ewaybill_for_extension(
     doc = load_doc(doctype, docname, "submit")
     doc.db_set(
         {
-            "vehicle_no": values.vehicle_no.replace(" ", ""),
+            "vehicle_no": values.get("vehicle_no", "").replace(" ", ""),
             "lr_no": values.lr_no,
             "mode_of_transport": values.mode_of_transport,
             "lr_date": values.lr_date,

@@ -1232,6 +1232,25 @@ class TestEWaybill(FrappeTestCase):
                 "e-Waybill not found in list of scheduled e-Waybills",
             )
 
+    @responses.activate
+    def test_schedule_e_waybill_for_extension_without_vehicle(self):
+        si = self.create_sales_invoice_for("goods_item_with_ewaybill")
+        self._generate_e_waybill(si.name)
+        si.reload()
+
+        values = frappe._dict(self.e_waybill_test_data.get("extend_validity").get("values"))
+        values.update({"mode_of_transport": "Rail", "lr_no": "RR12345", "lr_date": today()})
+        values.pop("vehicle_no")
+
+        schedule_ewaybill_for_extension(
+            doctype="Sales Invoice",
+            docname=si.name,
+            values=values,
+            scheduled_time=add_to_date(now_datetime(), days=1),
+        )
+
+        self.assertEqual(frappe.db.get_value("e-Waybill Log", si.ewaybill, "extension_scheduled"), 1)
+
     def test_validate_doctype_for_e_waybill(self):
         """Validate if doctype is supported for e-waybill"""
         purchase_order = create_transaction(doctype="Purchase Order")
