@@ -60,12 +60,17 @@ class TestGSTTaxRateWiseSummary(FrappeTestCase):
             invoice = create_sales_invoice(do_not_save=1)
             _append_taxes(invoice, ["CGST", "SGST"], rate=rate / 2)
             invoice.submit()
-        create_sales_invoice(item_tax_template="Nil-Rated - _TIRC", is_in_state=1)
+        # an invoice older than the app has no GST Treatment
+        frappe.db.set_value("Sales Invoice Item", {"parent": invoice.name}, "gst_treatment", None)
+
+        for template in ("Exempted - _TIRC", "Nil-Rated - _TIRC"):
+            create_sales_invoice(item_tax_template=template, is_in_state=1)
 
         rows = self.run_report("Sales Invoice")
 
         self.assertEqual(
-            [row["description"] for row in rows], ["5.0 %", "10.0 %", "12.0 %", "18.0 %", "Nil-Rated"]
+            [row["description"] for row in rows],
+            ["5.0 %", "10.0 %", "12.0 %", "18.0 %", "Nil-Rated", "Exempted"],
         )
 
     def test_purchase_invoice_grouped_by_rate(self):
