@@ -12,6 +12,15 @@ class AccountPage(BasePage):
         for method in SAVED_ACCOUNT_METHODS:
             self.stub_method(method, None)
 
+        return self.open()
+
+    def open_signed_in(self) -> "AccountPage":
+        self.stub_method("get_api_secret", "ui-test-key")
+        self.stub_method("set_api_secret", None)
+
+        return self.open()
+
+    def open(self) -> "AccountPage":
         # a Vue app with no desk layout for wait_for_load() to wait on
         self.page.goto("/desk/india-compliance-account")
 
@@ -20,11 +29,13 @@ class AccountPage(BasePage):
     def stub_method(self, method: str, message) -> None:
         self.page.route(PAGE_METHOD + method, lambda route: route.fulfill(json={"message": message}))
 
-    def stub_gsp(self, endpoint: str, message) -> None:
+    def stub_gsp(self, endpoint: str, message=None, *, status: int = 200, **reply) -> None:
         # the browser calls the GSP from the site's origin, so the reply must allow it
         self.page.route(
             GSP_API + endpoint,
             lambda route: route.fulfill(
-                json={"message": message}, headers={"Access-Control-Allow-Origin": "*"}
+                status=status,
+                json={"message": message, **reply},
+                headers={"Access-Control-Allow-Origin": "*"},
             ),
         )
