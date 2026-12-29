@@ -1,4 +1,5 @@
 import frappe
+import frappe.defaults
 from frappe import _
 
 from india_compliance.audit_trail.setup import setup_versioning
@@ -19,6 +20,7 @@ def validate_change_in_enable_audit_trail(doc):
     # Enable audit trail
     doc.delete_linked_ledger_entries = 0
     frappe.enqueue(setup_versioning, queue="short", at_front=True)
+    frappe.defaults.clear_default("needs_audit_trail_notification")
 
 
 def validate_delete_linked_ledger_entries(doc):

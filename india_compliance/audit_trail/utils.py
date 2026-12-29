@@ -40,13 +40,6 @@ def throw_cannot_enable_ignore_versioning(doctype: str):
     )
 
 
-def enqueue_disable_audit_trail_notification():
-    frappe.enqueue(
-        "india_compliance.audit_trail.utils.disable_audit_trail_notification",
-        queue="short",
-    )
-
-
 @frappe.whitelist(methods=["POST"])
 def disable_audit_trail_notification():
     frappe.defaults.clear_user_default("needs_audit_trail_notification")
