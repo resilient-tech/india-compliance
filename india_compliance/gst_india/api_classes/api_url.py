@@ -49,10 +49,7 @@ def forget_api_url():
 
 def recheck_api_url():
     """Go back to the main address once it's allowed, else ask System Managers to allow it."""
-    if not is_api_enabled():
-        return
-
-    if find_api_url() != FALLBACK_API_URL:
+    if not is_api_enabled() or find_api_url() != FALLBACK_API_URL:
         frappe.defaults.clear_default(NOTIFICATION_KEY)
         return
 

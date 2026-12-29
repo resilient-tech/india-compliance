@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import frappe
 import frappe.defaults
 import requests
@@ -57,6 +59,18 @@ class TestAPIURL(FrappeTestCase):
         self.set_reachable(main=True)
         recheck_api_url()
         self.assertEqual(get_api_url(), API_URL)
+        self.assertFalse(self.is_notified())
+
+    @responses.activate
+    @change_settings("GST Settings", {"enable_api": 1, "sandbox_mode": 0})
+    def test_no_reminder_once_api_is_disabled(self):
+        self.set_reachable(main=False)
+        recheck_api_url()
+        self.assertTrue(self.is_notified())
+
+        with patch(f"{recheck_api_url.__module__}.is_api_enabled", return_value=False):
+            recheck_api_url()
+
         self.assertFalse(self.is_notified())
 
     @responses.activate
