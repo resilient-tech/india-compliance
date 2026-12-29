@@ -528,11 +528,11 @@ def gstr_3b_filed_on_portal(company_gstin, period):
         company_gstin,
         [
             {
-                "rtntype": "GSTR3B",
-                "ret_prd": period,
+                "return_type": "GSTR3B",
+                "return_period": period,
                 "status": "Filed",
                 "arn": "AA2401230000001",
-                "dof": getdate().strftime("%d-%m-%Y"),
+                "filed_on": getdate().isoformat(),
             }
         ],
     )

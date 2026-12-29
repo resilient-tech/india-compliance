@@ -343,12 +343,8 @@ class TestGSTReturnExportController(IntegrationTestCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.doc = frappe.get_doc("GST Return Export")
-
-    def setUp(self):
-        # routing tests, not permission tests; no-op the company gate
-        patcher = patch("india_compliance.gst_india.utils.validate_company_gstin_access")
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        # a real GSTIN, not a mocked check: a module first imported here would keep the mock
+        frappe.db.set_value("Company", "_Test Indian Registered Company", "gstin", GSTIN)
 
     def test_get_summary_maps_return_type_and_delegates(self):
         """The UI label must reach the adapter as the enum value the logs are named with."""
