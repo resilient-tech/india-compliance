@@ -127,9 +127,8 @@ def process_data(data):
     # tax rates first, then Nil-Rated, Exempted etc. in the order of the GST Treatment dropdown
     treatments = frappe.get_meta("Sales Invoice Item").get_field("gst_treatment").options.split("\n")
     rates = sorted(key for key in invoice_wise_data if key not in treatments)
-    other_treatments = [key for key in treatments if key in invoice_wise_data]
 
-    return [invoice_wise_data[key] for key in (*rates, *other_treatments)]
+    return [invoice_wise_data[key] for key in (*rates, *treatments) if key in invoice_wise_data]
 
 
 def get_doctype_wise_data(filters, doctype):
