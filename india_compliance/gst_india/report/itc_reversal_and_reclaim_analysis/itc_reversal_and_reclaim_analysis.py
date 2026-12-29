@@ -20,7 +20,6 @@ def execute(filters=None):
     filters = frappe._dict(filters or {})
     from_date, to_date = getdate(filters.from_date), getdate(filters.to_date)
 
-    # validate
     if from_date > to_date:
         frappe.throw(_("From Date cannot be after To Date"))
 
@@ -29,7 +28,6 @@ def execute(filters=None):
 
     validate_company_access(filters.company, "Purchase Invoice")
 
-    # rows, as on today
     today = getdate()
     if not filters.include_invoices_under_180_days:
         to_date = min(to_date, add_days(today, -(PAYMENT_DAYS + 1)))
@@ -43,9 +41,7 @@ def execute(filters=None):
             invoice_dates=(from_date, to_date),
         )
     )
-    # invoices paid in full within 180 days never need a reversal
     rows = [row for row in rows if row["unpaid_at_day_180"]]
-    # ITC not claimed yet has nothing to reverse
     rows = get_rows_for_period_basis(rows, CLAIM_PERIOD_BASIS)
     if not filters.include_ignored_invoices:
         rows = leave_out_ignored(rows)

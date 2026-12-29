@@ -46,7 +46,6 @@ def get_invoice_rows(report, invoice_names=None, for_update=False):
             payments[invoice.name],
             itc_entries[invoice.name],
         )
-        # a category's tax heads can cancel out, so its total alone can hide amounts
         if any(any(amounts.values()) for amounts in row["amounts"].values()) or row["days_to_itc_due"]:
             rows.append(row)
 
@@ -91,7 +90,6 @@ def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
     reclaimed_itc, reclaimed_till_month_end = get_itc_totals(
         itc_entries, RECLAIM_VOUCHER_TYPE, report.month_end
     )
-    # no month start means everything up to month end
     reversed_till_month_start = reclaimed_till_month_start = dict.fromkeys(GST_TAX_TYPES, 0)
     if report.month_start:
         day_before_month_start = add_days(report.month_start, -1)
@@ -116,7 +114,6 @@ def get_invoice_row(report, invoice, eligible_itc, payments, itc_entries):
             held_itc_till_month_end * ratio_now - net_reversed_till_month_end,
         )
 
-        # Law: Rule 37(1) CGST Rules; Notfn 19/2022-CT dt 28.09.2022, w.e.f. 01.10.2022
         amounts[REVERSAL_REQUIRED][tax_type] = (
             0
             if days_to_itc_due
