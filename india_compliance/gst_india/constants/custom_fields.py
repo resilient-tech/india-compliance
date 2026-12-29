@@ -627,17 +627,34 @@ CUSTOM_FIELDS = {
     ],
     # Sales - Export with GST Payment
     # POS Invoice excluded, since it isn't designed for exports
-    ("Quotation", "Sales Order", "Delivery Note", "Sales Invoice"): {
-        "fieldname": "is_export_with_gst",
-        "label": "Is Export With Payment of GST",
-        "fieldtype": "Check",
-        "insert_after": "is_reverse_charge",
-        "print_hide": 1,
-        "depends_on": 'eval:doc.gst_category == "SEZ" || (doc.gst_category == "Overseas" && doc.place_of_supply == "96-Other Countries")',
-        "read_only_depends_on": NO_GST_TO_PAY,
-        "default": "0",
-        "translatable": 0,
-    },
+    ("Quotation", "Sales Order", "Delivery Note", "Sales Invoice"): [
+        # Law: s.16(1)(b) IGST Act; only authorised operations may skip GST, so this is asked first
+        {
+            "fieldname": "is_sez_non_authorised_supply",
+            "label": "SEZ Supply Not for Authorised Operations",
+            "fieldtype": "Check",
+            "insert_after": "is_reverse_charge",
+            "print_hide": 1,
+            "depends_on": 'eval:doc.gst_category == "SEZ"',
+            "read_only_depends_on": f"{NO_GST_TO_PAY} || doc.return_against",
+            "default": "0",
+            "translatable": 0,
+        },
+        {
+            "fieldname": "is_export_with_gst",
+            "label": "Is Export With Payment of GST",
+            "fieldtype": "Check",
+            "insert_after": "is_sez_non_authorised_supply",
+            "print_hide": 1,
+            "depends_on": (
+                'eval:!doc.is_sez_non_authorised_supply && (doc.gst_category == "SEZ"'
+                ' || (doc.gst_category == "Overseas" && doc.place_of_supply == "96-Other Countries"))'
+            ),
+            "read_only_depends_on": NO_GST_TO_PAY,
+            "default": "0",
+            "translatable": 0,
+        },
+    ],
     # Sales - GST Details Section
     "Sales Order": [
         {
