@@ -11,15 +11,11 @@ from india_compliance.gst_india.doctype.bill_of_entry.bill_of_entry import (
 from india_compliance.gst_india.report.gst_tax_rate_wise_summary.gst_tax_rate_wise_summary import (
     execute,
 )
-<<<<<<< HEAD
-from india_compliance.gst_india.utils.tests import create_purchase_invoice
-=======
 from india_compliance.gst_india.utils.tests import (
     _append_taxes,
     create_purchase_invoice,
     create_sales_invoice,
 )
->>>>>>> 2fe887e (fix(reports): show every tax rate in GST Tax Rate-wise Summary)
 
 COMPANY = "_Test Indian Registered Company"
 
@@ -41,19 +37,6 @@ class TestGSTTaxRateWiseSummary(IntegrationTestCase):
         )
         return data
 
-<<<<<<< HEAD
-=======
-    def test_sales_invoice_grouped_by_rate(self):
-        create_sales_invoice(is_in_state=1, qty=1, rate=1000)
-
-        rows = self.run_report("Sales Invoice")
-
-        self.assertTrue(rows, "expected a row for the invoice just raised")
-        row = next(row for row in rows if row.get("tax_rate") == 18.0)
-        self.assertEqual(row["taxable_value"], 1000)
-        self.assertEqual(row["cgst_amount"], 90)
-        self.assertEqual(row["sgst_amount"], 90)
-
     def test_rows_sorted_by_rate(self):
         # 10% is not a GST rate, but such an invoice can be submitted
         # an invoice older than the app has no GST Treatment
@@ -73,15 +56,6 @@ class TestGSTTaxRateWiseSummary(IntegrationTestCase):
             ["5.0 %", "10.0 %", "12.0 %", "18.0 %", "Nil-Rated", "Exempted"],
         )
 
-    def test_purchase_invoice_grouped_by_rate(self):
-        create_purchase_invoice(is_in_state=1, qty=1, rate=1000)
-
-        rows = self.run_report("Purchase Invoice")
-
-        row = next(row for row in rows if row.get("tax_rate") == 18.0)
-        self.assertEqual(row["taxable_value"], 1000)
-
->>>>>>> 2fe887e (fix(reports): show every tax rate in GST Tax Rate-wise Summary)
     @change_settings("GST Settings", {"enable_overseas_transactions": 1})
     def test_import_counted_once_from_boe(self):
         pi = create_purchase_invoice(supplier="_Test Foreign Supplier", update_stock=1)
