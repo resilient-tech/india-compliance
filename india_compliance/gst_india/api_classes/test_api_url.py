@@ -8,6 +8,7 @@ from frappe.utils.user import get_users_with_role
 from india_compliance.exceptions import GatewayTimeoutError, GSPServerError
 from india_compliance.gst_india.api_classes.api_url import (
     API_URL,
+    API_URL_CACHE_KEY,
     FALLBACK_API_URL,
     NOTIFICATION_KEY,
     forget_api_url,
@@ -94,3 +95,21 @@ class TestAPIURL(IntegrationTestCase):
                 # the next call looks for a working address
                 self.set_reachable(main=False)
                 self.assertEqual(get_api_url(), next_url)
+
+    @responses.activate
+    @change_settings("GST Settings", {"enable_api": 1, "sandbox_mode": 0})
+    def test_unsent_request_goes_to_the_other_address(self):
+        for blocked, allowed in ((API_URL, FALLBACK_API_URL), (FALLBACK_API_URL, API_URL)):
+            with self.subTest(blocked=blocked):
+                frappe.cache.set_value(API_URL_CACHE_KEY, blocked)
+                self.set_reachable(main=allowed == API_URL, fallback=allowed == FALLBACK_API_URL)
+                path = "/gst/public-keys/nic"
+                error = requests.exceptions.ConnectTimeout("timed out")
+                tried = responses.upsert(responses.GET, blocked + path, body=error)
+                sent = responses.upsert(
+                    responses.GET, allowed + path, json={"success": True, "data": {"public_key": allowed}}
+                )
+
+                self.assertEqual(StaticResourcesAPI().get_nic_public_key(), allowed)
+                self.assertEqual((tried.call_count, sent.call_count), (1, 1))
+                self.assertEqual(get_api_url(), allowed)

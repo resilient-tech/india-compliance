@@ -150,6 +150,7 @@ class TestRequestTimeout(IntegrationTestCase):
         # other portal is untouched
         self.assertFalse(is_server_down(OtherPortalAPI.API_NAME))
 
+    @responses.activate
     def test_connect_timeout_marks_server_down(self):
         # connect timeout is both a timeout and a connection error
         api = self.create_api()
