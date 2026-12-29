@@ -32,7 +32,7 @@ def update_item_document(taxes, hsn_code):
     if not items:
         return
 
-    frappe.db.delete("Item Tax", {"parent": ["in", items]})
+    frappe.db.delete("Item Tax", {"parent": ["in", items], "parenttype": "Item"})
 
     if taxes:
         _bulk_insert_item_taxes(items, taxes)
