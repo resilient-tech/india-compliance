@@ -272,13 +272,19 @@ class TestGSTReturnLog(FrappeTestCase):
         # sync: a site stuck before this fix moves on a return it already knows
         frappe.db.set_value("GSTIN", gstin, "gstr_1_filed_upto", None)
         e_filed_list = [
-            {"rtntype": "GSTR1", "ret_prd": "102098", "status": "Filed", "arn": arn, "dof": "11-11-2098"},
             {
-                "rtntype": "GSTR1",
-                "ret_prd": "092098",
+                "return_type": "GSTR1",
+                "return_period": "102098",
+                "status": "Filed",
+                "arn": arn,
+                "filed_on": "2098-11-11",
+            },
+            {
+                "return_type": "GSTR1",
+                "return_period": "092098",
                 "status": "Filed",
                 "arn": "AA2409980000001",
-                "dof": "11-10-2098",
+                "filed_on": "2098-10-11",
             },
         ]
         process_gstr_1_returns_info(log.company, gstin, e_filed_list)

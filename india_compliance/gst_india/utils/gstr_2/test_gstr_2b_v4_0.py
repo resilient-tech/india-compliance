@@ -712,7 +712,9 @@ class TestGSTR2b(TestGSTRMixin, FrappeTestCase):
             filing_status="Filed",
             acknowledgement_number="AA0104200000001",
         ).insert(ignore_if_duplicate=True)
-        returns_info.return_value = [{"rtntype": "GSTR3B", "ret_prd": filed_on_portal, "status": "Filed"}]
+        returns_info.return_value = [
+            {"return_type": "GSTR3B", "return_period": filed_on_portal, "status": "Filed"}
+        ]
 
         supplier = self.test_data["data"]["docdata"]["b2b"][0]
         data = frappe._dict(
