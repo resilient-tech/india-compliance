@@ -3,6 +3,7 @@ import pytest
 from playwright.sync_api import expect
 
 from ui_tests.base import UITest
+from ui_tests.utils.e_invoice_e_waybill import change_gst_settings
 from ui_tests.utils.transaction import verify_autofilled_values, verify_taxes_table
 
 SEZ_ADDRESS = "_Test Registered Customer-Billing-1"
@@ -12,14 +13,9 @@ REGULAR_ADDRESS = "_Test Registered Customer-Billing"
 class TestSalesInvoice(UITest):
     @pytest.fixture
     def overseas_transactions(self):
-        enabled = frappe.db.get_single_value("GST Settings", "enable_overseas_transactions")
-        frappe.db.set_single_value("GST Settings", "enable_overseas_transactions", 1)
-        frappe.db.commit()  # nosemgrep
-
+        previous = change_gst_settings({"enable_overseas_transactions": 1})
         yield
-
-        frappe.db.set_single_value("GST Settings", "enable_overseas_transactions", enabled)
-        frappe.db.commit()  # nosemgrep
+        change_gst_settings(previous)
 
     def test_sez_non_authorised_supply_pays_gst(self, overseas_transactions):
         company = frappe.get_doc("Company", "_Test Indian Registered Company")
