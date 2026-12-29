@@ -1,12 +1,8 @@
 import re
 
 import frappe
-<<<<<<< HEAD
-from frappe.tests.utils import FrappeTestCase
-=======
 import frappe.defaults
-from frappe.tests import IntegrationTestCase
->>>>>>> 89c027e (fix: popups no longer stay above later messages (#5794))
+from frappe.tests.utils import FrappeTestCase
 
 from india_compliance.audit_trail.utils import enable_audit_trail
 
