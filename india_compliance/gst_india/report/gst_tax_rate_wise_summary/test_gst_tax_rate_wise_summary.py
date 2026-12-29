@@ -11,7 +11,11 @@ from india_compliance.gst_india.doctype.bill_of_entry.bill_of_entry import (
 from india_compliance.gst_india.report.gst_tax_rate_wise_summary.gst_tax_rate_wise_summary import (
     execute,
 )
-from india_compliance.gst_india.utils.tests import create_purchase_invoice, create_sales_invoice
+from india_compliance.gst_india.utils.tests import (
+    _append_taxes,
+    create_purchase_invoice,
+    create_sales_invoice,
+)
 
 COMPANY = "_Test Indian Registered Company"
 
@@ -43,6 +47,25 @@ class TestGSTTaxRateWiseSummary(IntegrationTestCase):
         self.assertEqual(row["taxable_value"], 1000)
         self.assertEqual(row["cgst_amount"], 90)
         self.assertEqual(row["sgst_amount"], 90)
+
+    def test_rows_sorted_by_rate(self):
+        # 10% is not a GST rate, but such an invoice can be submitted
+        # an invoice older than the app has no GST Treatment
+        for rate, treatment in ((18, "Taxable"), (10, "Taxable"), (5, ""), (12, None)):
+            invoice = create_sales_invoice(do_not_save=1)
+            _append_taxes(invoice, ["CGST", "SGST"], rate=rate / 2)
+            invoice.submit()
+            frappe.db.set_value("Sales Invoice Item", {"parent": invoice.name}, "gst_treatment", treatment)
+
+        for template in ("Exempted - _TIRC", "Nil-Rated - _TIRC"):
+            create_sales_invoice(item_tax_template=template, is_in_state=1)
+
+        rows = self.run_report("Sales Invoice")
+
+        self.assertEqual(
+            [row["description"] for row in rows],
+            ["5.0 %", "10.0 %", "12.0 %", "18.0 %", "Nil-Rated", "Exempted"],
+        )
 
     def test_purchase_invoice_grouped_by_rate(self):
         create_purchase_invoice(is_in_state=1, qty=1, rate=1000)
