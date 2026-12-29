@@ -967,6 +967,15 @@ class EInvoiceData(GSTTransactionData):
         if is_overseas_doc(self.doc):
             supply_type = f"{supply_type}{EXPORT_TYPES[self.doc.is_export_with_gst]}"
 
+        # Law: Notfn 05/2026-CT para 67; schema 1.2 splits SEZ with payment by authorised operations
+        sez_codes_from = self.settings.e_invoice_sez_codes_applicable_from
+        if (
+            supply_type == "SEZWP"
+            and sez_codes_from
+            and getdate(self.doc.posting_date) >= getdate(sez_codes_from)
+        ):
+            supply_type += "NA" if self.doc.get("is_sez_non_authorised_supply") else "A"
+
         return supply_type
 
     def set_transporter_details(self):

@@ -2138,12 +2138,46 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
             frappe.new_doc("Delivery Note"),
         )
 
+    @change_settings("GST Settings", {"enable_overseas_transactions": 1})
+    def test_sez_supply_type(self):
+        si = create_sales_invoice(
+            customer_address="_Test Registered Customer-Billing-1",
+            is_export_with_gst=1,
+            is_out_state=True,
+            do_not_submit=True,
+        )
+
+        def assert_supply_type(sez_codes_from, expected):
+            frappe.db.set_single_value("GST Settings", "e_invoice_sez_codes_applicable_from", sez_codes_from)
+            self.assertEqual(EInvoiceData(si).get_data()["TranDtls"]["SupTyp"], expected)
+
+        self.addCleanup(
+            frappe.db.set_single_value,
+            "GST Settings",
+            "e_invoice_sez_codes_applicable_from",
+            frappe.db.get_value("GST Settings", None, "e_invoice_sez_codes_applicable_from"),
+        )
+
+        # SEZWP until the date
+        assert_supply_type(None, "SEZWP")
+        assert_supply_type(add_to_date(si.posting_date, days=1), "SEZWP")
+
+        # from the date, split by authorised operations
+        assert_supply_type(si.posting_date, "SEZWPA")
+        si.is_sez_non_authorised_supply = 1
+        si.save()
+        assert_supply_type(si.posting_date, "SEZWPNA")
+
     def test_applicable_from_date_is_filled_when_enabled(self):
         gst_settings = frappe.get_doc("GST Settings")
         self.addCleanup(
             frappe.db.set_single_value,
             "GST Settings",
-            {"e_invoice_from_pi_applicable_from": "2021-01-01", "e_invoice_applicable_from": "2021-01-01"},
+            {
+                "e_invoice_from_pi_applicable_from": "2021-01-01",
+                "e_invoice_applicable_from": "2021-01-01",
+                "e_invoice_sez_codes_applicable_from": gst_settings.e_invoice_sez_codes_applicable_from,
+            },
         )
 
         # an empty date, new or cleared, is filled on save
@@ -2159,6 +2193,10 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
             )
             gst_settings.save()
             self.assertEqual(str(gst_settings.e_invoice_from_pi_applicable_from), expected)
+
+        gst_settings.e_invoice_sez_codes_applicable_from = None
+        gst_settings.save()
+        self.assertEqual(str(gst_settings.e_invoice_sez_codes_applicable_from), "2027-01-01")
 
         gst_settings.e_invoice_from_pi_applicable_from = "2026-01-01"
         gst_settings.save()
