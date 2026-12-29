@@ -398,6 +398,55 @@ class TestBillofEntry(FrappeTestCase):
         self.assertEqual(boe.total_taxes, 18)
         self.assertEqual(boe.total_amount_payable, boe.total_customs_duty + 18)
 
+    def test_item_tax_template_follows_price_of_one_unit(self):
+        item = frappe.get_doc(
+            {
+                "doctype": "Item",
+                "item_code": "_Test Item With Price Range",
+                "item_group": "Products",
+                "gst_hsn_code": "61149090",
+                "stock_uom": "Nos",
+                "is_stock_item": 0,
+                "taxes": [
+                    {"item_tax_template": "GST 5% - _TIRC", "maximum_net_rate": 2500},
+                    {
+                        "item_tax_template": "GST 18% - _TIRC",
+                        "minimum_net_rate": 2500.01,
+                        "maximum_net_rate": 100000,
+                    },
+                ],
+            }
+        ).insert()
+
+        for qty, rate, template in ((10, 1000, "GST 5% - _TIRC"), (10, 3000, "GST 18% - _TIRC")):
+            pi = create_purchase_invoice(
+                supplier="_Test Foreign Supplier", item_code=item.name, qty=qty, rate=rate
+            )
+            self.assertEqual(pi.items[0].item_tax_template, template)
+
+            boe = make_bill_of_entry(pi.name)
+            boe.bill_of_entry_no = "123"
+            boe.bill_of_entry_date = today()
+            boe.save()
+            self.assertEqual(boe.items[0].item_tax_template, template)
+
+        # 2500.006 for one unit is in no range until rounded
+        boe.items[0].update(
+            {
+                "item_tax_template": "GST 5% - _TIRC",
+                "assessable_value": 24000,
+                "customs_duty": 1000.06,
+                "taxable_value": 25000.06,
+            }
+        )
+        boe.save()
+        self.assertEqual(boe.items[0].item_tax_template, template)
+
+        # row without a quantity
+        boe.items[0].qty = 0
+        boe.save()
+        self.assertEqual(boe.items[0].item_tax_template, template)
+
     def test_pending_boe_qty(self):
         pi = create_purchase_invoice(supplier="_Test Foreign Supplier", update_stock=1)
 
