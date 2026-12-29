@@ -5,6 +5,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from india_compliance.gst_india.overrides.subcontracting_transaction import get_doctype_field_map
 from india_compliance.gst_india.utils import load_doc, send_updated_doc
 from india_compliance.gst_india.utils.e_waybill import _fetch_e_waybill_data
 
@@ -15,6 +16,10 @@ class eWaybillLog(Document):
             return
 
         doc = frappe.get_doc(self.reference_doctype, self.reference_name)
+        if doc.doctype == "Stock Entry":
+            # the company is the Bill To party of a return
+            doc.company_gstin = doc.get(get_doctype_field_map(doc).company_gstin_field)
+
         _fetch_e_waybill_data(doc, self)
         send_updated_doc(self)
         frappe.msgprint(_("Fetched latest e-Waybill data"), alert=True, indicator="green")

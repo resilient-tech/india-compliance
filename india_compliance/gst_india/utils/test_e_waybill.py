@@ -11,6 +11,7 @@ import pytz
 import responses
 import time_machine
 from erpnext.controllers.sales_and_purchase_return import make_return_doc
+from erpnext.controllers.subcontracting_controller import get_materials_from_supplier
 from frappe.tests.utils import FrappeTestCase, change_settings
 from frappe.utils import add_to_date, get_datetime, getdate, now_datetime, today
 from frappe.utils.data import format_date
@@ -1978,6 +1979,23 @@ class TestEWaybill(FrappeTestCase):
 
         generate_e_waybill(doctype=doctype, docname=docname, values=values)
 
+    def _print_e_waybill_fetching_data(self, e_waybill):
+        """The print fetches the data from the portal when it was not fetched before."""
+        log = frappe.get_doc("e-Waybill Log", e_waybill)
+        self.assertFalse(log.is_latest_data)
+
+        self._mock_e_waybill_response(
+            data=self.e_waybill_test_data.get("get_e_waybill").get("response_data"),
+            match_list=[matchers.query_param_matcher({"ewbNo": e_waybill}, strict_match=False)],
+            method="GET",
+            api="getewaybill",
+        )
+        get_html_and_style(log.as_json())
+
+        log.reload()
+        self.assertTrue(log.is_latest_data)
+        self.assertTrue(log.data)
+
     def _mock_e_waybill_response(self, data, match_list, method="POST", api=None, replace=False):
         """
         Mock e-waybill response for given data and match_list
@@ -2084,6 +2102,30 @@ class TestEWaybill(FrappeTestCase):
                 day_first=True,
             ),
         )
+
+        self._print_e_waybill_fetching_data(stock_entry.ewaybill)
+
+        # goods coming back: the company is the Bill To party
+        return_entry = get_materials_from_supplier(
+            stock_entry.subcontracting_order, [row.sco_rm_detail for row in stock_entry.items]
+        )
+        return_entry.append("doc_references", {"link_doctype": "Stock Entry", "link_name": stock_entry.name})
+        return_entry.save()
+        frappe.get_doc(
+            {
+                "doctype": "e-Waybill Log",
+                "e_waybill_number": "351002721299",
+                "reference_doctype": "Stock Entry",
+                "reference_name": return_entry.name,
+            }
+        ).insert()
+
+        with patch(
+            "india_compliance.gst_india.doctype.e_waybill_log.e_waybill_log._fetch_e_waybill_data"
+        ) as fetch:
+            frappe.get_doc("e-Waybill Log", "351002721299").before_print()
+
+        self.assertEqual(fetch.call_args.args[0].company_gstin, return_entry.bill_to_gstin)
 
     @change_settings("GST Settings", {"enable_e_waybill_for_sc": 1})
     @responses.activate
