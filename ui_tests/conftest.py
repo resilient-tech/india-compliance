@@ -22,11 +22,7 @@ PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin")
 AUTH_STATE = Path(__file__).parent / ".auth" / "admin.json"
 VIEWPORT = {"width": 1400, "height": 960}
 
-NOTIFICATION_KEYS = (
-    "needs_audit_trail_notification",
-    "needs_item_tax_template_notification",
-    "needs_new_gst_category_notification",
-)
+NOTIFICATION_KEY = "needs_item_tax_template_notification"
 
 
 def pytest_sessionstart(session):
@@ -54,9 +50,8 @@ def pytest_sessionstart(session):
     frappe.connect()
     frappe.db.sql("SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED")
 
-    for key in NOTIFICATION_KEYS:
-        frappe.defaults.clear_default(key)
-        frappe.defaults.clear_user_default(key)
+    frappe.defaults.clear_default(NOTIFICATION_KEY)
+    frappe.defaults.clear_user_default(NOTIFICATION_KEY)
 
     frappe.db.set_value("User", USER, "simultaneous_sessions", 10)
     frappe.db.commit()  # nosemgrep

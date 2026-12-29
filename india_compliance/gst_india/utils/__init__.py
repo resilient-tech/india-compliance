@@ -1263,11 +1263,6 @@ def disable_item_tax_template_notification():
     frappe.defaults.clear_user_default("needs_item_tax_template_notification")
 
 
-@frappe.whitelist(methods=["POST"])
-def disable_new_gst_category_notification():
-    frappe.defaults.clear_user_default("needs_new_gst_category_notification")
-
-
 def is_valid_invoice_number(doc, fieldname="name"):
     invoice_number = doc.get(fieldname) or ""
     return len(invoice_number) <= 16 and bool(GST_INVOICE_NUMBER_FORMAT.match(invoice_number))
