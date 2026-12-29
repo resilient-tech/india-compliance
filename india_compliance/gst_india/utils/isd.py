@@ -25,7 +25,7 @@ from india_compliance.gst_india.doctype.turnover_record.turnover_record import (
     get_turnover_amount,
     upsert_turnover_record,
 )
-from india_compliance.gst_india.utils import get_gst_accounts_by_type
+from india_compliance.gst_india.utils import get_gst_accounts_by_type, validate_company_access
 
 ISD_DOCTYPES = ("ISD Distribution Invoice", "ISD Recipient Invoice")
 
@@ -398,7 +398,7 @@ def get_distribution_addresses(
 
     frappe.has_permission(party_type, doc=party, ptype="read", throw=True)
     frappe.has_permission("Address", ptype="read", throw=True)
-    frappe.has_permission("Turnover Record", ptype="read", throw=True)
+    validate_company_access(company, "Turnover Record")
 
     fy_from, fy_to = get_relevant_period(pi_posting_date)
 

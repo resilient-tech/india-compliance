@@ -800,6 +800,14 @@ class TransactionTestMixin:
             doc.save,
         )
 
+        # NULL to "" is not an address change
+        address_field = "customer_address" if self.is_sales_doctype else "supplier_address"
+        doc.reload()
+        doc.db_set({ewb_field: "123456789012" if ewb_field == "ewaybill" else "a" * 64, address_field: None})
+        doc.set(address_field, "")
+        doc.save()
+        self.assertEqual(doc.get(address_field), "")
+
     def test_transporter_details_after_submit(self):
         """Transporter details stay editable after submit, until an e-Waybill is generated."""
         if self.doctype not in E_WAYBILL_FIELDS:
@@ -851,10 +859,14 @@ class TransactionTestMixin:
             doc.save,
         )
 
+        # the Supplier's empty ID, fetched over a stored NULL, is not a change
+        frappe.db.set_value("Supplier", doc.transporter, "gst_transporter_id", "")
         doc.reload()
+        doc.db_set("gst_transporter_id", None)
         doc.driver_name = "Test Driver"
         doc.save()
         self.assertEqual(frappe.db.get_value(doc.doctype, doc.name, "driver_name"), "Test Driver")
+        self.assertEqual(doc.gst_transporter_id, "")
 
         mark_e_waybill_as_cancelled(
             doc.doctype,
