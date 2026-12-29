@@ -439,10 +439,12 @@ class TestBillofEntry(FrappeTestCase):
         boe.save()
         self.assertEqual(boe.items[0].item_tax_template, template)
 
-        # row without a quantity
-        boe.items[0].qty = 0
-        boe.save()
-        self.assertEqual(boe.items[0].item_tax_template, template)
+        # row without a quantity uses the whole value
+        boe.items[0].update({"assessable_value": 10000, "customs_duty": 0})
+        for qty, template in ((10, "GST 5% - _TIRC"), (0, "GST 18% - _TIRC")):
+            boe.items[0].qty = qty
+            boe.save()
+            self.assertEqual(boe.items[0].item_tax_template, template)
 
     def test_pending_boe_qty(self):
         pi = create_purchase_invoice(supplier="_Test Foreign Supplier", update_stock=1)
