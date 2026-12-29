@@ -6,7 +6,7 @@ import json
 import frappe
 from erpnext.accounts.general_ledger import make_gl_entries, make_reverse_gl_entries
 from erpnext.controllers.accounts_controller import AccountsController, validate_account_head
-from erpnext.stock.get_item_details import ItemDetailsCtx, _get_item_tax_template
+from erpnext.stock.get_item_details import _get_item_tax_template
 from frappe import _
 from frappe.model.document import Document
 from frappe.model.mapper import get_mapped_doc
@@ -284,15 +284,13 @@ class BillofEntry(Document):
                 item_doc = frappe.get_cached_doc("Item", item.item_code)
                 # quantity is not mandatory
                 net_rate = flt(item.taxable_value / (item.qty or 1), item.precision("taxable_value"))
-                item_details = ItemDetailsCtx(
-                    {
-                        "net_rate": net_rate,
-                        "base_net_rate": net_rate,
-                        "tax_category": self.get("tax_category"),
-                        "bill_date": self.bill_of_entry_date,
-                        "company": self.get("company"),
-                    }
-                )
+                args = {
+                    "net_rate": net_rate,
+                    "base_net_rate": net_rate,
+                    "tax_category": self.get("tax_category"),
+                    "bill_date": self.bill_of_entry_date,
+                    "company": self.get("company"),
+                }
 
                 item_group = item_doc.item_group
                 item_group_taxes = []
@@ -308,7 +306,7 @@ class BillofEntry(Document):
                     # No validation if no taxes in item or item group
                     continue
 
-                taxes = _get_item_tax_template(item_details, item_taxes + item_group_taxes, for_validate=True)
+                taxes = _get_item_tax_template(args, item_taxes + item_group_taxes, for_validate=True)
 
                 if taxes:
                     if item.item_tax_template not in taxes:
@@ -452,16 +450,19 @@ class BillofEntry(Document):
 
         submitted_boe_qty = (
             frappe.qb.from_(boe_item)
-            .select(Sum(boe_item.qty))
-            .where(boe_item.pi_detail == pi_item.name)
+            .select(boe_item.pi_detail, Sum(boe_item.qty).as_("qty"))
+            .where(boe_item.pi_detail.isin(pi_item_names))
             .where(boe_item.docstatus == 1)
+            .groupby(boe_item.pi_detail)
         )
 
         (
             frappe.qb.update(pi_item)
+            .left_join(submitted_boe_qty)
+            .on(pi_item.name == submitted_boe_qty.pi_detail)
             .set(
                 pi_item.pending_boe_qty,
-                pi_item.qty - IfNull(submitted_boe_qty, 0),
+                pi_item.qty - IfNull(submitted_boe_qty.qty, 0),
             )
             .where(pi_item.name.isin(pi_item_names))
             .run()
@@ -763,20 +764,23 @@ def get_purchase_invoice_details(boe):
 
 
 def get_pi_items(purchase_invoices):
+    purchase_invoices = frappe.get_list(
+        "Purchase Invoice", filters={"name": ["in", purchase_invoices]}, pluck="name"
+    )
+    if not purchase_invoices:
+        return []
+
     pi_item = frappe.qb.DocType("Purchase Invoice Item")
     pi = frappe.qb.DocType("Purchase Invoice")
 
     return (
-        frappe.qb.get_query(
-            "Purchase Invoice",
-            fields=[pi.name.as_("purchase_invoice")],
-            ignore_permissions=False,
-        )
-        .join(pi_item)
+        frappe.qb.from_(pi_item)
+        .join(pi)
         .on(pi_item.parent == pi.name)
         .select(
             pi_item.item_code,
             pi_item.item_name,
+            pi_item.parent.as_("purchase_invoice"),
             pi_item.pending_boe_qty.as_("qty"),
             pi_item.uom,
             pi_item.cost_center,
@@ -810,6 +814,10 @@ def fetch_pending_boe_invoices(
 
     if txt and not filters.get("name"):
         filters.name = ["like", f"%{txt}%"]
+
+    # TODO: fix required in frappe
+    if filters.name and filters.name[1] is None:
+        filters.name = ["!=", ""]
 
     return frappe.get_list(
         "Purchase Invoice",
