@@ -460,7 +460,7 @@ def update_vehicle_info(*, doctype: str, docname: str, values: str | dict | frap
 
     doc.db_set(
         {
-            "vehicle_no": values.get("vehicle_no", "").replace(" ", ""),
+            "vehicle_no": (values.vehicle_no or "").replace(" ", ""),
             "lr_no": values.lr_no,
             "lr_date": values.lr_date,
             "mode_of_transport": values.mode_of_transport,
@@ -629,7 +629,7 @@ def extend_validity(
         # already setting data while scheduling
         doc.db_set(
             {
-                "vehicle_no": values.get("vehicle_no", "").replace(" ", ""),
+                "vehicle_no": (values.vehicle_no or "").replace(" ", ""),
                 "lr_no": values.lr_no,
                 "mode_of_transport": values.mode_of_transport,
                 "lr_date": values.lr_date,
@@ -728,7 +728,7 @@ def schedule_ewaybill_for_extension(
     doc = load_doc(doctype, docname, "submit")
     doc.db_set(
         {
-            "vehicle_no": values.get("vehicle_no", "").replace(" ", ""),
+            "vehicle_no": (values.vehicle_no or "").replace(" ", ""),
             "lr_no": values.lr_no,
             "mode_of_transport": values.mode_of_transport,
             "lr_date": values.lr_date,
