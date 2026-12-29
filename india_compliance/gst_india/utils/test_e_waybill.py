@@ -17,7 +17,7 @@ from frappe.utils.data import format_date
 from frappe.www.printview import get_html_and_style
 from responses import matchers
 
-from india_compliance.gst_india.api_classes.base import BASE_URL
+from india_compliance.gst_india.api_classes.api_url import API_URL, OLD_API_URL
 from india_compliance.gst_india.api_classes.nic.e_waybill import EWaybillAPI, StandardEWaybillAPI
 from india_compliance.gst_india.constants import (
     SERVICE_HSN_PREFIX,
@@ -1569,7 +1569,7 @@ class TestEWaybill(IntegrationTestCase):
 
         responses.add(
             responses.POST,
-            BASE_URL + "/test/ei/api/ewaybill",
+            OLD_API_URL + "/test/ei/api/ewaybill",
             json=error_response,
             status=200,
         )
@@ -1578,7 +1578,7 @@ class TestEWaybill(IntegrationTestCase):
 
         responses.add(
             responses.GET,
-            BASE_URL + "/test/ei/api/master/syncgstin",
+            OLD_API_URL + "/test/ei/api/master/syncgstin",
             match=[matchers.query_param_matcher({"gstin": "29AAACI1195H2ZH"})],
             json=sync_gstin_response,
             status=200,
@@ -1607,14 +1607,14 @@ class TestEWaybill(IntegrationTestCase):
 
         responses.add(
             responses.POST,
-            BASE_URL + "/test/ei/api/ewaybill",
+            OLD_API_URL + "/test/ei/api/ewaybill",
             json=test_data.get("error_response_enriched"),
             status=200,
         )
 
         responses.add(
             responses.GET,
-            BASE_URL + "/test/ei/api/master/syncgstin",
+            OLD_API_URL + "/test/ei/api/master/syncgstin",
             match=[matchers.query_param_matcher({"gstin": "29AAACI1195H2ZH"})],
             json=test_data.get("sync_gstin_response_inactive"),
             status=200,
@@ -1650,7 +1650,7 @@ class TestEWaybill(IntegrationTestCase):
 
         responses.add(
             responses.POST,
-            BASE_URL + "/standard/ei/api/ewaybill",
+            API_URL + "/gst/gov/irp/ewaybill",
             json=error_response,
             status=200,
         )
@@ -1659,7 +1659,7 @@ class TestEWaybill(IntegrationTestCase):
 
         responses.add(
             responses.GET,
-            BASE_URL + "/standard/ei/api/master/syncgstin",
+            API_URL + "/gst/gov/irp/master/syncgstin",
             match=[matchers.query_param_matcher({"gstin": "29AAACI1195H2ZH"})],
             json=sync_gstin_response,
             status=200,
@@ -2111,7 +2111,7 @@ class TestEWaybill(IntegrationTestCase):
         """
         base_api = "/test/ewb/ewayapi/"
         api = base_api if not api else f"{base_api}{api}"
-        url = BASE_URL + api
+        url = OLD_API_URL + api
 
         response_method = responses.GET if method == "GET" else responses.POST
         # responses.add or responses.replace
