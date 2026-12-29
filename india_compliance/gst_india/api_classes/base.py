@@ -364,14 +364,6 @@ class BaseAPI:
                 title=_("GSP Connection Error"),
             )
 
-        # the old API's own errors have only a status code
-        if self.USES_OLD_API:
-            if status_code == 429:
-                self.throw_credits_exhausted()
-
-            if status_code == 403:
-                self.throw_invalid_api_key()
-
         # upstream down, next request would hit it too
         if status_code in (502, 503):
             raise GSPServerError(f"HTTP {status_code}")
