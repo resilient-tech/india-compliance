@@ -1341,7 +1341,8 @@ def validate_gst_refund_accounts(doc):
 
 
 def is_export_without_payment_of_gst(doc):
-    return is_overseas_doc(doc) and not doc.is_export_with_gst
+    # a non-authorised SEZ supply pays GST even before the export tick is set
+    return is_overseas_doc(doc) and not doc.is_export_with_gst and not doc.get("is_sez_non_authorised_supply")
 
 
 class ItemGSTDetails:
@@ -1994,7 +1995,12 @@ def validate_transaction(doc, method=None):
     set_out_of_scope_of_gst(doc)
 
     set_gst_tax_type(doc)
+<<<<<<< HEAD
     update_item_gst_treatment(doc)  # normalize before validate_items reads it
+=======
+    set_sez_non_authorised_supply(doc)
+    update_item_gst_treatment(doc)
+>>>>>>> 24ba54c (feat: mark SEZ supplies not for authorised operations)
 
     validate_items(doc)
 
@@ -2207,10 +2213,32 @@ def untick_gst_payment(target, meta):
     target.update(
         {
             fieldname: 0
-            for fieldname in ("is_reverse_charge", "is_export_with_gst")
+            for fieldname in ("is_reverse_charge", "is_export_with_gst", "is_sez_non_authorised_supply")
             if meta.has_field(fieldname)
         }
     )
+
+
+def set_sez_non_authorised_supply(doc):
+    if not doc.meta.has_field("is_sez_non_authorised_supply"):
+        return
+
+    if doc.gst_category != "SEZ":
+        doc.is_sez_non_authorised_supply = 0
+        return
+
+    # a credit or debit note follows its invoice
+    if doc.get("return_against"):
+        doc.is_sez_non_authorised_supply = frappe.db.get_value(
+            doc.doctype, doc.return_against, "is_sez_non_authorised_supply"
+        )
+
+    # Law: s.16(3) IGST Act; LUT is only for zero-rated supply
+    if doc.is_sez_non_authorised_supply and not doc.is_export_with_gst:
+        frappe.throw(
+            _("A supply to SEZ not for authorised operations must be with payment of GST"),
+            title=_("Invalid SEZ Supply"),
+        )
 
 
 def on_change_item(doc, method=None):

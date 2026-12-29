@@ -48,7 +48,15 @@ for (const doctype of ["Sales Invoice", "Sales Order", "Delivery Note"]) {
     set_e_commerce_ecommerce_supply_type(doctype);
 }
 
+<<<<<<< HEAD
 for (const doctype of [...TRANSACTION_DOCTYPES, "POS Invoice", "Stock Entry"]) {
+=======
+for (const doctype of ["Quotation", "Sales Order", "Delivery Note", "Sales Invoice"]) {
+    set_sez_non_authorised_supply(doctype);
+}
+
+for (const doctype of [...TRANSACTION_DOCTYPES, "POS Invoice", "Stock Entry", "Asset Movement"]) {
+>>>>>>> 24ba54c (feat: mark SEZ supplies not for authorised operations)
     set_virtual_fields(doctype);
 }
 
@@ -355,6 +363,22 @@ function set_virtual_fields(doctype) {
                 frm.doc[fieldname] = value;
                 frm.refresh_field(fieldname);
             }
+        },
+    });
+}
+
+function set_sez_non_authorised_supply(doctype) {
+    frappe.ui.form.on(doctype, {
+        is_sez_non_authorised_supply(frm) {
+            // GST is always paid on it; clearing it reopens the with / without payment choice
+            // the export field's change fetches the taxes
+            frm.set_value("is_export_with_gst", frm.doc.is_sez_non_authorised_supply);
+        },
+
+        gst_category(frm) {
+            // a hidden tick would hide "Is Export With Payment of GST" too
+            if (frm.doc.gst_category !== "SEZ" && frm.doc.is_sez_non_authorised_supply)
+                frm.set_value("is_sez_non_authorised_supply", 0);
         },
     });
 }
