@@ -20,7 +20,7 @@ $(document).on("app_ready", async function () {
         ),
     });
 
-    d.onhide = () => {
+    d.custom_onhide = () => {
         frappe.xcall("india_compliance.gst_india.api_classes.api_url.disable_api_access_notification");
     };
 });
