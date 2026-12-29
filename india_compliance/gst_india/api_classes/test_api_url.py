@@ -63,12 +63,19 @@ class TestAPIURL(FrappeTestCase):
 
     @responses.activate
     @change_settings("GST Settings", {"enable_api": 1, "sandbox_mode": 0})
-    def test_no_reminder_once_api_is_disabled(self):
+    def test_reminder_only_while_it_is_needed(self):
         self.set_reachable(main=False)
         recheck_api_url()
         self.assertTrue(self.is_notified())
 
-        with patch(f"{recheck_api_url.__module__}.is_api_enabled", return_value=False):
+        # neither answers: nothing is known to be fixed
+        self.set_reachable(main=False, fallback=False)
+        recheck_api_url()
+        self.assertTrue(self.is_notified())
+
+        # disabled, or sandbox, which uses the old API
+        self.set_reachable(main=False)
+        with patch(f"{recheck_api_url.__module__}.is_production_api_enabled", return_value=False):
             recheck_api_url()
 
         self.assertFalse(self.is_notified())
