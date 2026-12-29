@@ -20,10 +20,10 @@ from erpnext.subcontracting.doctype.subcontracting_order.subcontracting_order im
 from erpnext.subcontracting.doctype.subcontracting_order.test_subcontracting_order import (
     create_subcontracting_order,
 )
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests.utils import FrappeTestCase, change_settings
 from frappe.utils import add_to_date, flt, getdate, now_datetime
 
-from india_compliance.gst_india.utils.e_waybill import mark_e_waybill_as_generated
+from india_compliance.gst_india.utils.e_waybill import EWaybillData, mark_e_waybill_as_generated
 from india_compliance.gst_india.utils.taxes_controller import (
     CustomTaxController,
     set_item_wise_tax_rates,
@@ -530,6 +530,28 @@ class TestAddressMappingAfterMapping(FrappeTestCase):
         # SCO has no dispatch_address; after reverse: ship_from=shipping_address, ship_to=None
         self.assertEqual(se.ship_from_address, sco.shipping_address)
         self.assertIsNone(se.ship_to_address)
+
+    @change_settings("GST Settings", {"enable_e_waybill": 1, "enable_e_waybill_for_sc": 1, "sandbox_mode": 0})
+    def test_e_waybill_addresses_for_material_transfer_return(self):
+        """Goods move from the subcontractor to the company, as Bill From and Bill To say."""
+        sco = make_sco()
+        make_stock_transfer_entry(
+            sco_no=sco.name,
+            rm_items=get_rm_items(sco.supplied_items),
+            bill_from_address=sco.billing_address,
+            bill_to_address=sco.supplier_address,
+        )
+
+        return_se = get_materials_from_supplier(sco.name, [d.name for d in sco.supplied_items])
+        return_se.update({"vehicle_no": "GJ05DL9009", "mode_of_transport": "Road", "distance": 10})
+        return_se.save()
+        return_se.run_method("onload")
+        return_se._sub_supply_type = 6  # Job Work Returns
+
+        data = EWaybillData(return_se).get_data()
+
+        self.assertEqual(data["fromGstin"], return_se.bill_from_gstin)
+        self.assertEqual(data["toGstin"], return_se.bill_to_gstin)
 
     def test_sco_to_se_material_transfer_return(self):
         sco = make_sco()

@@ -1237,7 +1237,9 @@ def get_billing_shipping_address_map(doc):
 
     address.ship_to = doc.port_address if (is_foreign_doc(doc) and doc.port_address) else address.ship_to
 
-    if doc.get("is_return"):
+    # Bill From and Bill To of a Stock Entry already follow the goods, also on a return
+    needs_swap = doc.get("is_return") and doc.doctype != "Stock Entry"
+    if needs_swap:
         address.bill_from, address.bill_to = address.bill_to, address.bill_from
         address.ship_from, address.ship_to = address.ship_to, address.ship_from
 
