@@ -19,6 +19,7 @@ india_compliance.patches.v14.set_sandbox_mode_in_gst_settings
 execute:from india_compliance.gst_india.setup import add_fields_to_item_variant_settings; add_fields_to_item_variant_settings()
 execute:from india_compliance.gst_india.setup import create_accounting_dimension_fields; create_accounting_dimension_fields() #1
 execute:from india_compliance.audit_trail.setup import setup_fixtures; setup_fixtures() #1
+india_compliance.patches.v14.set_default_for_audit_trail_notification
 india_compliance.patches.post_install.update_state_name_to_puducherry
 india_compliance.patches.post_install.rename_import_of_capital_goods
 india_compliance.patches.post_install.update_hsn_code
@@ -65,6 +66,7 @@ india_compliance.patches.v14.update_default_e_invoice_time_limit
 execute:from india_compliance.gst_india.setup import set_default_print_settings; set_default_print_settings()
 india_compliance.patches.v15.migrate_gstr1_log_to_returns_log
 india_compliance.patches.v15.update_action_for_gst_inward_supply
+india_compliance.patches.v15.set_default_for_new_gst_category_notification
 india_compliance.patches.v15.make_e_invoice_log_extensible
 india_compliance.patches.v15.migrate_boe_taxes_to_ic_taxes
 india_compliance.patches.v15.set_download_document_for_2a_2b
