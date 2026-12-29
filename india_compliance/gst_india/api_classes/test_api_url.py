@@ -70,6 +70,7 @@ class TestAPIURL(IntegrationTestCase):
 
         # neither answers: nothing is known to be fixed
         self.set_reachable(main=False, fallback=False)
+        forget_api_url()
         recheck_api_url()
         self.assertTrue(self.is_notified())
 
@@ -84,6 +85,12 @@ class TestAPIURL(IntegrationTestCase):
     def test_block_page_is_not_the_api(self):
         self.set_reachable(main=False)
         responses.upsert(responses.GET, f"{API_URL}/client-ip", body="Blocked by your administrator")
+        self.assertEqual(get_api_url(), FALLBACK_API_URL)
+
+    @responses.activate
+    def test_firewall_that_never_answers(self):
+        self.set_reachable(main=True)
+        responses.replace(responses.GET, f"{API_URL}/client-ip", body=requests.exceptions.ReadTimeout())
         self.assertEqual(get_api_url(), FALLBACK_API_URL)
 
     @responses.activate
