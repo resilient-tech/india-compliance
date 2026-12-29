@@ -4,8 +4,6 @@
 import frappe
 from frappe import _
 
-from india_compliance.gst_india.constants import GST_TAX_RATES
-
 AMOUNT_FIELDS = (
     "taxable_value",
     "cgst_amount",
@@ -13,6 +11,8 @@ AMOUNT_FIELDS = (
     "igst_amount",
     "cess_amount",
 )
+
+GST_TREATMENT_ORDER = ("Zero-Rated", "Nil-Rated", "Exempted", "Non-GST", "Out of Scope")
 
 VOUCHER_TYPE_MAP = {
     "Sales Invoice": {
@@ -125,18 +125,11 @@ def process_data(data):
             f"{key_value} %" if key_field == "tax_rate" else key_value
         )
 
-    # Sorting order
-    sort_order = [rate for rate in GST_TAX_RATES] + [
-        "Zero-Rated",
-        "Nil-Rated",
-        "Exempted",
-        "Non-GST",
-        "Out of Scope",
-    ]
+    # rates in ascending order, then the other treatments
+    other_treatments = [key for key in GST_TREATMENT_ORDER if key in invoice_wise_data]
+    rates = sorted(key for key in invoice_wise_data if key not in other_treatments)
 
-    # Sort the dictionary based on the sort order
-    sorted_data = sorted(invoice_wise_data.items(), key=lambda item: sort_order.index(item[0]))
-    return [value for _, value in sorted_data]
+    return [invoice_wise_data[key] for key in (*rates, *other_treatments)]
 
 
 def get_doctype_wise_data(filters, doctype):
