@@ -234,9 +234,10 @@ def get_dashboard_data(data):
 def onload(doc, method=None):
     if doc.doctype == "Stock Entry":
         # For e-Waybill data mapping
-        doc.company_gstin = doc.bill_from_gstin
-        doc.supplier_gstin = doc.bill_to_gstin
-        doc.gst_category = doc.bill_to_gst_category
+        field_map = get_doctype_field_map(doc)
+        doc.company_gstin = doc.get(field_map.company_gstin_field)
+        doc.supplier_gstin = doc.get(field_map.party_gstin_field)
+        doc.gst_category = doc.get(field_map.gst_category_field)
 
     if not doc.get("ewaybill"):
         return
