@@ -282,8 +282,9 @@ class BillofEntry(Document):
         for item in self.items:
             if item.item_code and item.get("item_tax_template"):
                 item_doc = frappe.get_cached_doc("Item", item.item_code)
-                # quantity is not mandatory
-                net_rate = flt(flt(item.taxable_value) / (item.qty or 1), item.precision("taxable_value"))
+                # taxable value is only updated later; quantity is not mandatory
+                taxable_value = flt(item.assessable_value) + flt(item.customs_duty)
+                net_rate = flt(taxable_value / (item.qty or 1), item.precision("taxable_value"))
                 item_details = ItemDetailsCtx(
                     {
                         "net_rate": net_rate,

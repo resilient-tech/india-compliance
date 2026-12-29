@@ -443,15 +443,12 @@ class TestBillofEntry(IntegrationTestCase):
             boe.save()
             self.assertEqual(boe.items[0].item_tax_template, template)
 
-        # 2500.006 for one unit is in no range until rounded
-        boe.items[0].update(
-            {
-                "item_tax_template": "GST 5% - _TIRC",
-                "assessable_value": 24000,
-                "customs_duty": 1000.06,
-                "taxable_value": 25000.06,
-            }
-        )
+        # duty changed since the last save; 2500.006 for one unit is in no range until rounded
+        boe.items[0].update({"assessable_value": 24000, "customs_duty": 0})
+        boe.save()
+        self.assertEqual(boe.items[0].item_tax_template, "GST 5% - _TIRC")
+
+        boe.items[0].customs_duty = 1000.06
         boe.save()
         self.assertEqual(boe.items[0].item_tax_template, template)
 
