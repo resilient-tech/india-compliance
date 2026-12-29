@@ -12,8 +12,6 @@ AMOUNT_FIELDS = (
     "cess_amount",
 )
 
-GST_TREATMENT_ORDER = ("Zero-Rated", "Nil-Rated", "Exempted", "Non-GST", "Out of Scope")
-
 VOUCHER_TYPE_MAP = {
     "Sales Invoice": {
         "doctypes": ("Sales Invoice",),
@@ -110,8 +108,8 @@ def process_data(data):
     invoice_wise_data = {}
 
     for invoice in data:
-        # Determine the key field
-        key_field = "tax_rate" if invoice.get("gst_treatment") == "Taxable" else "gst_treatment"
+        # invoices older than the app can have no GST Treatment
+        key_field = "tax_rate" if invoice.get("gst_treatment") in ("Taxable", "", None) else "gst_treatment"
         key_value = invoice.get(key_field)
 
         if key_value not in invoice_wise_data:
@@ -125,9 +123,10 @@ def process_data(data):
             f"{key_value} %" if key_field == "tax_rate" else key_value
         )
 
-    # rates in ascending order, then the other treatments
-    other_treatments = [key for key in GST_TREATMENT_ORDER if key in invoice_wise_data]
-    rates = sorted(key for key in invoice_wise_data if key not in other_treatments)
+    # tax rates first, then Nil-Rated, Exempted etc. in the order of the GST Treatment dropdown
+    treatments = frappe.get_meta("Sales Invoice Item").get_field("gst_treatment").options.split("\n")
+    rates = sorted(key for key in invoice_wise_data if key not in treatments)
+    other_treatments = [key for key in treatments if key in invoice_wise_data]
 
     return [invoice_wise_data[key] for key in (*rates, *other_treatments)]
 
