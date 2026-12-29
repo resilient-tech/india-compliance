@@ -147,7 +147,6 @@ class BaseAPI:
         log_headers = request_args.headers.copy()
         log = frappe._dict(
             **self.default_log_values,
-            url=request_args.url,
             data=request_args.params,
             request_headers=log_headers,
         )
@@ -174,7 +173,7 @@ class BaseAPI:
             started = time.monotonic()
             with track_inflight(self.FAIL_FAST_IF_SERVER_DOWN):
                 try:
-                    response = requests.request(method, timeout=self.REQUEST_TIMEOUT, **request_args)
+                    response = self.send_request(method, endpoint, request_args)
                 except requests.exceptions.ConnectionError as e:
                     # the address may be blocked now: the next call checks which one works
                     forget_api_url()
@@ -228,6 +227,7 @@ class BaseAPI:
             raise e
 
         finally:
+            log.url = request_args.url
             if response_json:
                 log.output = response_json.copy()
             elif response:
@@ -246,6 +246,19 @@ class BaseAPI:
                     alert=True,
                 )
                 frappe.flags.ic_sandbox_message_shown = True
+
+    def send_request(self, method, endpoint, request_args):
+        try:
+            return requests.request(method, timeout=self.REQUEST_TIMEOUT, **request_args)
+        except requests.exceptions.ConnectTimeout:
+            # nothing was sent yet, so it's safe to try the other address, if that one works
+            forget_api_url()
+            url = self.get_url(endpoint)
+            if url == request_args.url:
+                raise
+
+            request_args.url = url
+            return requests.request(method, timeout=self.REQUEST_TIMEOUT, **request_args)
 
     def before_request(self, request_args):
         if getattr(self, "auth_strategy", None):

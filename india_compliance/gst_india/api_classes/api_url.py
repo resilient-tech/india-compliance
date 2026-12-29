@@ -22,7 +22,7 @@ def get_api_url():
 
 
 def find_api_url():
-    # found before sending: resending a failed request could generate an e-Invoice twice
+    # found before sending: a failed request may have been carried out, so it isn't sent again
     for url in (API_URL, FALLBACK_API_URL):
         if is_reachable(url):
             frappe.cache.set_value(API_URL_CACHE_KEY, url)
