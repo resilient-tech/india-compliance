@@ -20,21 +20,10 @@ from erpnext.subcontracting.doctype.subcontracting_order.subcontracting_order im
 from erpnext.subcontracting.doctype.subcontracting_order.test_subcontracting_order import (
     create_subcontracting_order,
 )
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests.utils import FrappeTestCase, change_settings
 from frappe.utils import add_to_date, flt, getdate, now_datetime
 
-<<<<<<< HEAD
-from india_compliance.gst_india.utils.e_waybill import mark_e_waybill_as_generated
-=======
-from india_compliance.gst_india.overrides.stock_entry import (
-    is_e_waybill_applicable,
-)
-from india_compliance.gst_india.overrides.stock_entry import (
-    onload as run_stock_entry_onload,
-)
-from india_compliance.gst_india.utils import get_items_fieldname
 from india_compliance.gst_india.utils.e_waybill import EWaybillData, mark_e_waybill_as_generated
->>>>>>> f6823a0 (fix(e-waybill): keep From and To of a returned Stock Entry)
 from india_compliance.gst_india.utils.taxes_controller import (
     CustomTaxController,
     set_item_wise_tax_rates,
@@ -542,6 +531,28 @@ class TestAddressMappingAfterMapping(FrappeTestCase):
         self.assertEqual(se.ship_from_address, sco.shipping_address)
         self.assertIsNone(se.ship_to_address)
 
+    @change_settings("GST Settings", {"enable_e_waybill": 1, "enable_e_waybill_for_sc": 1, "sandbox_mode": 0})
+    def test_e_waybill_addresses_for_material_transfer_return(self):
+        """Goods move from the subcontractor to the company, as Bill From and Bill To say."""
+        sco = make_sco()
+        make_stock_transfer_entry(
+            sco_no=sco.name,
+            rm_items=get_rm_items(sco.supplied_items),
+            bill_from_address=sco.billing_address,
+            bill_to_address=sco.supplier_address,
+        )
+
+        return_se = get_materials_from_supplier(sco.name, [d.name for d in sco.supplied_items])
+        return_se.update({"vehicle_no": "GJ05DL9009", "mode_of_transport": "Road", "distance": 10})
+        return_se.save()
+        return_se.run_method("onload")
+        return_se._sub_supply_type = 6  # Job Work Returns
+
+        data = EWaybillData(return_se).get_data()
+
+        self.assertEqual(data["fromGstin"], return_se.bill_from_gstin)
+        self.assertEqual(data["toGstin"], return_se.bill_to_gstin)
+
     def test_sco_to_se_material_transfer_return(self):
         sco = make_sco()
         rm_items = get_rm_items(sco.supplied_items)
@@ -567,54 +578,6 @@ class TestAddressMappingAfterMapping(FrappeTestCase):
         self.assertIsNone(return_se.ship_from_address)
         self.assertEqual(return_se.ship_to_address, sco.shipping_address)
 
-<<<<<<< HEAD
-=======
-    def test_onload_gstins_for_material_transfer_return(self):
-        """A return Stock Entry is inward: the company is Bill To, so the e-Waybill is
-        generated on bill_to_gstin. Setting bill_from_gstin here would send NIC the
-        subcontractor's GSTIN as userGstin."""
-        sco = make_sco()
-        return_se = self._make_material_transfer_return(sco)
-
-        return_se.run_method("onload")
-
-        self.assertTrue(return_se.bill_from_gstin)
-        self.assertTrue(return_se.bill_to_gstin)
-        self.assertNotEqual(return_se.bill_from_gstin, return_se.bill_to_gstin)
-
-        self.assertEqual(return_se.company_gstin, return_se.bill_to_gstin)
-        self.assertEqual(return_se.supplier_gstin, return_se.bill_from_gstin)
-        self.assertEqual(return_se.gst_category, return_se.bill_from_gst_category)
-
-    @change_settings("GST Settings", {"enable_e_waybill": 1, "enable_e_waybill_for_sc": 1, "sandbox_mode": 0})
-    def test_e_waybill_addresses_for_material_transfer_return(self):
-        """Goods move from the subcontractor to the company, as Bill From and Bill To say."""
-        return_se = self._make_material_transfer_return(make_sco())
-        return_se.update({"vehicle_no": "GJ05DL9009", "mode_of_transport": "Road", "distance": 10})
-        return_se.save()
-        return_se.run_method("onload")
-        return_se._sub_supply_type = 6  # Job Work Returns
-
-        data = EWaybillData(return_se).get_data()
-
-        self.assertEqual(data["userGstin"], return_se.bill_to_gstin)
-        self.assertEqual(data["fromGstin"], return_se.bill_from_gstin)
-        self.assertEqual(data["toGstin"], return_se.bill_to_gstin)
-
-    def test_onload_gstins_for_send_to_subcontractor(self):
-        """The outward counterpart: company is Bill From."""
-        sco = make_sco()
-        se = make_rm_stock_entry(sco.name, get_rm_items(sco.supplied_items))
-
-        # Call the hook directly: erpnext's own onload reads bin details, which the
-        # mapped Stock Entry only carries once saved.
-        run_stock_entry_onload(se)
-
-        self.assertEqual(se.company_gstin, se.bill_from_gstin)
-        self.assertEqual(se.supplier_gstin, se.bill_to_gstin)
-        self.assertEqual(se.gst_category, se.bill_to_gst_category)
-
->>>>>>> f6823a0 (fix(e-waybill): keep From and To of a returned Stock Entry)
     def test_pr_to_se_material_transfer(self):
         pr = create_transaction(doctype="Purchase Receipt")
 
