@@ -129,6 +129,7 @@ class BillofEntry(Document):
         self.customs_payable_account = self.customs_payable_account or company.default_customs_payable_account
 
     def set_taxes_and_totals(self):
+        self.set_total_customs_and_taxable_values()
         self.validate_item_tax_template()
         self.taxes_controller = CustomTaxController(self)
 
@@ -136,7 +137,6 @@ class BillofEntry(Document):
         self.calculate_totals()
 
     def calculate_totals(self):
-        self.set_total_customs_and_taxable_values()
         self.taxes_controller.update_tax_amount()
         self.total_amount_payable = self.total_customs_duty + self.total_taxes
 
@@ -282,9 +282,8 @@ class BillofEntry(Document):
         for item in self.items:
             if item.item_code and item.get("item_tax_template"):
                 item_doc = frappe.get_cached_doc("Item", item.item_code)
-                # taxable value is only updated later; quantity is not mandatory
-                taxable_value = flt(item.assessable_value) + flt(item.customs_duty)
-                net_rate = flt(taxable_value / (item.qty or 1), item.precision("taxable_value"))
+                # quantity is not mandatory
+                net_rate = flt(item.taxable_value / (item.qty or 1), item.precision("taxable_value"))
                 item_details = ItemDetailsCtx(
                     {
                         "net_rate": net_rate,
