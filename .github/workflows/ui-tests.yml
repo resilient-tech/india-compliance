@@ -141,7 +141,7 @@ jobs:
 
       - name: Install Playwright browser
         working-directory: /home/runner/frappe-bench
-        run: ./env/bin/playwright install --with-deps chromium
+        run: ./env/bin/playwright install chromium
 
       - name: Run UI tests
         working-directory: /home/runner/frappe-bench/apps/india_compliance
