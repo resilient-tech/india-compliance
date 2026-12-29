@@ -13,7 +13,7 @@ AMOUNT_FIELDS_MAP = {
         "igst_amount": 0,
         "cgst_amount": 0,
         "sgst_amount": 0,
-        "cess_amount": 0,
+        "total_cess_amount": 0,
     },
     "5": {
         "intra": 0,
@@ -167,7 +167,7 @@ def get_summary_columns(filters):
                 "width": 120,
             },
             {
-                "fieldname": "cess_amount",
+                "fieldname": "total_cess_amount",
                 "label": _("Cess Tax"),
                 "fieldtype": "Currency",
                 "options": company_currency,
@@ -233,7 +233,7 @@ def get_tax_columns():
             "width": 120,
         },
         {
-            "fieldname": "cess_amount",
+            "fieldname": "total_cess_amount",
             "label": _("CESS Amount"),
             "fieldtype": "Currency",
             "width": 120,

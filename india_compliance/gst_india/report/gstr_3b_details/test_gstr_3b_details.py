@@ -157,7 +157,7 @@ class TestGSTR3BDetails(IntegrationTestCase):
         _, details_rows = self.get_details("4")
         _, register_rows = self.get_purchase_register("4")
 
-        amount_fields = ("igst_amount", "cgst_amount", "sgst_amount", "cess_amount")
+        amount_fields = ("igst_amount", "cgst_amount", "sgst_amount", "total_cess_amount")
         for field in amount_fields:
             self.assertEqual(
                 sum(row.get(field, 0) or 0 for row in details_rows),
@@ -173,7 +173,7 @@ class TestGSTR3BDetails(IntegrationTestCase):
             ("igst_amount", "iamt"),
             ("cgst_amount", "camt"),
             ("sgst_amount", "samt"),
-            ("cess_amount", "csamt"),
+            ("total_cess_amount", "csamt"),
         ):
             self.assertEqual(flt(net_itc_row[field], 2), itc_net[json_key], msg=field)
 
