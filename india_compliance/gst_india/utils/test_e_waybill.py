@@ -814,6 +814,89 @@ class TestEWaybill(FrappeTestCase):
         se.reload()
         self.assertEqual(se.ewaybill, "")
 
+<<<<<<< HEAD
+=======
+    @change_settings("GST Settings", {"enable_e_waybill_from_asset_movement": 1})
+    @responses.activate
+    def test_e_waybill_for_asset_movement(self):
+        """Test to generate e-waybill for Asset Movement"""
+        am_data = self.e_waybill_test_data.get("asset_movement")
+
+        asset_movement = self._create_asset_movement("asset_movement")
+
+        self._generate_e_waybill(asset_movement.name, "Asset Movement", am_data)
+
+        self.assertDocumentEqual(
+            {"name": am_data.get("response_data").get("result").get("ewayBillNo")},
+            frappe.get_doc("e-Waybill Log", {"reference_name": asset_movement.name}),
+        )
+
+        asset_movement = load_doc("Asset Movement", asset_movement.name, "submit")
+
+        e_waybill_info = asset_movement.get("__onload").e_waybill_info
+
+        self.assertEqual(
+            e_waybill_info.valid_upto,
+            parse_datetime(
+                am_data.get("response_data").get("result").get("validUpto"),
+                day_first=True,
+            ),
+        )
+
+        self._print_e_waybill_fetching_data(asset_movement.ewaybill)
+
+    @change_settings(
+        "GST Settings",
+        {
+            "auto_cancel_e_waybill": 1,
+            "reason_for_e_waybill_cancellation": "Data Entry Mistake",
+            "enable_e_waybill_from_asset_movement": 1,
+        },
+    )
+    @responses.activate
+    def test_auto_cancel_e_waybill_on_asset_movement_cancel(self):
+        """Test that e-waybill is automatically cancelled when asset movement is cancelled and auto_cancel_e_waybill is enabled"""
+        asset_movement = self._create_asset_movement("asset_movement")
+        am_test_data = self.e_waybill_test_data.get("asset_movement")
+
+        self._generate_e_waybill(asset_movement.name, "Asset Movement", am_test_data)
+
+        ewaybill_log = frappe.get_doc("e-Waybill Log", {"reference_name": asset_movement.name})
+        self.assertFalse(ewaybill_log.is_cancelled)
+
+        e_waybill_cancel_data = self.e_waybill_test_data.get("cancel_e_waybill")
+
+        actual_ewaybill_no = ewaybill_log.name
+
+        cancel_response_data = copy.deepcopy(e_waybill_cancel_data.get("response_data"))
+        cancel_response_data["result"]["ewayBillNo"] = actual_ewaybill_no
+
+        self._mock_e_waybill_response(
+            data=cancel_response_data,
+            match_list=[
+                matchers.query_string_matcher(e_waybill_cancel_data.get("params")),
+                matchers.json_params_matcher(
+                    {
+                        "ewbNo": actual_ewaybill_no,
+                        "cancelRsnCode": "3",  # Data Entry Mistake
+                        "cancelRmrk": "Data Entry Mistake",
+                    }
+                ),
+            ],
+        )
+
+        asset_movement.reload()
+        self._cancel_and_run_portal_cancel(asset_movement)
+
+        ewaybill_log.reload()
+        self.assertTrue(ewaybill_log.is_cancelled)
+        self.assertEqual(ewaybill_log.cancel_reason_code, "3")  # Data Entry Mistake
+        self.assertEqual(ewaybill_log.cancel_remark, "Data Entry Mistake")
+
+        asset_movement.reload()
+        self.assertEqual(asset_movement.ewaybill, "")
+
+>>>>>>> fefff6f (fix(e-waybill): print the e-Waybill of a Stock Entry or Asset Movement)
     def test_get_source_destination_address_for_stock_entry(self):
         """Test get_source_destination_address function with Stock Entry doctype"""
 
@@ -1978,6 +2061,23 @@ class TestEWaybill(FrappeTestCase):
 
         generate_e_waybill(doctype=doctype, docname=docname, values=values)
 
+    def _print_e_waybill_fetching_data(self, e_waybill):
+        """The print fetches the data from the portal when it was not fetched before."""
+        log = frappe.get_doc("e-Waybill Log", e_waybill)
+        self.assertFalse(log.is_latest_data)
+
+        self._mock_e_waybill_response(
+            data=self.e_waybill_test_data.get("get_e_waybill").get("response_data"),
+            match_list=[matchers.query_param_matcher({"ewbNo": e_waybill}, strict_match=False)],
+            method="GET",
+            api="getewaybill",
+        )
+        get_html_and_style(log.as_json())
+
+        log.reload()
+        self.assertTrue(log.is_latest_data)
+        self.assertTrue(log.data)
+
     def _mock_e_waybill_response(self, data, match_list, method="POST", api=None, replace=False):
         """
         Mock e-waybill response for given data and match_list
@@ -2084,6 +2184,8 @@ class TestEWaybill(FrappeTestCase):
                 day_first=True,
             ),
         )
+
+        self._print_e_waybill_fetching_data(stock_entry.ewaybill)
 
     @change_settings("GST Settings", {"enable_e_waybill_for_sc": 1})
     @responses.activate
