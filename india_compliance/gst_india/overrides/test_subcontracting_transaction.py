@@ -556,6 +556,12 @@ class TestAddressMappingAfterMapping(FrappeTestCase):
         self.assertIsNone(return_se.ship_from_address)
         self.assertEqual(return_se.ship_to_address, sco.shipping_address)
 
+        # the e-Waybill is generated on the GSTIN of the company, which is the Bill To party
+        return_se.run_method("onload")
+        self.assertEqual(return_se.company_gstin, sco.company_gstin)
+        self.assertEqual(return_se.supplier_gstin, sco.supplier_gstin)
+        self.assertEqual(return_se.gst_category, return_se.bill_from_gst_category)
+
     def test_pr_to_se_material_transfer(self):
         pr = create_transaction(doctype="Purchase Receipt")
 
