@@ -3,6 +3,7 @@
 
 import frappe
 from frappe import _
+from frappe.query_builder.functions import Coalesce, NullIf
 
 AMOUNT_FIELDS = (
     "taxable_value",
@@ -108,8 +109,8 @@ def process_data(data):
     invoice_wise_data = {}
 
     for invoice in data:
-        # invoices older than the app can have no GST Treatment
-        key_field = "tax_rate" if invoice.get("gst_treatment") in ("Taxable", "", None) else "gst_treatment"
+        # Determine the key field
+        key_field = "tax_rate" if invoice.get("gst_treatment") == "Taxable" else "gst_treatment"
         key_value = invoice.get(key_field)
 
         if key_value not in invoice_wise_data:
@@ -145,7 +146,8 @@ def get_doctype_wise_data(filters, doctype):
             doc_item.sgst_amount.as_("sgst_amount"),
             doc_item.igst_amount.as_("igst_amount"),
             (doc_item.cess_amount + doc_item.cess_non_advol_amount).as_("cess_amount"),
-            doc_item.gst_treatment.as_("gst_treatment"),
+            # invoices older than the app can have no GST Treatment
+            Coalesce(NullIf(doc_item.gst_treatment, ""), "Taxable").as_("gst_treatment"),
             (doc_item.igst_rate + doc_item.cgst_rate + doc_item.sgst_rate).as_("tax_rate"),
         )
         .where(
