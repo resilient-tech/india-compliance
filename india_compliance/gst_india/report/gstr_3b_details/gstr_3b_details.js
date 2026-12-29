@@ -2,7 +2,7 @@
 // For license information, please see license.txt
 /* eslint-disable */
 
-const AMOUNT_FIELDS = ["igst_amount", "cgst_amount", "sgst_amount", "cess_amount", "intra", "inter"];
+const AMOUNT_FIELDS = ["igst_amount", "cgst_amount", "sgst_amount", "total_cess_amount", "intra", "inter"];
 const LAST_MONTH = india_compliance.last_month_period();
 
 frappe.query_reports["GSTR-3B Details"] = {

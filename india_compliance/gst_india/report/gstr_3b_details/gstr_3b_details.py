@@ -120,7 +120,7 @@ class BaseGSTR3BDetails:
                 "width": 100,
             },
             {
-                "fieldname": "cess_amount",
+                "fieldname": "total_cess_amount",
                 "label": _("Cess Tax"),
                 "fieldtype": "Currency",
                 "options": self.company_currency,

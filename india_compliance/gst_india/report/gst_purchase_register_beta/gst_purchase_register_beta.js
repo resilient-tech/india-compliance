@@ -25,7 +25,7 @@ const AMOUNT_FIELDS = [
     "igst_amount",
     "cgst_amount",
     "sgst_amount",
-    "cess_amount",
+    "total_cess_amount",
 ];
 
 frappe.query_reports["GST Purchase Register Beta"] = {
