@@ -42,6 +42,9 @@ def update_item_document(taxes, hsn_code):
     _update_item_modified_timestamp(items, timestamp)
     _add_comment_to_items(items, hsn_code, timestamp)
 
+    # changed by direct queries, so the cached items are old
+    frappe.clear_document_cache("Item")
+
 
 def _bulk_insert_item_taxes(item_names, taxes):
     documents = []
