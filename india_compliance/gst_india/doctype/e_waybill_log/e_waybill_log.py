@@ -5,7 +5,9 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from india_compliance.gst_india.constants import CUSTOM_ADDRESS_FIELDS_DOCTYPES
 from india_compliance.gst_india.utils import load_doc, send_updated_doc
+from india_compliance.gst_india.utils.custom_transaction_controller import set_gstin_fields_for_e_waybill
 from india_compliance.gst_india.utils.e_waybill import _fetch_e_waybill_data
 
 
@@ -15,6 +17,9 @@ class eWaybillLog(Document):
             return
 
         doc = frappe.get_doc(self.reference_doctype, self.reference_name)
+        if doc.doctype in CUSTOM_ADDRESS_FIELDS_DOCTYPES:
+            set_gstin_fields_for_e_waybill(doc)
+
         _fetch_e_waybill_data(doc, self)
         send_updated_doc(self)
         frappe.msgprint(_("Fetched latest e-Waybill data"), alert=True, indicator="green")

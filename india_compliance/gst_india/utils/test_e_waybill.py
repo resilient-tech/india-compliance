@@ -847,6 +847,8 @@ class TestEWaybill(IntegrationTestCase):
             ),
         )
 
+        self._print_e_waybill_fetching_data(asset_movement.ewaybill)
+
     @change_settings(
         "GST Settings",
         {
@@ -2054,6 +2056,23 @@ class TestEWaybill(IntegrationTestCase):
 
         generate_e_waybill(doctype=doctype, docname=docname, values=values)
 
+    def _print_e_waybill_fetching_data(self, e_waybill):
+        """The print fetches the data from the portal when it was not fetched before."""
+        log = frappe.get_doc("e-Waybill Log", e_waybill)
+        self.assertFalse(log.is_latest_data)
+
+        self._mock_e_waybill_response(
+            data=self.e_waybill_test_data.get("get_e_waybill").get("response_data"),
+            match_list=[matchers.query_param_matcher({"ewbNo": e_waybill}, strict_match=False)],
+            method="GET",
+            api="getewaybill",
+        )
+        get_html_and_style(log.as_json())
+
+        log.reload()
+        self.assertTrue(log.is_latest_data)
+        self.assertTrue(log.data)
+
     def _mock_e_waybill_response(self, data, match_list, method="POST", api=None, replace=False):
         """
         Mock e-waybill response for given data and match_list
@@ -2172,6 +2191,8 @@ class TestEWaybill(IntegrationTestCase):
                 day_first=True,
             ),
         )
+
+        self._print_e_waybill_fetching_data(stock_entry.ewaybill)
 
     @change_settings("GST Settings", {"enable_e_waybill_for_sc": 1})
     @responses.activate
