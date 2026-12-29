@@ -353,8 +353,7 @@ class TestITCReversalAndReclaim(IntegrationTestCase):
         cgst, sgst = gst_accounts.cgst_account, gst_accounts.sgst_account
 
         invoices = [self.make_invoice().name for _ in range(4)]
-        # (account, cost center, project, tax amount) per tax row; the third invoice sets only
-        # the header, the fourth splits each account across two rows
+        # the third invoice sets only the header, the fourth splits each account across two rows
         tax_rows = (
             [(cgst, cost_center.name, project.name, 9), (sgst, cost_center.name, project.name, 9)],
             [(cgst, cost_center.name, None, 9), (sgst, main, None, 9)],
