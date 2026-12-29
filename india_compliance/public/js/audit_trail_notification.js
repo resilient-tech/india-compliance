@@ -1,5 +1,5 @@
 $(document).on("app_ready", async function () {
-    if (!frappe.boot.needs_audit_trail_notification) return;
+    if (!frappe.boot.sysdefaults?.needs_audit_trail_notification) return;
 
     // let other processes finish
     await new Promise((resolve) => setTimeout(resolve, 700));
@@ -61,7 +61,7 @@ $(document).on("app_ready", async function () {
         d.hide();
     });
 
-    d.onhide = () => {
+    d.custom_onhide = () => {
         frappe.xcall("india_compliance.audit_trail.utils.disable_audit_trail_notification");
     };
 });
