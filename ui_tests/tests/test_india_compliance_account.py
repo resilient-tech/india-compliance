@@ -48,7 +48,9 @@ class TestIndiaComplianceAccount(UITest):
 
     def test_user_can_log_out_when_the_key_was_replaced(self):
         account = AccountPage(self.page)
-        account.stub_gsp("account.get_subscription_details", "Forbidden", status=403)
+        account.stub_gsp(
+            "account.get_subscription_details", "Forbidden", status=403, error={"type": "unauthorized"}
+        )
 
         # error
         account.open_signed_in()
