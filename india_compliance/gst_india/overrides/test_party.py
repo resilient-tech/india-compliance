@@ -19,7 +19,9 @@ class TestUtils(FrappeTestCase):
     def test_gstin_info_fetched_only_when_gstin_or_category_changes(self, public_api):
         # create
         get_gstin_info = public_api.return_value.get_gstin_info
-        get_gstin_info.return_value = frappe._dict(gstin="24AUTPV8831F1ZZ", dty="Composition", sts="Active")
+        get_gstin_info.return_value = frappe._dict(
+            gstin="24AUTPV8831F1ZZ", taxpayer_type="Composition", status="Active"
+        )
 
         party = frappe.new_doc(
             "Customer", customer_name="_Test GSTIN Fetch Customer", gstin="24AUTPV8831F1ZZ"
@@ -35,7 +37,9 @@ class TestUtils(FrappeTestCase):
         self.assertEqual(get_gstin_info.call_count, 1)
 
         # change GSTIN
-        get_gstin_info.return_value = frappe._dict(gstin="24AAUPV7468F1ZW", dty="Regular", sts="Active")
+        get_gstin_info.return_value = frappe._dict(
+            gstin="24AAUPV7468F1ZW", taxpayer_type="Regular", status="Active"
+        )
         party.gstin = "24AAUPV7468F1ZW"
         party.save()
         self.assertEqual(party.gst_category, "Registered Regular")
