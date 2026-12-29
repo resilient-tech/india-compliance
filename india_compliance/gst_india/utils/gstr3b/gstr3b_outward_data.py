@@ -147,9 +147,6 @@ class GSTR3BOutwardInvoices(GSTR3BCategoryConditions):
             self.inward_query.get_base_purchase_query()
             .select(
                 self.inward_query.PI.name.as_("invoice_no"),
-                (self.inward_query.PI_ITEM.cess_amount + self.inward_query.PI_ITEM.cess_non_advol_amount).as_(
-                    "total_cess_amount"
-                ),
             )
             .where(self.inward_query.PI.is_reverse_charge == 1)
             .run(as_dict=True)
