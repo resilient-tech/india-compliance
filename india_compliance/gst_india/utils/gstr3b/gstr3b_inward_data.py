@@ -17,7 +17,7 @@ ITC_AMOUNT_KEYS = {
     "iamt": "igst_amount",
     "camt": "cgst_amount",
     "samt": "sgst_amount",
-    "csamt": "cess_amount",
+    "csamt": "total_cess_amount",
 }
 
 INWARD_ITC_SECTION_MAP = {
@@ -141,7 +141,7 @@ AMOUNT_FIELDS = (
     "igst_amount",
     "cgst_amount",
     "sgst_amount",
-    "cess_amount",
+    "total_cess_amount",
     "total_tax",
     "total_amount",
     "inter",
@@ -269,7 +269,7 @@ class GSTR3BInwardQuery:
                 self.PI_ITEM.cgst_amount,
                 self.PI_ITEM.sgst_amount,
                 self.PI_ITEM.igst_amount,
-                (self.PI_ITEM.cess_amount + self.PI_ITEM.cess_non_advol_amount).as_("cess_amount"),
+                (self.PI_ITEM.cess_amount + self.PI_ITEM.cess_non_advol_amount).as_("total_cess_amount"),
                 (
                     self.PI_ITEM.cgst_amount
                     + self.PI_ITEM.sgst_amount
@@ -313,7 +313,7 @@ class GSTR3BInwardQuery:
                 self.BOE_ITEM.cgst_amount,
                 self.BOE_ITEM.sgst_amount,
                 self.BOE_ITEM.igst_amount,
-                (self.BOE_ITEM.cess_amount + self.BOE_ITEM.cess_non_advol_amount).as_("cess_amount"),
+                (self.BOE_ITEM.cess_amount + self.BOE_ITEM.cess_non_advol_amount).as_("total_cess_amount"),
                 (
                     self.BOE_ITEM.cgst_amount
                     + self.BOE_ITEM.sgst_amount
@@ -339,7 +339,7 @@ class GSTR3BInwardQuery:
             "cgst_amount": ["cgst"],
             "sgst_amount": ["sgst"],
             "igst_amount": ["igst"],
-            "cess_amount": ["cess", "cess_non_advol"],
+            "total_cess_amount": ["cess", "cess_non_advol"],
             "total_tax": GST_TAX_TYPES,
             "total_amount": GST_TAX_TYPES,
         }
@@ -404,7 +404,7 @@ class GSTR3BInwardQuery:
                 self.ISD_ITEM.distributed_sgst.as_("sgst_amount"),
                 self.ISD_ITEM.distributed_igst.as_("igst_amount"),
                 (self.ISD_ITEM.distributed_cess + self.ISD_ITEM.distributed_cess_non_advol).as_(
-                    "cess_amount"
+                    "total_cess_amount"
                 ),
                 (
                     self.ISD_ITEM.distributed_cgst
