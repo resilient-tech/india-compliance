@@ -24,9 +24,9 @@ VERSIONS_TO_COMPARE = [
         "current_version": version.parse(erpnext.__version__),
         "required_versions": {
             "version-14": "14.70.7",
-            # ERPNext #55758
-            "version-15": "15.113.0",
-            "version-16": "16.24.0",
+            # is_company_address in erpnext.accounts.party
+            "version-15": "15.128.0",
+            "version-16": "16.62.0",
         },
     },
 ]
