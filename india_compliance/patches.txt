@@ -99,3 +99,8 @@ india_compliance.patches.v16.set_e_invoice_from_pi_applicable_from
 india_compliance.patches.v16.set_keep_gst_login_till_api_access_ends
 india_compliance.patches.post_install.set_out_of_scope_of_gst
 india_compliance.patches.v15.set_isd_applicable_for_purchase_invoices #1
+<<<<<<< HEAD
+=======
+india_compliance.patches.v16.set_keep_gst_login_till_api_access_ends
+india_compliance.patches.v15.clear_audit_trail_notification
+>>>>>>> 89c027e (fix: popups no longer stay above later messages (#5794))

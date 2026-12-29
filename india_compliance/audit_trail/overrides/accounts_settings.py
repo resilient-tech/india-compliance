@@ -1,4 +1,5 @@
 import frappe
+import frappe.defaults
 from frappe import _
 
 from india_compliance.audit_trail.setup import create_property_setters_for_versioning
@@ -18,7 +19,12 @@ def validate_change_in_enable_audit_trail(doc):
 
     # Enable audit trail
     doc.delete_linked_ledger_entries = 0
+<<<<<<< HEAD
     frappe.enqueue(create_property_setters_for_versioning, queue="short", at_front=True)
+=======
+    frappe.enqueue(setup_versioning, queue="short", at_front=True)
+    frappe.defaults.clear_default("needs_audit_trail_notification")
+>>>>>>> 89c027e (fix: popups no longer stay above later messages (#5794))
 
 
 def validate_delete_linked_ledger_entries(doc):
