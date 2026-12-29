@@ -6,7 +6,12 @@ import requests
 import responses
 from frappe.tests.utils import FrappeTestCase
 
-from india_compliance.exceptions import GatewayTimeoutError, GSPLimitExceededError, GSPServerError
+from india_compliance.exceptions import (
+    APILimitReachedError,
+    GatewayTimeoutError,
+    GSPLimitExceededError,
+    GSPServerError,
+)
 from india_compliance.gst_india.api_classes.api_url import (
     API_URL,
     API_URL_CACHE_KEY,
@@ -291,8 +296,8 @@ class TestRequestTimeout(FrappeTestCase):
         cases = (
             (401, "unauthorized", frappe.ValidationError, "API key is invalid"),
             (429, "credits_exhausted", frappe.ValidationError, "credits have exhausted"),
-            (429, "credits_held", GSPLimitExceededError, "Sample message"),
-            (429, "rate_limited", GSPLimitExceededError, "Sample message"),
+            (429, "credits_held", APILimitReachedError, "Sample message"),
+            (429, "rate_limited", APILimitReachedError, "Sample message"),
             (502, "upstream_error", frappe.ValidationError, "Sample message"),
             (502, "upstream_unavailable", GSPServerError, "Sample message"),
             (504, "upstream_timeout", GatewayTimeoutError, "Sample message"),
@@ -321,6 +326,7 @@ class TestRequestTimeout(FrappeTestCase):
         with patch.dict(frappe.flags, {"in_test": False}):
             self.assertTrue(api.is_outage(GatewayTimeoutError()))
             self.assertFalse(api.is_outage(GSPLimitExceededError()))
+            self.assertFalse(api.is_outage(APILimitReachedError()))
             self.assertFalse(api.is_outage(frappe.ValidationError()))
 
             api.sandbox_mode = True

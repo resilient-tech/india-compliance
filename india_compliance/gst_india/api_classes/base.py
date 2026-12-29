@@ -10,6 +10,7 @@ from frappe.utils import sbool
 from frappe.utils.scheduler import is_scheduler_inactive
 
 from india_compliance.exceptions import (
+    APILimitReachedError,
     GatewayTimeoutError,
     GSPLimitExceededError,
     GSPServerError,
@@ -324,7 +325,7 @@ class BaseAPI:
         return (
             self.tracks_portal_health
             and isinstance(exception, GSPServerError)
-            and not isinstance(exception, GSPLimitExceededError)
+            and not isinstance(exception, GSPLimitExceededError | APILimitReachedError)
         )
 
     def is_ignored_error(self, response_json):
@@ -363,14 +364,17 @@ class BaseAPI:
 
     def handle_api_error(self, error):
         if error.type == "unauthorized":
-            self.throw_invalid_api_key()
+            frappe.throw(_("Your India Compliance API key is invalid"), title=_("Invalid API Key"))
 
         if error.type == "credits_exhausted":
-            self.throw_credits_exhausted()
+            frappe.throw(
+                _("Your India Compliance API credits have exhausted"),
+                title=_("API Credits Exhausted"),
+            )
 
         # passes on its own, so auto-retry can pick it up
         if error.type in ("rate_limited", "credits_held"):
-            frappe.throw(error.message, exc=GSPLimitExceededError, title=_("API Limit Reached"))
+            frappe.throw(error.message, exc=APILimitReachedError, title=_("API Limit Reached"))
 
         if error.type == "upstream_unavailable":
             raise GSPServerError(error.message)
@@ -378,17 +382,9 @@ class BaseAPI:
         if error.type == "upstream_timeout":
             raise GatewayTimeoutError(error.message)
 
+        # may repeat the provider's own message
         self.handle_server_error([error.message])
         frappe.throw(error.message, title=_("API Request Failed"))
-
-    def throw_invalid_api_key(self):
-        frappe.throw(_("Your India Compliance API key is invalid"), title=_("Invalid API Key"))
-
-    def throw_credits_exhausted(self):
-        frappe.throw(
-            _("Your India Compliance API credits have exhausted"),
-            title=_("API Credits Exhausted"),
-        )
 
     def generate_request_id(self, length=12):
         return f"IC{frappe.generate_hash(length=length - 2)}".upper()
