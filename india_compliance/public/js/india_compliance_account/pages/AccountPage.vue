@@ -5,7 +5,7 @@
             <PageTitle title="India Compliance Account" />
             <div class="subtext" v-if="hasSubscriptionDetails">
                 <span class="subtext-item">
-                    <strong>Registered Email:</strong>&nbsp;
+                    <strong>Registered Email:&nbsp;</strong>
                     <a :href="`mailto:${subscriptionDetails.email}`">{{ subscriptionDetails.email }}</a>
                 </span>
             </div>
