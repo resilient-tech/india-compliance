@@ -174,14 +174,12 @@ class BaseAPI:
             with track_inflight(self.FAIL_FAST_IF_SERVER_DOWN):
                 try:
                     response = self.send_request(method, endpoint, request_args)
+                except requests.exceptions.Timeout as e:
+                    raise GatewayTimeoutError(str(e)) from e
                 except requests.exceptions.ConnectionError as e:
                     # the address may be blocked now: the next call checks which one works
                     forget_api_url()
-                    if isinstance(e, requests.exceptions.ConnectTimeout):
-                        raise GatewayTimeoutError(str(e)) from e
                     raise GSPServerError(str(e)) from e
-                except requests.exceptions.Timeout as e:
-                    raise GatewayTimeoutError(str(e)) from e
 
             # slow reply: send the next submits to the queue
             if self.tracks_portal_health and time.monotonic() - started > SLOW_RESPONSE_SECONDS:

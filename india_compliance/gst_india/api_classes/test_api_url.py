@@ -80,7 +80,8 @@ class TestAPIURL(FrappeTestCase):
             # may have reached the portal
             (requests.exceptions.ReadTimeout("timed out"), GatewayTimeoutError, API_URL),
             (BLOCKED, GSPServerError, FALLBACK_API_URL),
-            (requests.exceptions.ConnectTimeout("timed out"), GatewayTimeoutError, FALLBACK_API_URL),
+            # never sent, but no other address to try
+            (requests.exceptions.ConnectTimeout("timed out"), GatewayTimeoutError, API_URL),
         )
 
         for error, exception, next_url in cases:
