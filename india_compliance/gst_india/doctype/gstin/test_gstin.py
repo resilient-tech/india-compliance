@@ -5,6 +5,7 @@ import responses
 from frappe.tests.utils import FrappeTestCase, change_settings
 from responses import matchers
 
+from india_compliance.gst_india.api_classes.api_url import API_URL
 from india_compliance.gst_india.doctype.gstin.gstin import (
     create_or_update_gstin_status,
     validate_gst_transporter_id,
@@ -51,9 +52,11 @@ class TestGSTIN(FrappeTestCase):
         # public API
         responses.add(
             responses.GET,
-            "https://asp.resilient.tech/commonapi/search",
-            json={"success": True, "result": {"gstin": gstin, "sts": "Active", "rgdt": "01/07/2017"}},
-            match=[matchers.query_param_matcher({"action": "TP", "gstin": gstin})],
+            f"{API_URL}/gst/gstin/{gstin}",
+            json={
+                "success": True,
+                "data": {"gstin": gstin, "status": "Active", "registered_on": "2017-07-01"},
+            },
             status=200,
         )
 
