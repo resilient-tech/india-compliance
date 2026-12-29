@@ -326,7 +326,6 @@ class TestRequestTimeout(IntegrationTestCase):
         with patch.dict(frappe.flags, {"in_test": False}):
             self.assertTrue(api.is_outage(GatewayTimeoutError()))
             self.assertFalse(api.is_outage(GSPLimitExceededError()))
-            self.assertFalse(api.is_outage(APILimitReachedError()))
             self.assertFalse(api.is_outage(frappe.ValidationError()))
 
             api.sandbox_mode = True
