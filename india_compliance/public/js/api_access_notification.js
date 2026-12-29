@@ -1,5 +1,5 @@
 $(document).on("app_ready", async function () {
-    if (!frappe.boot.needs_api_access_notification) return;
+    if (!frappe.boot.sysdefaults?.needs_api_access_notification) return;
 
     // let other processes finish
     await new Promise((resolve) => setTimeout(resolve, 700));
