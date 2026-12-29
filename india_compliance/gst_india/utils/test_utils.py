@@ -8,7 +8,7 @@ import time_machine
 from frappe.tests.utils import FrappeTestCase, change_settings
 from frappe.utils import getdate
 
-from india_compliance.exceptions import APILimitReachedError, GSPServerError
+from india_compliance.exceptions import GSPServerError
 from india_compliance.gst_india.constants import SHIP_TO_GSTIN_APPLICABLE_DATE, TIMEZONE
 from india_compliance.gst_india.utils import (
     clear_portal_slow,
@@ -268,7 +268,7 @@ class TestServerErrorFeedback(FrappeTestCase):
         super().setUp()
         frappe.clear_messages()
 
-    def handle(self, doctype, enable_retry=1, error=None):
+    def handle(self, doctype, enable_retry=1):
         """returns (doc, message shown to the user)"""
         doc = MagicMock()
         doc.doctype = doctype
@@ -281,7 +281,7 @@ class TestServerErrorFeedback(FrappeTestCase):
                 patch.object(settings, "db_set"),
                 patch("india_compliance.gst_india.utils.notify_user") as notify,
             ):
-                handle_server_errors(settings, doc, "e-Waybill", error or GSPServerError())
+                handle_server_errors(settings, doc, "e-Waybill", GSPServerError())
 
         notify.assert_called_once()
         return doc, notify.call_args.args[0]
@@ -291,15 +291,6 @@ class TestServerErrorFeedback(FrappeTestCase):
 
         doc.db_set.assert_called_once_with({"e_waybill_status": "Auto-Retry"})
         self.assertIn("automatically retried", message)
-
-    def test_our_own_limit_is_not_called_an_outage(self):
-        doc, message = self.handle(
-            "Sales Invoice", error=APILimitReachedError("Your last credits are in use.")
-        )
-
-        doc.db_set.assert_called_once_with({"e_waybill_status": "Auto-Retry"})
-        self.assertIn("Your last credits are in use.", message)
-        self.assertNotIn("Government services", message)
 
     def test_other_doctypes_are_told_too(self):
         # no e_waybill_status field there, but silence would look like success

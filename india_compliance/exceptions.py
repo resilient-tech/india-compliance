@@ -11,14 +11,13 @@ class GSPLimitExceededError(GSPServerError):
     http_status_code = 429
 
 
-class APILimitReachedError(GSPServerError):
-    message = "Too many API requests"
-    http_status_code = 429
-
-
 class GatewayTimeoutError(GSPServerError):
     message = "The server took too long to respond"
     http_status_code = 504
+
+
+class APILimitReachedError(ValidationError):
+    http_status_code = 429
 
 
 class GSTINNotFoundError(ValidationError):

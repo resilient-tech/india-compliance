@@ -39,7 +39,7 @@ from frappe.utils.file_manager import get_file_path
 from pytz import timezone
 from titlecase import titlecase as _titlecase
 
-from india_compliance.exceptions import APILimitReachedError, GatewayTimeoutError, GSPServerError
+from india_compliance.exceptions import GatewayTimeoutError, GSPServerError
 from india_compliance.gst_india.constants import (
     ABBREVIATIONS,
     E_INVOICE_MASTER_CODES_URL,
@@ -1404,9 +1404,7 @@ def handle_server_errors(settings, doc, document_type, error):
         and (not settings.sandbox_mode or frappe.flags.in_test)
     )
 
-    # a limit of ours has its own message, the portals are fine
-    is_our_limit = isinstance(error, APILimitReachedError)
-    error_message = (str(error) if is_our_limit else server_down_message()) + " "
+    error_message = server_down_message() + " "
 
     if can_retry:
         settings.db_set("is_retry_einv_ewb_generation_pending", 1, update_modified=False)
@@ -1424,7 +1422,6 @@ def handle_server_errors(settings, doc, document_type, error):
     error_message_title = {
         GatewayTimeoutError: _("Gateway Timeout Error"),
         GSPServerError: _("GSP/GST Server Down"),
-        APILimitReachedError: _("API Limit Reached"),
     }
 
     notify_user(error_message, title=error_message_title.get(type(error)), indicator="yellow", doc=doc)

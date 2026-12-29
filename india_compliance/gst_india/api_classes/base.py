@@ -325,7 +325,7 @@ class BaseAPI:
         return (
             self.tracks_portal_health
             and isinstance(exception, GSPServerError)
-            and not isinstance(exception, GSPLimitExceededError | APILimitReachedError)
+            and not isinstance(exception, GSPLimitExceededError)
         )
 
     def is_ignored_error(self, response_json):
@@ -372,7 +372,6 @@ class BaseAPI:
                 title=_("API Credits Exhausted"),
             )
 
-        # passes on its own, so auto-retry can pick it up
         if error.type in ("rate_limited", "credits_held"):
             frappe.throw(error.message, exc=APILimitReachedError, title=_("API Limit Reached"))
 
