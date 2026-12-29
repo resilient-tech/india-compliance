@@ -142,18 +142,20 @@ async function load_report(frm) {
     frm.doc.__itc_data = null;
     frm.__report = null;
 
-    if (company && company_gstin && month && year && period_basis) {
-        const { message } = await frappe.call({
-            method: "india_compliance.gst_india.doctype.itc_reversal_and_reclaim.itc_reversal_and_reclaim.get_report",
-            args: { company, company_gstin, month, year, period_basis },
-        });
-        frm.__report = message;
-        frm.doc.__itc_data = message.data || null;
+    try {
+        if (company && company_gstin && month && year && period_basis) {
+            const { message } = await frappe.call({
+                method: "india_compliance.gst_india.doctype.itc_reversal_and_reclaim.itc_reversal_and_reclaim.get_report",
+                args: { company, company_gstin, month, year, period_basis },
+            });
+            frm.__report = message;
+            frm.doc.__itc_data = message.data || null;
+        }
+    } finally {
+        frm.refresh();
+        frm.render_fields();
+        frm.itc_reversal?.refresh_data();
     }
-
-    frm.refresh();
-    frm.render_fields();
-    frm.itc_reversal?.refresh_data();
 }
 
 function show_generation_in_process(frm) {
