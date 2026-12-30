@@ -7,10 +7,10 @@ from frappe import _
 from frappe.utils import flt
 
 from india_compliance.gst_india.constants.default_accounts import (
-    CUSTOMS_DUTY_EXPENSE,
-    CUSTOMS_DUTY_PAYABLE,
-    GST_EXPENSE,
-    ISD_PROVISIONAL,
+    IC_CUSTOMS_DUTY_EXPENSE,
+    IC_CUSTOMS_DUTY_PAYABLE,
+    IC_GST_EXPENSE,
+    IC_ISD_PROVISIONAL,
 )
 from india_compliance.gst_india.utils import get_data_file_path
 
@@ -119,14 +119,14 @@ def make_default_customs_accounts(company):
         company,
         account_name="Customs Duty Payable",
         parent="Duties and Taxes",
-        purpose=CUSTOMS_DUTY_PAYABLE,
+        purpose=IC_CUSTOMS_DUTY_PAYABLE,
     )
 
     create_default_company_account(
         company,
         account_name="Customs Duty Expense",
         parent="Stock Expenses",
-        purpose=CUSTOMS_DUTY_EXPENSE,
+        purpose=IC_CUSTOMS_DUTY_EXPENSE,
     )
 
 
@@ -135,7 +135,7 @@ def make_default_gst_expense_accounts(company):
         company,
         account_name="GST Expense",
         parent="Indirect Expenses",
-        purpose=GST_EXPENSE,
+        purpose=IC_GST_EXPENSE,
     )
 
 
@@ -144,7 +144,7 @@ def make_default_isd_provisional_account(company):
         company,
         account_name="ISD Distribution Provisional",
         parent="Tax Assets",
-        purpose=ISD_PROVISIONAL,
+        purpose=IC_ISD_PROVISIONAL,
     )
 
 

@@ -3,10 +3,10 @@ from erpnext.accounts.default_accounts import get_default_account, set_default_a
 from frappe.tests import IntegrationTestCase
 
 from india_compliance.gst_india.constants.default_accounts import (
-    CUSTOMS_DUTY_EXPENSE,
-    CUSTOMS_DUTY_PAYABLE,
-    GST_EXPENSE,
-    ISD_PROVISIONAL,
+    IC_CUSTOMS_DUTY_EXPENSE,
+    IC_CUSTOMS_DUTY_PAYABLE,
+    IC_GST_EXPENSE,
+    IC_ISD_PROVISIONAL,
 )
 from india_compliance.gst_india.overrides.company import (
     GST_SETTINGS_CHILD_TABLES_WITH_COMPANY,
@@ -59,10 +59,10 @@ class TestCompany(IntegrationTestCase):
     def test_default_accounts_setup(self):
         company = self.company.name
         accounts = {
-            CUSTOMS_DUTY_EXPENSE: "Customs Duty Expense - _TC",
-            CUSTOMS_DUTY_PAYABLE: "Customs Duty Payable - _TC",
-            GST_EXPENSE: "GST Expense - _TC",
-            ISD_PROVISIONAL: "ISD Distribution Provisional - _TC",
+            IC_CUSTOMS_DUTY_EXPENSE: "Customs Duty Expense - _TC",
+            IC_CUSTOMS_DUTY_PAYABLE: "Customs Duty Payable - _TC",
+            IC_GST_EXPENSE: "GST Expense - _TC",
+            IC_ISD_PROVISIONAL: "ISD Distribution Provisional - _TC",
         }
         for purpose, account in accounts.items():
             self.assertEqual(get_default_account(company, purpose), account)
@@ -75,9 +75,9 @@ class TestCompany(IntegrationTestCase):
         doc.save()
 
         # an account chosen by the user stays
-        set_default_account(company, GST_EXPENSE, "Miscellaneous Expenses - _TC")
+        set_default_account(company, IC_GST_EXPENSE, "Miscellaneous Expenses - _TC")
         make_default_gst_expense_accounts(company)
-        self.assertEqual(get_default_account(company, GST_EXPENSE), "Miscellaneous Expenses - _TC")
+        self.assertEqual(get_default_account(company, IC_GST_EXPENSE), "Miscellaneous Expenses - _TC")
 
     def test_tax_templates_use_existing_default_tax_category(self):
         frappe.db.savepoint("before_existing_default")

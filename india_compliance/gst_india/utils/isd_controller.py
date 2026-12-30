@@ -13,7 +13,7 @@ from frappe.model.document import Document
 from frappe.utils import flt, get_link_to_form
 
 from india_compliance.gst_india.constants import GST_TAX_TYPES, ISD_GST_CATEGORY
-from india_compliance.gst_india.constants.default_accounts import GST_EXPENSE, ISD_PROVISIONAL
+from india_compliance.gst_india.constants.default_accounts import IC_GST_EXPENSE, IC_ISD_PROVISIONAL
 from india_compliance.gst_india.overrides.transaction import validate_gstin_status
 from india_compliance.gst_india.utils import get_gst_account_gst_tax_type_map
 from india_compliance.gst_india.utils.isd import (
@@ -443,7 +443,7 @@ class ISDController(Document):
             self.isd_provisional_account = (
                 self._party_account
                 if self.is_against_party
-                else get_default_account(self.company, ISD_PROVISIONAL)
+                else get_default_account(self.company, IC_ISD_PROVISIONAL)
             )
         self._validate_account(self.isd_provisional_account, _("ISD Provisional Account"))
 
@@ -525,7 +525,7 @@ class ISDController(Document):
 
     def get_gst_expense_account(self):
         """Get default GST Expense account set by the company"""
-        account = get_default_account(self.company, GST_EXPENSE)
+        account = get_default_account(self.company, IC_GST_EXPENSE)
         if not account:
             frappe.throw(
                 _("Please set <strong>Default GST Expense Account</strong> in Company {0}").format(

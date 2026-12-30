@@ -21,7 +21,7 @@ from india_compliance.gst_india.constants import (
     IMPORT_GST_CATEGORIES,
     ISD_GST_CATEGORY,
 )
-from india_compliance.gst_india.constants.default_accounts import ISD_PROVISIONAL
+from india_compliance.gst_india.constants.default_accounts import IC_ISD_PROVISIONAL
 from india_compliance.gst_india.doctype.turnover_record.turnover_record import (
     get_relevant_period,
     get_turnover_amount,
@@ -309,7 +309,7 @@ def _resolve_isd_provisional_account(doc):
         return None
 
     if not doc.is_against_party:
-        return get_default_account(doc.company, ISD_PROVISIONAL)
+        return get_default_account(doc.company, IC_ISD_PROVISIONAL)
 
     if not doc.party_type:
         return None

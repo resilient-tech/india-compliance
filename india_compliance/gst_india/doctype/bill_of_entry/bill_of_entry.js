@@ -79,8 +79,8 @@ frappe.ui.form.on("Bill of Entry", {
             erpnext.utils.get_default_account(frm.doc.company, purpose) || null;
 
         frm.set_value({
-            customs_payable_account: get_default_account("CUSTOMS_DUTY_PAYABLE"),
-            customs_expense_account: get_default_account("CUSTOMS_DUTY_EXPENSE"),
+            customs_payable_account: get_default_account("IC_CUSTOMS_DUTY_PAYABLE"),
+            customs_expense_account: get_default_account("IC_CUSTOMS_DUTY_EXPENSE"),
         });
     },
 
