@@ -1,6 +1,7 @@
 import re
 
 import frappe
+from erpnext.accounts.default_accounts import UNREALIZED_PROFIT_LOSS, set_default_account
 from frappe.tests import IntegrationTestCase, change_settings
 from frappe.utils import add_months, formatdate, getdate
 
@@ -133,7 +134,7 @@ class TestPurchaseInvoice(IntegrationTestCase):
             company=company,
         )
 
-        frappe.db.set_value("Company", company, "unrealized_profit_loss_account", account)
+        set_default_account(company, UNREALIZED_PROFIT_LOSS, account)
         pinv = create_purchase_invoice(
             supplier="Test Internal with ISD Supplier",
             qty=-1,

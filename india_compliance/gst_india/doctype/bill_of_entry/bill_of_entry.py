@@ -4,6 +4,7 @@
 import json
 
 import frappe
+from erpnext.accounts.default_accounts import BANK, CASH
 from erpnext.accounts.general_ledger import make_gl_entries, make_reverse_gl_entries
 from erpnext.controllers.accounts_controller import AccountsController, validate_account_head
 from erpnext.stock.get_item_details import ItemDetailsCtx, _get_item_tax_template
@@ -578,7 +579,7 @@ def make_journal_entry_for_payment(source_name: str, target_doc: str | None = No
         target.append(
             "accounts",
             {
-                "account": company.default_bank_account or company.default_cash_account,
+                "account": company.get_default_account(BANK) or company.get_default_account(CASH),
                 "credit_in_account_currency": outstanding_amount,
                 "cost_center": company.cost_center,
             },

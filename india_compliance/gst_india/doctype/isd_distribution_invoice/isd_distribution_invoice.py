@@ -5,6 +5,7 @@ from functools import reduce
 from operator import add
 
 import frappe
+from erpnext.accounts.default_accounts import COST_OF_GOODS_SOLD, get_default_account
 from frappe import _
 from frappe.model.mapper import get_mapped_doc
 from frappe.query_builder.functions import Coalesce, Sum
@@ -510,11 +511,8 @@ def apply_against_party_overrides(source, recipient):
 
     # Accounts and accounting dimensions belong to the source company; re-default them for the new
     # (recipient) company instead.
-    default_cost_center, default_expense_account = frappe.get_cached_value(
-        "Company",
-        recipient_company,
-        ["cost_center", "default_expense_account"],
-    )
+    default_cost_center = frappe.get_cached_value("Company", recipient_company, "cost_center")
+    default_expense_account = get_default_account(recipient_company, COST_OF_GOODS_SOLD)
 
     recipient.update(
         {

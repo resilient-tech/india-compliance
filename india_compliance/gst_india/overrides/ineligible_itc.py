@@ -2,6 +2,11 @@ from collections import defaultdict
 from functools import cached_property
 
 import frappe
+from erpnext.accounts.default_accounts import (
+    ASSET_RECEIVED_BUT_NOT_BILLED,
+    COST_OF_GOODS_SOLD,
+    STOCK_RECEIVED_BUT_NOT_BILLED,
+)
 from erpnext.assets.doctype.asset.asset import (
     get_asset_account,
     is_cwip_accounting_enabled,
@@ -217,7 +222,9 @@ class IneligibleITC:
         This method reverses the Stock Adjustment Entry
         """
         stock_account = self.get_item_expense_account(item)
-        cogs_account = self.company.default_expense_account or self.company.stock_received_but_not_billed
+        cogs_account = self.company.get_default_account(
+            COST_OF_GOODS_SOLD
+        ) or self.company.get_default_account(STOCK_RECEIVED_BUT_NOT_BILLED)
 
         ineligible_item_tax_amount = item.get("_ineligible_tax_amount", 0)
 
@@ -370,10 +377,10 @@ class PurchaseReceipt(IneligibleITC):
 
     def get_against_account(self, item):
         if item.is_fixed_asset:
-            return self.doc.get_company_default("asset_received_but_not_billed")
+            return self.company.get_default_account(ASSET_RECEIVED_BUT_NOT_BILLED, required=True)
 
         elif item.get("_is_stock_item"):
-            return self.doc.get_company_default("stock_received_but_not_billed")
+            return self.company.get_default_account(STOCK_RECEIVED_BUT_NOT_BILLED, required=True)
 
 
 class PurchaseInvoice(IneligibleITC):
