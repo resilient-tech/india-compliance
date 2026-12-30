@@ -744,12 +744,12 @@ india_compliance.ISDController = class ISDController {
 
     async fetch_company_defaults() {
         if (!this.frm.doc.company) return;
-        const { message } = await frappe.db.get_value("Company", this.frm.doc.company, [
-            "cost_center",
-            "default_expense_account",
-        ]);
+        const { message } = await frappe.db.get_value("Company", this.frm.doc.company, "cost_center");
         this.default_cost_center = message?.cost_center || null;
-        this.default_expense_account = message?.default_expense_account || null;
+        this.default_expense_account = await frappe.xcall(
+            "erpnext.accounts.default_accounts.get_company_default_account",
+            { company: this.frm.doc.company, purpose: "COST_OF_GOODS_SOLD" },
+        );
     }
 
     set_common_buttons() {

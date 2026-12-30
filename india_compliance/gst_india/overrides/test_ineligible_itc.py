@@ -2,6 +2,7 @@ import json
 from contextlib import contextmanager
 
 import frappe
+from erpnext.accounts.default_accounts import PROVISIONAL, set_default_account
 from erpnext.controllers.sales_and_purchase_return import make_return_doc
 from erpnext.stock.doctype.purchase_receipt.mapper import (
     make_purchase_invoice,
@@ -78,27 +79,16 @@ def toggle_perpetual_inventory():
 @contextmanager
 def toggle_provisional_accounting():
     # Enable Provisional Expense
-    frappe.db.set_value(
-        "Company",
-        "_Test Indian Registered Company",
-        {
-            "enable_provisional_accounting_for_non_stock_items": 1,
-            "default_provisional_account": "Unsecured Loans - _TIRC",
-        },
-    )
+    company = "_Test Indian Registered Company"
+    frappe.db.set_value("Company", company, "enable_provisional_accounting_for_non_stock_items", 1)
+    set_default_account(company, PROVISIONAL, "Unsecured Loans - _TIRC")
 
     try:
         yield
 
     finally:
-        frappe.db.set_value(
-            "Company",
-            "_Test Indian Registered Company",
-            {
-                "enable_provisional_accounting_for_non_stock_items": 0,
-                "default_provisional_account": None,
-            },
-        )
+        frappe.db.set_value("Company", company, "enable_provisional_accounting_for_non_stock_items", 0)
+        set_default_account(company, PROVISIONAL, None)
 
 
 class TestIneligibleITC(IntegrationTestCase):
