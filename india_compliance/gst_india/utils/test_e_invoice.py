@@ -15,7 +15,7 @@ from frappe.utils import add_to_date, get_datetime, getdate, now_datetime
 from frappe.utils.data import format_date
 from responses import matchers
 
-from india_compliance.exceptions import GSPServerError
+from india_compliance.exceptions import GSPServerError, NotApplicableError
 from india_compliance.gst_india.api_classes.api_url import API_URL, OLD_API_URL
 from india_compliance.gst_india.api_classes.nic.e_invoice import EInvoiceAPI
 from india_compliance.gst_india.constants import SHIP_TO_GSTIN_APPLICABLE_DATE
@@ -1986,6 +1986,23 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
         self.assertEqual(
             frappe.db.get_value(self_invoice.doctype, self_invoice.name, "einvoice_status"), "Generated"
         )
+
+    @change_settings("GST Settings", {"sandbox_mode": 0, "e_invoice_reporting_time_limit_days": 30})
+    def test_old_invoice_without_e_invoice_stays_not_applicable(self):
+        invoices = (
+            create_purchase_invoice(is_in_state=True),
+            create_sales_invoice(customer="_Test Unregistered Customer", is_in_state=True),
+        )
+
+        with time_machine.travel(add_to_date(now_datetime(), days=31), tick=False):
+            for invoice in invoices:
+                self.assertEqual(invoice.einvoice_status, "Not Applicable")
+                self.assertRaises(
+                    NotApplicableError, generate_e_invoice, invoice.name, doctype=invoice.doctype
+                )
+                self.assertEqual(
+                    frappe.db.get_value(invoice.doctype, invoice.name, "einvoice_status"), "Not Applicable"
+                )
 
     @change_settings("GST Settings", {"enable_overseas_transactions": 1, "sandbox_mode": 0})
     def test_e_invoice_applicability_for_purchase_invoice(self):
