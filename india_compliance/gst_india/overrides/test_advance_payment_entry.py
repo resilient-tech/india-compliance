@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from typing import ClassVar
 
 import frappe
+from erpnext.accounts.default_accounts import ADVANCE_RECEIVED, set_default_account
 from erpnext.accounts.doctype.payment_entry.payment_entry import (
     get_outstanding_reference_documents,
 )
@@ -29,27 +30,16 @@ from india_compliance.tests.erpnext_test_utils import create_account
 @contextmanager
 def toggle_seperate_advance_accounting(advance_account="Creditors - _TIRC"):
     # Enable Provisional Expense
-    frappe.db.set_value(
-        "Company",
-        "_Test Indian Registered Company",
-        {
-            "book_advance_payments_in_separate_party_account": 1,
-            "default_advance_received_account": advance_account,
-        },
-    )
+    company = "_Test Indian Registered Company"
+    frappe.db.set_value("Company", company, "book_advance_payments_in_separate_party_account", 1)
+    set_default_account(company, ADVANCE_RECEIVED, advance_account)
 
     try:
         yield
 
     finally:
-        frappe.db.set_value(
-            "Company",
-            "_Test Indian Registered Company",
-            {
-                "book_advance_payments_in_separate_party_account": 0,
-                "default_advance_received_account": None,
-            },
-        )
+        frappe.db.set_value("Company", company, "book_advance_payments_in_separate_party_account", 0)
+        set_default_account(company, ADVANCE_RECEIVED, None)
 
 
 class TestAdvancePaymentEntry(IntegrationTestCase):

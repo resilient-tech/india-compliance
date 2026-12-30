@@ -1,6 +1,12 @@
 from functools import partial
 
 import frappe
+from erpnext.accounts.default_accounts import (
+    INVENTORY,
+    STOCK_ADJUSTMENT,
+    STOCK_RECEIVED_BUT_NOT_BILLED,
+    set_default_account,
+)
 from erpnext.accounts.utils import get_fiscal_year
 from frappe.desk.page.setup_wizard.setup_wizard import setup_complete
 from frappe.tests.utils import make_test_objects
@@ -74,16 +80,11 @@ def create_test_records():
 
 def set_default_company_for_tests():
     # stock settings
-    frappe.db.set_value(
-        "Company",
-        "_Test Indian Registered Company",
-        {
-            "enable_perpetual_inventory": 1,
-            "default_inventory_account": "Stock In Hand - _TIRC",
-            "stock_adjustment_account": "Stock Adjustment - _TIRC",
-            "stock_received_but_not_billed": "Stock Received But Not Billed - _TIRC",
-        },
-    )
+    company = "_Test Indian Registered Company"
+    frappe.db.set_value("Company", company, "enable_perpetual_inventory", 1)
+    set_default_account(company, INVENTORY, "Stock In Hand - _TIRC")
+    set_default_account(company, STOCK_ADJUSTMENT, "Stock Adjustment - _TIRC")
+    set_default_account(company, STOCK_RECEIVED_BUT_NOT_BILLED, "Stock Received But Not Billed - _TIRC")
 
     # set default company
     global_defaults = frappe.get_single("Global Defaults")

@@ -1,4 +1,10 @@
 import frappe
+from erpnext.accounts.default_accounts import (
+    ACCUMULATED_DEPRECIATION,
+    ASSET_DISPOSAL,
+    DEPRECIATION_EXPENSE,
+    set_default_account,
+)
 from erpnext.buying.doctype.purchase_order.mapper import get_mapped_subcontracting_order
 from frappe.utils import getdate, nowdate
 
@@ -397,14 +403,8 @@ def create_asset(**args):
 
 # from erpnext.assets.doctype.asset.test_asset import set_depreciation_settings_in_company
 def set_depreciation_settings_in_company(company, accounts):
-    frappe.db.set_value(
-        "Company",
-        company,
-        {
-            "accumulated_depreciation_account": accounts["accumulated_depreciation_account"],
-            "depreciation_expense_account": accounts["depreciation_expense_account"],
-            "disposal_account": accounts["disposal_account"],
-            "depreciation_cost_center": accounts["depreciation_cost_center"],
-        },
-    )
+    set_default_account(company, ACCUMULATED_DEPRECIATION, accounts["accumulated_depreciation_account"])
+    set_default_account(company, DEPRECIATION_EXPENSE, accounts["depreciation_expense_account"])
+    set_default_account(company, ASSET_DISPOSAL, accounts["disposal_account"])
+    frappe.db.set_value("Company", company, "depreciation_cost_center", accounts["depreciation_cost_center"])
     frappe.db.set_single_value("Accounts Settings", "book_asset_depreciation_entry_automatically", 1)
