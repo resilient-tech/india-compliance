@@ -440,6 +440,16 @@ class TestGSTInvoiceManagementSystem(IntegrationTestCase):
         self.assertEqual(cn.is_declaration_pending_upload, 0)
         self.assertEqual(cn.previous_ims_action, "Accepted")
 
+        # a number, as the text "0" counts as pending in the browser
+        def is_pending_upload():
+            rows = InwardSupply().get_all(company_gstin=self.gst_ims.company_gstin, names=[cn.name])
+            return rows[0].pending_upload
+
+        self.assertEqual(is_pending_upload(), 0)
+
+        frappe.db.set_value("GST Inward Supply", cn.name, "ims_action", "Rejected")
+        self.assertEqual(is_pending_upload(), 1)
+
     def gov_invoice(self, **overrides):
         invoice = frappe._dict(
             {

@@ -133,9 +133,9 @@ class InwardSupply:
                 .when(
                     (self.IMS.ims_action == self.IMS.previous_ims_action)
                     & (IfNull(self.IMS.is_declaration_pending_upload, 0) == 0),
-                    False,
+                    0,
                 )
-                .else_(True)
+                .else_(1)
                 .as_("pending_upload"),
             )
             .where(IfNull(self.IMS.previous_ims_action, "") != "")
