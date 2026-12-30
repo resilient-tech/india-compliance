@@ -1061,7 +1061,7 @@ def _get_gst_details(
         is_export_with_gst = int(party_details.get(gst_category_field) == "SEZ")
         party_details.is_export_with_gst = gst_details.is_export_with_gst = is_export_with_gst
 
-    # a hidden tick would hide "Is Export With Payment of GST" too
+    # a hidden tick would lock "Is Export With Payment of GST"
     if party_details.get(gst_category_field) != "SEZ" and frappe.get_meta(doctype).has_field(
         "is_sez_non_authorised_supply"
     ):
