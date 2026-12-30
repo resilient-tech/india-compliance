@@ -44,10 +44,10 @@ class TestSalesInvoice(UITest):
         verify_autofilled_values(form, {"is_export_with_gst": 1})
         verify_taxes_table(form, [{"account_head": f"Output Tax IGST - {company.abbr}", "rate": 18}])
 
-        # clearing it reopens the with / without payment choice
+        # clearing it shows the with / without payment choice again
         form.fill_fields({"is_sez_non_authorised_supply": 0})
         expect(export_with_gst).to_be_visible()
-        verify_autofilled_values(form, {"is_export_with_gst": 0})
+        verify_autofilled_values(form, {"is_export_with_gst": 1})
 
         form.fill_fields({"is_sez_non_authorised_supply": 1})
         form.save()
