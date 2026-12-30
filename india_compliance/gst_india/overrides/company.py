@@ -1,10 +1,17 @@
 import frappe
+from erpnext.accounts.default_accounts import get_default_account, set_default_account
 from erpnext.setup.setup_wizard.operations.taxes_setup import (
     from_detailed_data,
 )
 from frappe import _
 from frappe.utils import flt
 
+from india_compliance.gst_india.constants.default_accounts import (
+    CUSTOMS_DUTY_EXPENSE,
+    CUSTOMS_DUTY_PAYABLE,
+    GST_EXPENSE,
+    ISD_PROVISIONAL,
+)
 from india_compliance.gst_india.utils import get_data_file_path
 
 SINGLE_DOCTYPES_WITH_COMPANY_FIELD = (
@@ -112,14 +119,14 @@ def make_default_customs_accounts(company):
         company,
         account_name="Customs Duty Payable",
         parent="Duties and Taxes",
-        default_fieldname="default_customs_payable_account",
+        purpose=CUSTOMS_DUTY_PAYABLE,
     )
 
     create_default_company_account(
         company,
         account_name="Customs Duty Expense",
         parent="Stock Expenses",
-        default_fieldname="default_customs_expense_account",
+        purpose=CUSTOMS_DUTY_EXPENSE,
     )
 
 
@@ -128,7 +135,7 @@ def make_default_gst_expense_accounts(company):
         company,
         account_name="GST Expense",
         parent="Indirect Expenses",
-        default_fieldname="default_gst_expense_account",
+        purpose=GST_EXPENSE,
     )
 
 
@@ -137,7 +144,7 @@ def make_default_isd_provisional_account(company):
         company,
         account_name="ISD Distribution Provisional",
         parent="Tax Assets",
-        default_fieldname="default_isd_provisional_account",
+        purpose=ISD_PROVISIONAL,
     )
 
 
@@ -350,7 +357,7 @@ def create_default_company_account(
     company,
     account_name,
     parent,
-    default_fieldname=None,
+    purpose=None,
 ):
     """
     Creats a default company account if missing
@@ -378,8 +385,8 @@ def create_default_company_account(
     account.flags.ignore_root_company_validation = True
     account.insert(ignore_if_duplicate=True, ignore_mandatory=True)
 
-    if default_fieldname and not frappe.db.get_value("Company", company, default_fieldname):
-        frappe.db.set_value("Company", company, default_fieldname, account.name, update_modified=False)
+    if purpose and not get_default_account(company, purpose):
+        set_default_account(company, purpose, account.name)
 
 
 @frappe.whitelist()

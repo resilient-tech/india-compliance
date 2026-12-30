@@ -15,6 +15,7 @@ from frappe.query_builder.functions import IfNull, Sum
 from frappe.utils import flt, today
 
 from india_compliance.gst_india.constants import IMPORT_GST_CATEGORIES
+from india_compliance.gst_india.constants.default_accounts import CUSTOMS_DUTY_EXPENSE, CUSTOMS_DUTY_PAYABLE
 from india_compliance.gst_india.overrides.ineligible_itc import (
     update_landed_cost_voucher_for_gst_expense,
     update_regional_gl_entries,
@@ -126,8 +127,12 @@ class BillofEntry(Document):
 
     def set_default_accounts(self):
         company = frappe.get_cached_doc("Company", self.company)
-        self.customs_expense_account = self.customs_expense_account or company.default_customs_expense_account
-        self.customs_payable_account = self.customs_payable_account or company.default_customs_payable_account
+        self.customs_expense_account = self.customs_expense_account or company.get_default_account(
+            CUSTOMS_DUTY_EXPENSE
+        )
+        self.customs_payable_account = self.customs_payable_account or company.get_default_account(
+            CUSTOMS_DUTY_PAYABLE
+        )
 
     def set_taxes_and_totals(self):
         self.set_total_customs_and_taxable_values()
