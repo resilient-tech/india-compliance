@@ -374,12 +374,6 @@ function set_sez_non_authorised_supply(doctype) {
             // the export field's change fetches the taxes
             frm.set_value("is_export_with_gst", frm.doc.is_sez_non_authorised_supply);
         },
-
-        gst_category(frm) {
-            // a hidden tick would hide "Is Export With Payment of GST" too
-            if (frm.doc.gst_category !== "SEZ" && frm.doc.is_sez_non_authorised_supply)
-                frm.set_value("is_sez_non_authorised_supply", 0);
-        },
     });
 }
 

@@ -2278,6 +2278,13 @@ class TestSpecificTransactions(FrappeTestCase):
         gst_details = get_gst_details({**doc.as_dict(), "is_export_with_gst": 0}, doc.doctype, doc.company)
         self.assertTrue(gst_details.taxes)
 
+        # only a party outside SEZ clears it on the form
+        self.assertNotIn("is_sez_non_authorised_supply", gst_details)
+        gst_details = get_gst_details(
+            {**doc.as_dict(), "gst_category": "Registered Regular"}, doc.doctype, doc.company
+        )
+        self.assertEqual(gst_details.is_sez_non_authorised_supply, 0)
+
         # credit note follows its invoice
         credit_note = make_sales_return(doc.name)
         credit_note.is_sez_non_authorised_supply = 0
