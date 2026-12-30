@@ -646,11 +646,8 @@ CUSTOM_FIELDS = {
             "fieldtype": "Check",
             "insert_after": "is_sez_non_authorised_supply",
             "print_hide": 1,
-            "depends_on": (
-                'eval:!doc.is_sez_non_authorised_supply && (doc.gst_category == "SEZ"'
-                ' || (doc.gst_category == "Overseas" && doc.place_of_supply == "96-Other Countries"))'
-            ),
-            "read_only_depends_on": NO_GST_TO_PAY,
+            "depends_on": 'eval:doc.gst_category == "SEZ" || (doc.gst_category == "Overseas" && doc.place_of_supply == "96-Other Countries")',
+            "read_only_depends_on": f"{NO_GST_TO_PAY} || doc.is_sez_non_authorised_supply",
             "default": "0",
             "translatable": 0,
         },
