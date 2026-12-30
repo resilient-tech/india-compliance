@@ -874,6 +874,7 @@ class IntegrationTestISDDistributionInvoice(IntegrationTestCase):
         self.assertEqual(
             recipient.cost_center, frappe.get_cached_value("Company", BRANCH_COMPANY, "cost_center")
         )
+        self.assertEqual(recipient.source_items[0].expense_head, f"Cost of Goods Sold - {BRANCH_ABBR}")
 
     def test_cost_center_defaults_on_the_document(self):
         """The GL entries need a cost center; defaulting it at GL time would leave the document
