@@ -2261,16 +2261,18 @@ class TestSpecificTransactions(IntegrationTestCase):
         doc = create_transaction(**sez_invoice, is_export_with_gst=1, is_out_state=1)
         self.assertEqual(doc.total_taxes_and_charges, 18)
 
-        # party details bring GST before the export tick is set
+        # the tick brings payment of GST and the taxes
         gst_details = get_gst_details({**doc.as_dict(), "is_export_with_gst": 0}, doc.doctype, doc.company)
+        self.assertEqual(gst_details.is_export_with_gst, 1)
         self.assertTrue(gst_details.taxes)
 
-        # only a party outside SEZ clears it on the form
+        # only a party outside SEZ clears both
         self.assertNotIn("is_sez_non_authorised_supply", gst_details)
         gst_details = get_gst_details(
             {**doc.as_dict(), "gst_category": "Registered Regular"}, doc.doctype, doc.company
         )
         self.assertEqual(gst_details.is_sez_non_authorised_supply, 0)
+        self.assertEqual(gst_details.is_export_with_gst, 0)
 
         # credit note follows its invoice
         credit_note = make_sales_return(doc.name)
