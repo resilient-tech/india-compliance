@@ -930,6 +930,12 @@ def _get_gst_details(
     if is_marked_out_of_scope:
         untick_gst_payment(gst_details, frappe.get_meta(doctype))
 
+    # a hidden tick would hide "Is Export With Payment of GST" too
+    if party_details.get(gst_category_field) != "SEZ" and frappe.get_meta(doctype).has_field(
+        "is_sez_non_authorised_supply"
+    ):
+        gst_details.is_sez_non_authorised_supply = 0
+
     # Taxes Not Applicable
     if (
         is_marked_out_of_scope

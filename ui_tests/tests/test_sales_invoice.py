@@ -3,11 +3,13 @@ import pytest
 from playwright.sync_api import expect
 
 from ui_tests.base import UITest
+from ui_tests.pages.base_page import SAVE_METHOD
 from ui_tests.utils.e_invoice_e_waybill import change_gst_settings
 from ui_tests.utils.transaction import verify_autofilled_values, verify_taxes_table
 
 SEZ_ADDRESS = "_Test Registered Customer-Billing-1"
 REGULAR_ADDRESS = "_Test Registered Customer-Billing"
+OUT_STATE_REGULAR_ADDRESS = "_Test Registered Customer-Billing-3"
 
 
 class TestSalesInvoice(UITest):
@@ -61,3 +63,21 @@ class TestSalesInvoice(UITest):
             },
         )
         expect(not_authorised).to_be_hidden()
+
+        # after submit the ticks stay, so a corrected address can be saved
+        self.page.evaluate(set_address, SEZ_ADDRESS)
+        verify_autofilled_values(form, {"gst_category": "SEZ"})
+        form.fill_fields({"is_sez_non_authorised_supply": 1})
+        verify_taxes_table(form, [{"account_head": f"Output Tax IGST - {company.abbr}", "rate": 18}])
+        form.save()
+        form.submit()
+        self.page.wait_for_function("() => cur_frm.doc.docstatus === 1")
+
+        self.page.evaluate("() => cur_frm.reload_doc()")
+        form.wait_for_load()
+        self.page.evaluate(set_address, OUT_STATE_REGULAR_ADDRESS)
+        verify_autofilled_values(form, {"gst_category": "Registered Regular"})
+        with self.page.expect_response(lambda response: SAVE_METHOD in response.url) as updated:
+            form.control_button("Update").click()
+
+        assert updated.value.status == 200, updated.value.text()
