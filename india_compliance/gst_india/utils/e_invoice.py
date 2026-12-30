@@ -145,7 +145,8 @@ def generate_e_invoice(docname: str, throw: bool = True, doctype: str = "Sales I
     settings = frappe.get_cached_doc("GST Settings")
 
     try:
-        validate_e_invoice_not_generated(doc)
+        # before the time limit, so an old invoice that needs no e-Invoice isn't marked Failed
+        validate_e_invoice_applicability(doc, settings)
 
         if (
             settings.e_invoice_reporting_time_limit_days
