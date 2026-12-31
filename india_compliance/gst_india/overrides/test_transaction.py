@@ -20,6 +20,9 @@ from erpnext.selling.doctype.sales_order.mapper import (
     make_delivery_note,
     make_purchase_order,
 )
+from erpnext.selling.doctype.sales_order.mapper import (
+    make_sales_invoice as make_sales_invoice_from_sales_order,
+)
 from erpnext.stock.doctype.delivery_note.mapper import make_sales_invoice
 from erpnext.stock.doctype.purchase_receipt.mapper import make_purchase_invoice
 from erpnext.stock.doctype.purchase_receipt.purchase_receipt import (
@@ -2230,6 +2233,59 @@ class TestSpecificTransactions(IntegrationTestCase):
     @classmethod
     def tearDown(cls):
         frappe.db.rollback()
+
+    @change_settings("GST Settings", {"enable_overseas_transactions": 1})
+    def test_sez_non_authorised_supply(self):
+        sez_invoice = {
+            "doctype": "Sales Invoice",
+            "customer_address": "_Test Registered Customer-Billing-1",
+            "is_sez_non_authorised_supply": 1,
+        }
+
+        # it must be with payment of GST
+        self.assertRaisesRegex(
+            frappe.ValidationError,
+            "must be with payment of GST",
+            create_transaction,
+            **sez_invoice,
+            is_out_state=1,
+        )
+
+        doc = create_transaction(**sez_invoice, is_export_with_gst=1, is_out_state=1)
+        self.assertEqual(doc.total_taxes_and_charges, 18)
+
+        # the tick brings payment of GST and the taxes
+        gst_details = get_gst_details({**doc.as_dict(), "is_export_with_gst": 0}, doc.doctype, doc.company)
+        self.assertEqual(gst_details.is_export_with_gst, 1)
+        self.assertTrue(gst_details.taxes)
+
+        # only a party outside SEZ clears both
+        self.assertNotIn("is_sez_non_authorised_supply", gst_details)
+        gst_details = get_gst_details(
+            {**doc.as_dict(), "gst_category": "Registered Regular"}, doc.doctype, doc.company
+        )
+        self.assertEqual(gst_details.is_sez_non_authorised_supply, 0)
+        self.assertEqual(gst_details.is_export_with_gst, 0)
+
+        # credit note follows its invoice
+        credit_note = make_sales_return(doc.name)
+        credit_note.is_sez_non_authorised_supply = 0
+        credit_note.save()
+        self.assertEqual(credit_note.is_sez_non_authorised_supply, 1)
+
+        # the order carries it to its delivery note and invoice
+        order = create_transaction(
+            **{**sez_invoice, "doctype": "Sales Order"}, is_export_with_gst=1, is_out_state=1
+        )
+        for make_doc in (make_delivery_note, make_sales_invoice_from_sales_order):
+            mapped = make_doc(order.name)
+            mapped.insert()
+            self.assertEqual(mapped.is_sez_non_authorised_supply, 1)
+            self.assertEqual(mapped.is_export_with_gst, 1)
+
+        # not an SEZ customer
+        doc = create_transaction(doctype="Sales Invoice", is_in_state=1, is_sez_non_authorised_supply=1)
+        self.assertEqual(doc.is_sez_non_authorised_supply, 0)
 
     @change_settings("GST Settings", {"validate_gstin_status": 1, "sandbox_mode": 1})
     def test_saved_gstin_status_is_validated(self):
