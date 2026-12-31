@@ -22,15 +22,10 @@ from erpnext.selling.doctype.sales_order.sales_order import (
     make_delivery_note,
     make_purchase_order,
 )
-<<<<<<< HEAD
-from erpnext.stock.doctype.delivery_note.delivery_note import make_sales_invoice
-=======
-from erpnext.selling.doctype.sales_order.mapper import (
+from erpnext.selling.doctype.sales_order.sales_order import (
     make_sales_invoice as make_sales_invoice_from_sales_order,
 )
-from erpnext.stock.doctype.delivery_note.mapper import make_sales_invoice
-from erpnext.stock.doctype.purchase_receipt.mapper import make_purchase_invoice
->>>>>>> 24ba54c (feat: mark SEZ supplies not for authorised operations)
+from erpnext.stock.doctype.delivery_note.delivery_note import make_sales_invoice
 from erpnext.stock.doctype.purchase_receipt.purchase_receipt import (
     make_purchase_invoice,
     update_regional_gl_entries,
