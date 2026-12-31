@@ -2026,6 +2026,9 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, FrappeTestCase):
                     frappe.db.get_value(invoice.doctype, invoice.name, "einvoice_status"), "Not Applicable"
                 )
 
+                # a form opened before the attempt can still be saved
+                invoice.save()
+
     @change_settings("GST Settings", {"enable_overseas_transactions": 1, "sandbox_mode": 0})
     def test_e_invoice_applicability_for_purchase_invoice(self):
         rcm_kwargs = self.e_invoice_test_data.rcm_domestic.get("kwargs")

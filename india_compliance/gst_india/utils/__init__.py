@@ -1705,6 +1705,10 @@ def _rollback_and_set_status(doc, fieldname, status):
     if not doc.meta.has_field(fieldname):
         return
 
+    # writing the same status still bumps `modified`, which blocks saving a form opened before
+    if doc.get(fieldname) == status:
+        return
+
     # if response is pending, other viewers refetch on doc_update;
     # else the pushed doc (publish_doc_update) notifies them
     doc.db_set(fieldname, status, notify=is_response_pending())
