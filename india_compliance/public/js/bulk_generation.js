@@ -1,4 +1,12 @@
 Object.assign(india_compliance, {
+    add_bulk_e_invoice_action(list_view) {
+        if (!india_compliance.is_e_invoice_enabled()) return;
+
+        india_compliance.add_bulk_action(list_view, __("Enqueue Bulk e-Invoice Generation"), (docnames) =>
+            india_compliance.enqueue_bulk_e_invoice_generation(list_view.doctype, docnames),
+        );
+    },
+
     add_bulk_action(list_view, label, callback, allowed_status) {
         if (!allowed_status) allowed_status = [1];
         list_view.page.add_actions_menu_item(label, async () => {
@@ -6,6 +14,13 @@ Object.assign(india_compliance, {
             const submitted_docs = await validate_doc_status(selected_docs, allowed_status);
             if (submitted_docs) callback(submitted_docs);
         });
+    },
+
+    enqueue_bulk_e_invoice_generation(doctype, docnames) {
+        return india_compliance.enqueue_bulk_generation(
+            "india_compliance.gst_india.utils.e_invoice.enqueue_bulk_e_invoice_generation",
+            { doctype, docnames },
+        );
     },
 
     async enqueue_bulk_generation(method, args) {
