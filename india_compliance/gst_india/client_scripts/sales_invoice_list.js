@@ -29,12 +29,7 @@ frappe.listview_settings[DOCTYPE].onload = function (list_view) {
         india_compliance.add_bulk_action(list_view, __("Print e-Waybill"), bulk_e_waybill_print);
     }
 
-    if (india_compliance.is_e_invoice_enabled())
-        india_compliance.add_bulk_action(
-            list_view,
-            __("Enqueue Bulk e-Invoice Generation"),
-            enqueue_bulk_e_invoice_generation,
-        );
+    india_compliance.add_bulk_e_invoice_action(list_view);
 };
 
 async function generate_e_waybill_json(docnames) {
@@ -108,12 +103,5 @@ async function enqueue_bulk_e_waybill_generation(docnames) {
             doctype: DOCTYPE,
             docnames,
         },
-    );
-}
-
-async function enqueue_bulk_e_invoice_generation(docnames) {
-    india_compliance.enqueue_bulk_generation(
-        "india_compliance.gst_india.utils.e_invoice.enqueue_bulk_e_invoice_generation",
-        { docnames },
     );
 }

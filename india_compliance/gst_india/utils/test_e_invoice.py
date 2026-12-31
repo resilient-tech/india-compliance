@@ -29,6 +29,7 @@ from india_compliance.gst_india.utils.e_invoice import (
     EInvoiceData,
     auto_cancel_e_invoice_e_waybill,
     cancel_e_invoice,
+    enqueue_bulk_e_invoice_generation,
     generate_e_invoice,
     handle_duplicate_irn,
     handle_duplicate_irn_using_taxpayer_api,
@@ -2296,6 +2297,30 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, IntegrationTestCase):
                 ),
                 (1, ""),
             )
+
+    @responses.activate
+    def test_bulk_generation_for_purchase_invoice(self):
+        test_data = self.e_invoice_test_data.rcm_domestic
+        pi = create_purchase_invoice(**test_data.get("kwargs"))
+        self._mock_e_invoice_response(data=test_data)
+        self.addCleanup(frappe.flags.pop, "in_bulk_generation", None)
+
+        # queue
+        with patch("frappe.enqueue") as enqueue:
+            enqueue_bulk_e_invoice_generation(json.dumps([pi.name]), doctype="Purchase Invoice")
+
+        # run the job with what was queued
+        job = enqueue.call_args
+        frappe.get_attr(job.args[0])(docnames=job.kwargs["docnames"], doctype=job.kwargs["doctype"])
+        self.assertEqual(frappe.db.get_value(pi.doctype, pi.name, "einvoice_status"), "Generated")
+
+        self.assertRaisesRegex(
+            frappe.ValidationError,
+            re.compile(r"^(Delivery Note is not supported for e-Invoice actions)$"),
+            enqueue_bulk_e_invoice_generation,
+            json.dumps([pi.name]),
+            doctype="Delivery Note",
+        )
 
     @responses.activate
     def test_server_down_retries_purchase_invoice(self):
