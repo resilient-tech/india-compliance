@@ -138,6 +138,7 @@ class EWaybillAPI(BaseAPI):
 
 class EnrichedEWaybillAPI(EWaybillAPI):
     BASE_PATH = "ewb/ewayapi"
+    USES_OLD_API = True
 
     def setup(self, doc=None, *, company_gstin=None):
         super().setup(doc, company_gstin=company_gstin)
@@ -159,7 +160,7 @@ class EnrichedEWaybillAPI(EWaybillAPI):
 
 
 class StandardEWaybillAPI(EWaybillAPI):
-    BASE_PATH = "standard/ewb/ewayapi"
+    BASE_PATH = "gst/gov/ewb/api"
 
     def setup(self, doc=None, *, company_gstin=None):
         super().setup(doc, company_gstin=company_gstin)
@@ -188,7 +189,7 @@ class StandardEWaybillAPI(EWaybillAPI):
 
         return response
 
-    @change_base_path("standard/ewb")
+    @change_base_path("gst/gov/ewb")
     def authenticate(self):
         json_data = {
             "action": "ACCESSTOKEN",
@@ -199,7 +200,7 @@ class StandardEWaybillAPI(EWaybillAPI):
 
         return self._make_request("POST", endpoint="auth", json=json_data)
 
-    @change_base_path("standard/ewb/master")
+    @change_base_path("gst/gov/ewb/master")
     def get_transporter_details(self, transporter_id):
         return super().get_transporter_details(transporter_id)
 

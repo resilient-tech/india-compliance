@@ -25,7 +25,8 @@ GSTIN_BLOCK_STATUS = {"U": 0, "B": 1}
 class GSTIN(Document):
     def before_save(self):
         self.status = GSTIN_STATUS.get(self.status, self.status)
-        self.is_blocked = GSTIN_BLOCK_STATUS.get(self.is_blocked, 0)
+        # only the e-Invoice API sends block status, other updates keep the saved one
+        self.is_blocked = GSTIN_BLOCK_STATUS.get(self.is_blocked, self.is_blocked)
         self.last_updated_on = get_datetime()
 
         if not self.cancelled_date and self.status == "Cancelled":

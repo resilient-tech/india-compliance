@@ -45,3 +45,29 @@ class TestIndiaComplianceAccount(UITest):
         self.page.get_by_role("button", name="Change Email").click()
         expect(self.page).to_have_url(re.compile(r"/india-compliance-account/authentication"))
         expect(gstin).to_be_visible()
+
+    def test_user_can_log_out_when_the_key_was_replaced(self):
+        account = AccountPage(self.page)
+        account.stub_gsp(
+            "account.get_subscription_details", "Forbidden", status=403, error={"type": "unauthorized"}
+        )
+
+        # error
+        account.open_signed_in()
+        expect(self.page.get_by_text("Your API key no longer works")).to_be_visible()
+        # its button, not Escape: that does nothing while the message is still opening
+        self.page.locator(".modal.show .btn-modal-close").first.click()
+
+        # log out
+        self.page.get_by_text("Logout", exact=True).click()
+        self.page.get_by_role("button", name="Yes").click()
+        expect(self.page).to_have_url(re.compile(r"/india-compliance-account/authentication"))
+        expect(self.page.get_by_placeholder("Email")).to_be_visible()
+
+    def test_sign_in_page_opens_when_the_key_is_not_the_main_one(self):
+        account = AccountPage(self.page)
+        account.stub_gsp("account.get_subscription_details", status=400, exc_type="InvalidAuthorizationToken")
+
+        account.open_signed_in()
+        expect(self.page).to_have_url(re.compile(r"/india-compliance-account/authentication"))
+        expect(self.page.get_by_placeholder("Email")).to_be_visible()

@@ -3,10 +3,11 @@ from frappe.tests import IntegrationTestCase, change_settings
 from frappe.utils import today
 
 from india_compliance.gst_india.doctype.bill_of_entry.bill_of_entry import make_bill_of_entry
+from india_compliance.gst_india.overrides.test_transaction import create_cess_accounts
 from india_compliance.gst_india.report.hsn_wise_summary_of_inward_supplies.hsn_wise_summary_of_inward_supplies import (
     execute,
 )
-from india_compliance.gst_india.utils.tests import append_item, create_purchase_invoice
+from india_compliance.gst_india.utils.tests import _append_taxes, append_item, create_purchase_invoice
 
 COMPANY = "_Test Indian Registered Company"
 
@@ -71,3 +72,23 @@ class TestHSNWiseSummaryOfInwardSupplies(IntegrationTestCase):
 
         _, data = execute({**filters, "gst_hsn_code": "61149090"})
         self.assertDictEqual(get_hsn_totals(data), {"61149090": (2, 300, 9, 36)})
+
+    def test_cess_is_included(self):
+        create_cess_accounts()
+        invoice = create_purchase_invoice(is_in_state=True, do_not_save=1)
+        _append_taxes(invoice, "Cess", rate=12)
+        _append_taxes(invoice, "Cess Non Advol", charge_type="On Item Quantity", rate=5)
+        invoice.submit()
+
+        _, data = execute(
+            frappe._dict(
+                company=COMPANY,
+                company_gstin=invoice.company_gstin,
+                from_date=invoice.posting_date,
+                to_date=invoice.posting_date,
+                filter_by="Posting Date",
+            )
+        )
+        self.assertEqual(len(data), 1)
+        # 100 + 18 GST + 12 cess on value + 5 cess on quantity
+        self.assertEqual((data[0]["total_cess_amount"], data[0]["document_value"]), (17, 135))

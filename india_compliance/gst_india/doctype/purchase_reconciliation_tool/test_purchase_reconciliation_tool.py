@@ -6,6 +6,7 @@ import json
 from unittest.mock import patch
 
 import frappe
+from frappe.core.doctype.communication.email import make
 from frappe.tests import IntegrationTestCase, change_settings
 from frappe.tests.utils import make_test_objects
 from frappe.utils import formatdate, getdate
@@ -473,7 +474,7 @@ class TestPurchaseReconciliationTool(IntegrationTestCase):
         )
         data = {
             "match_summary": [],
-            "supplier_summary": [{"supplier_name": "Shree Traders", "supplier_gstin": "24AQTPC8950E1ZO"}],
+            "supplier_summary": [{"supplier_name": "M/S Shree Traders", "supplier_gstin": "24AQTPC8950E1ZO"}],
             "purchases": [],
             "inward_supplies": [gst_is.name],
         }
@@ -489,7 +490,18 @@ class TestPurchaseReconciliationTool(IntegrationTestCase):
 
         file = generate_excel_attachment(json.dumps(data), json.dumps(doc))[0]
         # frappe suffixes the name when a file left by an aborted run already has it
-        self.assertTrue(file.file_name.startswith("Shree_Traders_24AQTPC8950E1ZO"), file.file_name)
+        self.assertTrue(file.file_name.startswith("MS_Shree_Traders_24AQTPC8950E1ZO"), file.file_name)
+
+        # kept with the email like other export files
+        self.assertTrue(file.is_private)
+        communication = make(
+            recipients="supplier@example.com", subject="Reconciliation", content="-", attachments=[file.name]
+        )
+        attachment = frappe.get_doc(
+            "File", {"attached_to_doctype": "Communication", "attached_to_name": communication["name"]}
+        )
+        self.assertTrue(attachment.is_private)
+        self.assertEqual(attachment.get_content(), file.get_content())
 
     def test_itc_claim_period_on_reconciliation_match(self):
         """

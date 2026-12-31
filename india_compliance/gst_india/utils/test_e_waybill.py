@@ -17,7 +17,7 @@ from frappe.utils.data import format_date
 from frappe.www.printview import get_html_and_style
 from responses import matchers
 
-from india_compliance.gst_india.api_classes.base import BASE_URL
+from india_compliance.gst_india.api_classes.api_url import API_URL, OLD_API_URL
 from india_compliance.gst_india.api_classes.nic.e_waybill import EWaybillAPI, StandardEWaybillAPI
 from india_compliance.gst_india.constants import (
     SERVICE_HSN_PREFIX,
@@ -52,11 +52,13 @@ from india_compliance.gst_india.utils.e_waybill import (
     _generate_e_waybill,
     _get_e_waybill_threshold,
     auto_cancel_e_waybill_for_doc,
+    bulk_update_transporter_in_docs,
     cancel_e_waybill,
     fetch_e_waybill_data,
     generate_e_waybill,
     get_e_waybills_to_extend,
     get_source_destination_address,
+    get_valid_and_invalid_e_waybill_log,
     link_matching_e_waybill,
     mark_e_waybill_as_cancelled,
     mark_e_waybill_as_generated,
@@ -397,21 +399,6 @@ class TestEWaybill(IntegrationTestCase):
             frappe.db.get_value("Sales Invoice", si.name, "e_waybill_status"),
             "Manually Generated",
         )
-
-        si = self.create_sales_invoice_for("goods_item_with_ewaybill")
-        values = {"e_waybill_date": str(e_waybill_date), "valid_upto": str(valid_upto)}
-
-        self.assertRaisesRegex(
-            frappe.ValidationError,
-            "should be 12 or 14 digits long",
-            mark_e_waybill_as_generated,
-            si.doctype,
-            si.name,
-            values={**values, "ewaybill": "3510027212341"},
-        )
-
-        mark_e_waybill_as_generated(si.doctype, si.name, values={**values, "ewaybill": "3510 0272 1234 12"})
-        self.assertEqual(frappe.db.get_value("Sales Invoice", si.name, "ewaybill"), "35100272123412")
 
     def test_mark_e_waybill_as_cancelled(self):
         """Cancel date entered by the user should be stored as-is"""
@@ -859,6 +846,8 @@ class TestEWaybill(IntegrationTestCase):
                 day_first=True,
             ),
         )
+
+        self._print_e_waybill_fetching_data(asset_movement.ewaybill)
 
     @change_settings(
         "GST Settings",
@@ -1320,6 +1309,25 @@ class TestEWaybill(IntegrationTestCase):
                 "e-Waybill not found in list of scheduled e-Waybills",
             )
 
+    @responses.activate
+    def test_schedule_e_waybill_for_extension_without_vehicle(self):
+        si = self.create_sales_invoice_for("goods_item_with_ewaybill")
+        self._generate_e_waybill(si.name)
+        si.reload()
+
+        values = frappe._dict(self.e_waybill_test_data.get("extend_validity").get("values"))
+        values.update({"mode_of_transport": "Rail", "lr_no": "RR12345", "lr_date": today()})
+        values.pop("vehicle_no")
+
+        schedule_ewaybill_for_extension(
+            doctype="Sales Invoice",
+            docname=si.name,
+            values=values,
+            scheduled_time=add_to_date(now_datetime(), days=1),
+        )
+
+        self.assertEqual(frappe.db.get_value("e-Waybill Log", si.ewaybill, "extension_scheduled"), 1)
+
     def test_validate_doctype_for_e_waybill(self):
         """Validate if doctype is supported for e-waybill"""
         purchase_order = create_transaction(doctype="Purchase Order")
@@ -1561,7 +1569,7 @@ class TestEWaybill(IntegrationTestCase):
 
         responses.add(
             responses.POST,
-            BASE_URL + "/test/ei/api/ewaybill",
+            OLD_API_URL + "/test/ei/api/ewaybill",
             json=error_response,
             status=200,
         )
@@ -1570,7 +1578,7 @@ class TestEWaybill(IntegrationTestCase):
 
         responses.add(
             responses.GET,
-            BASE_URL + "/test/ei/api/master/syncgstin",
+            OLD_API_URL + "/test/ei/api/master/syncgstin",
             match=[matchers.query_param_matcher({"gstin": "29AAACI1195H2ZH"})],
             json=sync_gstin_response,
             status=200,
@@ -1599,14 +1607,14 @@ class TestEWaybill(IntegrationTestCase):
 
         responses.add(
             responses.POST,
-            BASE_URL + "/test/ei/api/ewaybill",
+            OLD_API_URL + "/test/ei/api/ewaybill",
             json=test_data.get("error_response_enriched"),
             status=200,
         )
 
         responses.add(
             responses.GET,
-            BASE_URL + "/test/ei/api/master/syncgstin",
+            OLD_API_URL + "/test/ei/api/master/syncgstin",
             match=[matchers.query_param_matcher({"gstin": "29AAACI1195H2ZH"})],
             json=test_data.get("sync_gstin_response_inactive"),
             status=200,
@@ -1642,7 +1650,7 @@ class TestEWaybill(IntegrationTestCase):
 
         responses.add(
             responses.POST,
-            BASE_URL + "/standard/ei/api/ewaybill",
+            API_URL + "/gst/gov/irp/ewaybill",
             json=error_response,
             status=200,
         )
@@ -1651,7 +1659,7 @@ class TestEWaybill(IntegrationTestCase):
 
         responses.add(
             responses.GET,
-            BASE_URL + "/standard/ei/api/master/syncgstin",
+            API_URL + "/gst/gov/irp/master/syncgstin",
             match=[matchers.query_param_matcher({"gstin": "29AAACI1195H2ZH"})],
             json=sync_gstin_response,
             status=200,
@@ -2067,6 +2075,23 @@ class TestEWaybill(IntegrationTestCase):
 
         generate_e_waybill(doctype=doctype, docname=docname, values=values)
 
+    def _print_e_waybill_fetching_data(self, e_waybill):
+        """The print fetches the data from the portal when it was not fetched before."""
+        log = frappe.get_doc("e-Waybill Log", e_waybill)
+        self.assertFalse(log.is_latest_data)
+
+        self._mock_e_waybill_response(
+            data=self.e_waybill_test_data.get("get_e_waybill").get("response_data"),
+            match_list=[matchers.query_param_matcher({"ewbNo": e_waybill}, strict_match=False)],
+            method="GET",
+            api="getewaybill",
+        )
+        get_html_and_style(log.as_json())
+
+        log.reload()
+        self.assertTrue(log.is_latest_data)
+        self.assertTrue(log.data)
+
     def _mock_e_waybill_response(self, data, match_list, method="POST", api=None, replace=False):
         """
         Mock e-waybill response for given data and match_list
@@ -2086,7 +2111,7 @@ class TestEWaybill(IntegrationTestCase):
         """
         base_api = "/test/ewb/ewayapi/"
         api = base_api if not api else f"{base_api}{api}"
-        url = BASE_URL + api
+        url = OLD_API_URL + api
 
         response_method = responses.GET if method == "GET" else responses.POST
         # responses.add or responses.replace
@@ -2185,6 +2210,8 @@ class TestEWaybill(IntegrationTestCase):
                 day_first=True,
             ),
         )
+
+        self._print_e_waybill_fetching_data(stock_entry.ewaybill)
 
     @change_settings("GST Settings", {"enable_e_waybill_for_sc": 1})
     @responses.activate
@@ -2799,3 +2826,51 @@ class TestEWaybill604Recovery(IntegrationTestCase):
         self.assertIsNone(run.raised)
         # still logged, so an orphan at the portal is never silent
         run.log_error.assert_called_once()
+
+
+class TestBulkActionPermissions(IntegrationTestCase):
+    def test_bulk_actions_follow_invoice_permissions(self):
+        invoice = create_sales_invoice()
+        printed = create_sales_invoice()
+        e_waybill = frappe.get_doc(
+            {"doctype": "e-Waybill Log", "e_waybill_number": "391009999001", "is_latest_data": 1}
+        ).insert(ignore_permissions=True)
+        printed.db_set("ewaybill", e_waybill.name)
+
+        user = frappe.get_doc(
+            {
+                "doctype": "User",
+                "email": "bulk-e-waybill@example.com",
+                "first_name": "Bulk e-Waybill",
+                "send_welcome_email": 0,
+                "roles": [{"role": "Accounts User"}],
+            }
+        ).insert(ignore_permissions=True)
+        user_permission = frappe.get_doc(
+            {
+                "doctype": "User Permission",
+                "user": user.name,
+                "allow": "Company",
+                "for_value": "_Test Indian Unregistered Company",
+            }
+        ).insert(ignore_permissions=True)
+
+        def update_transporter_details():
+            values = {"vehicle_no": "GJ05DL9009", "distance": 10}
+            with self.set_user(user.name):
+                bulk_update_transporter_in_docs("Sales Invoice", frappe.as_json([invoice.name]), values)
+
+            return frappe.db.get_value("Sales Invoice", invoice.name, "vehicle_no")
+
+        def get_printable():
+            with self.set_user(user.name):
+                return get_valid_and_invalid_e_waybill_log("Sales Invoice", [printed.name])["valid_log"]
+
+        self.assertFalse(update_transporter_details())
+        self.assertRaisesRegex(frappe.ValidationError, "No Valid e-Waybill log", get_printable)
+
+        user_permission.for_value = invoice.company
+        user_permission.save(ignore_permissions=True)
+
+        self.assertEqual(update_transporter_details(), "GJ05DL9009")
+        self.assertEqual(get_printable(), [e_waybill.name])

@@ -25,7 +25,9 @@ class TestGLEntryValidate(IntegrationTestCase):
         si = create_sales_invoice(company=COMPANY)
 
         gst_accounts = get_all_gst_accounts(COMPANY)
-        posted_accounts = frappe.get_all("GL Entry", filters={"voucher_no": si.name}, pluck="account")
+        posted_accounts = frappe.get_all(
+            "GL Entry", filters={"voucher_no": si.name, "is_cancelled": 0}, pluck="account"
+        )
         self.assertFalse([a for a in posted_accounts if a in gst_accounts])
         self.assertEqual(si.docstatus, 1)
 

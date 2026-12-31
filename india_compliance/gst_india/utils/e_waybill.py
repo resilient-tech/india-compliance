@@ -28,6 +28,7 @@ from india_compliance.exceptions import (
 from india_compliance.gst_india.api_classes.nic.e_invoice import EInvoiceAPI
 from india_compliance.gst_india.api_classes.nic.e_waybill import EWaybillAPI
 from india_compliance.gst_india.constants import (
+    CUSTOM_ADDRESS_FIELDS_DOCTYPES,
     GST_TAX_TYPES,
     GSTIN_FORMAT,
     SALES_DOCTYPES,
@@ -459,7 +460,7 @@ def update_vehicle_info(*, doctype: str, docname: str, values: str | dict | frap
 
     doc.db_set(
         {
-            "vehicle_no": values.get("vehicle_no", "").replace(" ", ""),
+            "vehicle_no": (values.vehicle_no or "").replace(" ", ""),
             "lr_no": values.lr_no,
             "lr_date": values.lr_date,
             "mode_of_transport": values.mode_of_transport,
@@ -511,7 +512,7 @@ def _bulk_update_transporter_in_docs(doctype, docnames, values):
     Bulk update transporter details in the given documents.
     """
 
-    docs_to_update = frappe.get_all(
+    docs_to_update = frappe.get_list(
         doctype,
         filters={
             "name": ("in", docnames),
@@ -628,7 +629,7 @@ def extend_validity(
         # already setting data while scheduling
         doc.db_set(
             {
-                "vehicle_no": values.get("vehicle_no", "").replace(" ", ""),
+                "vehicle_no": (values.vehicle_no or "").replace(" ", ""),
                 "lr_no": values.lr_no,
                 "mode_of_transport": values.mode_of_transport,
                 "lr_date": values.lr_date,
@@ -727,7 +728,7 @@ def schedule_ewaybill_for_extension(
     doc = load_doc(doctype, docname, "submit")
     doc.db_set(
         {
-            "vehicle_no": values.vehicle_no.replace(" ", ""),
+            "vehicle_no": (values.vehicle_no or "").replace(" ", ""),
             "lr_no": values.lr_no,
             "mode_of_transport": values.mode_of_transport,
             "lr_date": values.lr_date,
@@ -977,7 +978,7 @@ def get_valid_and_invalid_e_waybill_log(
 
     e_waybill_map = {
         doc.name: doc.ewaybill
-        for doc in frappe.get_all(doctype, filters={"name": ["in", docs]}, fields=["name", "ewaybill"])
+        for doc in frappe.get_list(doctype, filters={"name": ["in", docs]}, fields=["name", "ewaybill"])
     }
 
     e_waybill_log = {
@@ -1193,9 +1194,6 @@ def get_e_waybill_info(doc):
 def get_validated_e_waybill_number(ewaybill: str):
     ewaybill = ewaybill.replace(" ", "")
 
-    if len(ewaybill) not in (12, 14):
-        frappe.throw(_("e-Waybill Number should be 12 or 14 digits long"))
-
     if not ewaybill.isdigit():
         frappe.throw(_("e-Waybill Number should be numeric"))
 
@@ -1244,7 +1242,9 @@ def get_billing_shipping_address_map(doc):
         doc.get("port_address") if (is_foreign_doc(doc) and doc.get("port_address")) else address.ship_to
     )
 
-    if doc.get("is_return"):
+    # Bill From and Bill To of a Stock Entry already follow the goods, also on a return
+    needs_swap = doc.get("is_return") and doc.doctype not in CUSTOM_ADDRESS_FIELDS_DOCTYPES
+    if needs_swap:
         address.bill_from, address.bill_to = address.bill_to, address.bill_from
         address.ship_from, address.ship_to = address.ship_to, address.ship_from
 

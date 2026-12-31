@@ -147,9 +147,6 @@ class GSTR3BOutwardInvoices(GSTR3BCategoryConditions):
             self.inward_query.get_base_purchase_query()
             .select(
                 self.inward_query.PI.name.as_("invoice_no"),
-                (self.inward_query.PI_ITEM.cess_amount + self.inward_query.PI_ITEM.cess_non_advol_amount).as_(
-                    "total_cess_amount"
-                ),
             )
             .where(self.inward_query.PI.is_reverse_charge == 1)
             .run(as_dict=True)
@@ -262,7 +259,7 @@ class GSTR3BOutwardInvoices(GSTR3BCategoryConditions):
             doctype == "Sales Invoice"
             and invoice.invoice_sub_category == "Taxable"
             and invoice.gst_category in INTER_STATE_GST_CATEGORIES
-            and (invoice.igst_amount or 0) > 0
+            and (invoice.igst_amount or 0) != 0
             and (invoice.gst_rate or 0) > 0
         )
 

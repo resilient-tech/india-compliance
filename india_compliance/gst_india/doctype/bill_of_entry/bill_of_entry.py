@@ -129,6 +129,7 @@ class BillofEntry(Document):
         self.customs_payable_account = self.customs_payable_account or company.default_customs_payable_account
 
     def set_taxes_and_totals(self):
+        self.set_total_customs_and_taxable_values()
         self.validate_item_tax_template()
         self.taxes_controller = CustomTaxController(self)
 
@@ -136,7 +137,6 @@ class BillofEntry(Document):
         self.calculate_totals()
 
     def calculate_totals(self):
-        self.set_total_customs_and_taxable_values()
         self.taxes_controller.update_tax_amount()
         self.total_amount_payable = self.total_customs_duty + self.total_taxes
 
@@ -282,10 +282,12 @@ class BillofEntry(Document):
         for item in self.items:
             if item.item_code and item.get("item_tax_template"):
                 item_doc = frappe.get_cached_doc("Item", item.item_code)
+                # quantity is not mandatory
+                net_rate = flt(item.taxable_value / (item.qty or 1), item.precision("taxable_value"))
                 item_details = ItemDetailsCtx(
                     {
-                        "net_rate": item.get("taxable_value"),
-                        "base_net_rate": item.get("taxable_value"),
+                        "net_rate": net_rate,
+                        "base_net_rate": net_rate,
                         "tax_category": self.get("tax_category"),
                         "bill_date": self.bill_of_entry_date,
                         "company": self.get("company"),
@@ -768,13 +770,16 @@ def get_pi_items(purchase_invoices):
     pi = frappe.qb.DocType("Purchase Invoice")
 
     return (
-        frappe.qb.from_(pi_item)
-        .join(pi)
+        frappe.qb.get_query(
+            "Purchase Invoice",
+            fields=[pi.name.as_("purchase_invoice")],
+            ignore_permissions=False,
+        )
+        .join(pi_item)
         .on(pi_item.parent == pi.name)
         .select(
             pi_item.item_code,
             pi_item.item_name,
-            pi_item.parent.as_("purchase_invoice"),
             pi_item.pending_boe_qty.as_("qty"),
             pi_item.uom,
             pi_item.cost_center,
