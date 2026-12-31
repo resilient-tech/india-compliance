@@ -1,4 +1,5 @@
 import "./utils";
+import "./bulk_generation";
 import "./isd";
 import "./gst_api_handler";
 import "./quick_entry";
