@@ -1056,6 +1056,17 @@ def _get_gst_details(
     if is_marked_out_of_scope:
         untick_gst_payment(gst_details, frappe.get_meta(doctype))
 
+    # Law: s.16(3) IGST Act; LUT is only for zero-rated supply
+    elif party_details.get("is_sez_non_authorised_supply"):
+        is_export_with_gst = int(party_details.get(gst_category_field) == "SEZ")
+        party_details.is_export_with_gst = gst_details.is_export_with_gst = is_export_with_gst
+
+    # a hidden tick would lock "Is Export With Payment of GST"
+    if party_details.get(gst_category_field) != "SEZ" and frappe.get_meta(doctype).has_field(
+        "is_sez_non_authorised_supply"
+    ):
+        gst_details.is_sez_non_authorised_supply = 0
+
     # Taxes Not Applicable
     if (
         is_marked_out_of_scope
@@ -1994,6 +2005,7 @@ def validate_transaction(doc, method=None):
     set_out_of_scope_of_gst(doc)
 
     set_gst_tax_type(doc)
+    validate_sez_non_authorised_supply(doc)
     update_item_gst_treatment(doc)  # normalize before validate_items reads it
 
     validate_items(doc)
@@ -2207,10 +2219,32 @@ def untick_gst_payment(target, meta):
     target.update(
         {
             fieldname: 0
-            for fieldname in ("is_reverse_charge", "is_export_with_gst")
+            for fieldname in ("is_reverse_charge", "is_export_with_gst", "is_sez_non_authorised_supply")
             if meta.has_field(fieldname)
         }
     )
+
+
+def validate_sez_non_authorised_supply(doc):
+    if not doc.meta.has_field("is_sez_non_authorised_supply"):
+        return
+
+    if doc.gst_category != "SEZ":
+        doc.is_sez_non_authorised_supply = 0
+        return
+
+    # a credit or debit note follows its invoice
+    if doc.get("return_against"):
+        doc.is_sez_non_authorised_supply = frappe.db.get_value(
+            doc.doctype, doc.return_against, "is_sez_non_authorised_supply"
+        )
+
+    # Law: s.16(3) IGST Act; LUT is only for zero-rated supply
+    if doc.is_sez_non_authorised_supply and not doc.is_export_with_gst:
+        frappe.throw(
+            _("A supply to SEZ not for authorised operations must be with payment of GST"),
+            title=_("Invalid SEZ Supply"),
+        )
 
 
 def on_change_item(doc, method=None):
