@@ -120,11 +120,12 @@ doctype_js = {
 }
 
 doctype_list_js = {
+    "Purchase Invoice": "gst_india/client_scripts/purchase_invoice_list.js",
     "Sales Invoice": [
         "gst_india/client_scripts/e_waybill_applicability.js",
         "gst_india/client_scripts/e_waybill_actions.js",
         "gst_india/client_scripts/sales_invoice_list.js",
-    ]
+    ],
 }
 
 _VIRTUAL_FIELD_RESOLVERS = {
