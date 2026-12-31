@@ -96,13 +96,14 @@ from india_compliance.gst_india.utils.e_waybill import (
 from india_compliance.gst_india.utils.transaction_data import GSTTransactionData
 
 
-@frappe.whitelist()
-def enqueue_bulk_e_invoice_generation(docnames: str):
+@frappe.whitelist(methods=["POST"])
+def enqueue_bulk_e_invoice_generation(docnames: str, doctype: str = "Sales Invoice"):
     """
-    Enqueue bulk generation of e-Invoices for the given Sales Invoices.
+    Enqueue bulk generation of e-Invoices for the given invoices.
     """
 
-    frappe.has_permission("Sales Invoice", "submit", throw=True)
+    validate_e_invoice_doctype(doctype)
+    frappe.has_permission(doctype, "submit", throw=True)
 
     gst_settings = frappe.get_cached_doc("GST Settings")
     if not is_api_enabled(gst_settings) or not gst_settings.enable_e_invoice:
@@ -114,6 +115,7 @@ def enqueue_bulk_e_invoice_generation(docnames: str):
         queue="short" if len(docnames) < 5 else "long",
         timeout=len(docnames) * 240,  # 4 mins per e-Invoice
         docnames=docnames,
+        doctype=doctype,
     )
 
     return rq_job.id
