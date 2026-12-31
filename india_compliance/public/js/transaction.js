@@ -48,18 +48,7 @@ for (const doctype of ["Sales Invoice", "Sales Order", "Delivery Note"]) {
     set_e_commerce_ecommerce_supply_type(doctype);
 }
 
-<<<<<<< HEAD
-<<<<<<< HEAD
 for (const doctype of [...TRANSACTION_DOCTYPES, "POS Invoice", "Stock Entry"]) {
-=======
-for (const doctype of ["Quotation", "Sales Order", "Delivery Note", "Sales Invoice"]) {
-    set_sez_non_authorised_supply(doctype);
-}
-
-=======
->>>>>>> 839ed41 (refactor: set payment of GST for the SEZ tick in get_gst_details)
-for (const doctype of [...TRANSACTION_DOCTYPES, "POS Invoice", "Stock Entry", "Asset Movement"]) {
->>>>>>> 24ba54c (feat: mark SEZ supplies not for authorised operations)
     set_virtual_fields(doctype);
 }
 
@@ -99,19 +88,13 @@ async function update_gst_details(frm, event) {
     if (
         frm.updating_party_details ||
         !frm.doc.company ||
-<<<<<<< HEAD
-        (["place_of_supply", "bill_to_address"].includes(event) && frm.__updating_gst_details)
-=======
         ([
             "place_of_supply",
-            "bill_from_address",
             "bill_to_address",
-            "ship_to_address",
             "is_export_with_gst",
             "is_sez_non_authorised_supply",
         ].includes(event) &&
             frm.__updating_gst_details)
->>>>>>> 839ed41 (refactor: set payment of GST for the SEZ tick in get_gst_details)
     )
         return;
 

@@ -2005,16 +2005,8 @@ def validate_transaction(doc, method=None):
     set_out_of_scope_of_gst(doc)
 
     set_gst_tax_type(doc)
-<<<<<<< HEAD
-<<<<<<< HEAD
-    update_item_gst_treatment(doc)  # normalize before validate_items reads it
-=======
-    set_sez_non_authorised_supply(doc)
-=======
     validate_sez_non_authorised_supply(doc)
->>>>>>> 839ed41 (refactor: set payment of GST for the SEZ tick in get_gst_details)
-    update_item_gst_treatment(doc)
->>>>>>> 24ba54c (feat: mark SEZ supplies not for authorised operations)
+    update_item_gst_treatment(doc)  # normalize before validate_items reads it
 
     validate_items(doc)
 

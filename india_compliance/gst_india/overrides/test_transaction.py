@@ -22,18 +22,10 @@ from erpnext.selling.doctype.sales_order.sales_order import (
     make_delivery_note,
     make_purchase_order,
 )
-<<<<<<< HEAD
 from erpnext.selling.doctype.sales_order.sales_order import (
     make_sales_invoice as make_sales_invoice_from_so,
 )
 from erpnext.stock.doctype.delivery_note.delivery_note import make_sales_invoice
-=======
-from erpnext.selling.doctype.sales_order.mapper import (
-    make_sales_invoice as make_sales_invoice_from_sales_order,
-)
-from erpnext.stock.doctype.delivery_note.mapper import make_sales_invoice
-from erpnext.stock.doctype.purchase_receipt.mapper import make_purchase_invoice
->>>>>>> 24ba54c (feat: mark SEZ supplies not for authorised operations)
 from erpnext.stock.doctype.purchase_receipt.purchase_receipt import (
     make_purchase_invoice,
     update_regional_gl_entries,
@@ -2297,7 +2289,7 @@ class TestSpecificTransactions(FrappeTestCase):
         order = create_transaction(
             **{**sez_invoice, "doctype": "Sales Order"}, is_export_with_gst=1, is_out_state=1
         )
-        for make_doc in (make_delivery_note, make_sales_invoice_from_sales_order):
+        for make_doc in (make_delivery_note, make_sales_invoice_from_so):
             mapped = make_doc(order.name)
             mapped.insert()
             self.assertEqual(mapped.is_sez_non_authorised_supply, 1)
@@ -3110,7 +3102,7 @@ class TestPlaceOfSupply(FrappeTestCase):
         self.assertEqual(dn.place_of_supply, "29-Karnataka")
 
     @change_settings("GST Settings", {"enable_overseas_transactions": 1})
-    def test_make_sales_invoice_from_sales_order_with_non_gst_items(self):
+    def test_make_sales_invoice_from_so_with_non_gst_items(self):
         """
         make_sales_invoice_from_so must not raise when a Sales Order for a SEZ
         customer contains items where some have a Non-GST item_tax_template and
