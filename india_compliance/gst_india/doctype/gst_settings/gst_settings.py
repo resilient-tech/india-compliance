@@ -20,6 +20,7 @@ from india_compliance.gst_india.constants.custom_fields import (
 from india_compliance.gst_india.constants.e_invoice import (
     E_INVOICE_DOCTYPES,
     E_INVOICE_FROM_PI_START_DATE,
+    E_INVOICE_SEZ_CODES_START_DATE,
 )
 from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
     add_comment_to_gst_return_log,
@@ -143,6 +144,9 @@ class GSTSettings(Document):
                 getdate(E_INVOICE_FROM_PI_START_DATE),
                 getdate(self.e_invoice_applicable_from or E_INVOICE_FROM_PI_START_DATE),
             )
+
+        if self.enable_e_invoice and not self.e_invoice_sez_codes_applicable_from:
+            self.e_invoice_sez_codes_applicable_from = E_INVOICE_SEZ_CODES_START_DATE
 
     def on_update(self):
         self.update_custom_fields()

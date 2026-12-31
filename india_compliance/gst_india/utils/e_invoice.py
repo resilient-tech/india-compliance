@@ -8,6 +8,7 @@ from frappe.desk.form.load import run_onload
 from frappe.utils import (
     add_days,
     add_to_date,
+    cint,
     cstr,
     format_date,
     get_datetime,
@@ -40,6 +41,7 @@ from india_compliance.gst_india.constants.e_invoice import (
     E_INVOICE_DOCTYPES,
     ITEM_LIMIT,
     RCM_SUPPLY_TYPES,
+    SEZ_WITH_PAYMENT_SUPPLY_TYPES,
 )
 from india_compliance.gst_india.constants.e_waybill import (
     ADDRESS_FIELDS,
@@ -967,6 +969,15 @@ class EInvoiceData(GSTTransactionData):
         supply_type = GST_CATEGORIES[self.doc.gst_category]
         if is_overseas_doc(self.doc):
             supply_type = f"{supply_type}{EXPORT_TYPES[self.doc.is_export_with_gst]}"
+
+        # Law: Notfn 05/2026-CT para 67; schema 1.2 splits SEZ with payment by authorised operations
+        sez_codes_from = self.settings.e_invoice_sez_codes_applicable_from
+        if (
+            supply_type == "SEZWP"
+            and sez_codes_from
+            and getdate(self.doc.posting_date) >= getdate(sez_codes_from)
+        ):
+            supply_type = SEZ_WITH_PAYMENT_SUPPLY_TYPES[cint(self.doc.get("is_sez_non_authorised_supply"))]
 
         return supply_type
 

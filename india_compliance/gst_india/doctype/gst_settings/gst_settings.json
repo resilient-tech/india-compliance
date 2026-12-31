@@ -57,6 +57,7 @@
   "e_invoice_applicable_from",
   "e_invoice_applicable_companies",
   "e_invoice_from_pi_applicable_from",
+  "e_invoice_sez_codes_applicable_from",
   "gstr_1_section_break",
   "enable_gstr_1_api",
   "compare_unfiled_data",
@@ -346,6 +347,13 @@
    "fieldname": "e_invoice_from_pi_applicable_from",
    "fieldtype": "Date",
    "label": "e-Invoice from Purchase Invoice Applicable From"
+  },
+  {
+   "depends_on": "eval: doc.enable_e_invoice",
+   "description": "e-Invoices to an SEZ with payment of GST dated on or after this date use SEZWPA (authorised operations) or SEZWPNA (not authorised) in place of SEZWP",
+   "fieldname": "e_invoice_sez_codes_applicable_from",
+   "fieldtype": "Date",
+   "label": "e-Invoice SEZWPA / SEZWPNA Applicable From"
   },
   {
    "fieldname": "gst_uom_map",
@@ -695,7 +703,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-14 18:30:00.000000",
+ "modified": "2026-12-29 18:30:00.000000",
  "modified_by": "Administrator",
  "module": "GST India",
  "name": "GST Settings",
