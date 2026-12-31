@@ -11,13 +11,6 @@ def get_audit_trail_doctypes():
     return set(frappe.get_hooks("audit_trail_doctypes"))
 
 
-def enqueue_disable_audit_trail_notification():
-    frappe.enqueue(
-        "india_compliance.audit_trail.utils.disable_audit_trail_notification",
-        queue="short",
-    )
-
-
 @frappe.whitelist(methods=["POST"])
 def disable_audit_trail_notification():
     frappe.defaults.clear_user_default("needs_audit_trail_notification")

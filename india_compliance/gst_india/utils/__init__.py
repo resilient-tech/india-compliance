@@ -12,7 +12,8 @@ from typing import Literal
 import frappe
 import redis
 from dateutil import parser
-from erpnext.accounts.party import get_default_contact
+from erpnext import require_party_permission, require_permission
+from erpnext.accounts.party import get_default_contact, is_company_address
 from erpnext.accounts.utils import get_fiscal_year
 from erpnext.stock.get_item_details import purchase_doctypes
 from frappe import _
@@ -85,7 +86,15 @@ def load_doc(doctype, name, perm="read"):
 
 
 def has_changed(doc, fieldname):
-    return doc.meta.has_field(fieldname) and doc.has_value_changed(fieldname)
+    if not doc.meta.has_field(fieldname) or not doc.has_value_changed(fieldname):
+        return False
+
+    previous_doc = doc.get_doc_before_save()
+    if not previous_doc:
+        return True
+
+    # TODO: temporary, until frappe's has_value_changed treats NULL and "" as the same blank
+    return any(value not in (None, "") for value in (previous_doc.get(fieldname), doc.get(fieldname)))
 
 
 def get_changed_fields(doc, fieldnames):
@@ -311,6 +320,24 @@ def validate_company_access(company, doctype="GST Inward Supply", perm="read", t
     return has_access
 
 
+def validate_party_permission(party_details, company):
+    """Throw unless the user may use the party and its addresses, as in ERPNext's get_party_details."""
+    for party_type in ("Customer", "Supplier"):
+        require_party_permission(party_type, party_details.get(party_type.lower()))
+
+    for fieldname in (
+        "customer_address",
+        "shipping_address_name",
+        "supplier_address",
+        "bill_from_address",
+        "bill_to_address",
+    ):
+        # cstr: a filter sent in place of a name must not match any record
+        address = cstr(party_details.get(fieldname))
+        if address and not is_company_address(address, cstr(company)):
+            require_permission("Address", address)
+
+
 def validate_company_gstin_access(company_gstin, doctype="GST Inward Supply"):
     """Throw unless the user may read doctype data for company_gstin's Company."""
     if not company_gstin or company_gstin == "All":
@@ -369,7 +396,7 @@ def validate_gstin_permission(fn=None, *, doctype=None):
 
 @frappe.whitelist()
 def get_party_contact_details(party: str, party_type: str = "Supplier"):
-    frappe.has_permission(party_type, "read", throw=True)
+    frappe.has_permission(party_type, "read", doc=party, throw=True)
 
     if party and (contact := get_default_contact(party_type, party)):
         return get_contact_details(contact)

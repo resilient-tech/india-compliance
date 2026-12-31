@@ -63,7 +63,12 @@ function fetch_gst_details(doctype) {
 
     // we are using address below to prevent multiple event triggers
     if (frappe.boot.sales_doctypes.includes(doctype)) {
-        event_fields.push("customer_address", "shipping_address_name", "is_export_with_gst");
+        event_fields.push(
+            "customer_address",
+            "shipping_address_name",
+            "is_export_with_gst",
+            "is_sez_non_authorised_supply",
+        );
     } else if (doctype === "Stock Entry") {
         event_fields.push("bill_from_address", "bill_to_address");
     } else if (["Subcontracting Order", "Subcontracting Receipt"].includes(doctype)) {
@@ -83,7 +88,13 @@ async function update_gst_details(frm, event) {
     if (
         frm.updating_party_details ||
         !frm.doc.company ||
-        (["place_of_supply", "bill_to_address"].includes(event) && frm.__updating_gst_details)
+        ([
+            "place_of_supply",
+            "bill_to_address",
+            "is_export_with_gst",
+            "is_sez_non_authorised_supply",
+        ].includes(event) &&
+            frm.__updating_gst_details)
     )
         return;
 
@@ -153,6 +164,7 @@ async function update_gst_details(frm, event) {
             "shipping_address_name",
             "billing_address_gstin",
             "is_export_with_gst",
+            "is_sez_non_authorised_supply",
         );
     } else if (frm.doc.doctype === "Stock Entry") {
         fieldnames_to_set.push("bill_from_gstin", "bill_to_gstin", "bill_from_address", "bill_to_address");

@@ -54,6 +54,7 @@ from india_compliance.gst_india.utils import (
     join_list_with_custom_separators,
     validate_gst_category,
     validate_gstin,
+    validate_party_permission,
 )
 from india_compliance.gst_returns.fields.gstr1 import SubCategory
 from india_compliance.income_tax_india.overrides.tax_withholding_category import (
@@ -936,7 +937,7 @@ def _is_multicurrency_doc(doc):
 
 
 def update_party_details(party_details, doctype, company):
-    party_details.update(get_gst_details(party_details, doctype, company, update_place_of_supply=True))
+    party_details.update(_get_gst_details(party_details, doctype, company, update_place_of_supply=True))
 
 
 @frappe.whitelist()
@@ -954,11 +955,13 @@ def get_party_details_for_subcontracting(
         party_address_field = "supplier_address"
 
     party_details[party_address_field] = get_default_address("Supplier", party_details.supplier)
+    validate_party_permission(party_details, company)
+
     party_details.update(get_fetch_values(doctype, party_address_field, party_details[party_address_field]))
 
     return party_details.update(
         {
-            **get_gst_details(party_details, doctype, company, update_place_of_supply=True),
+            **_get_gst_details(party_details, doctype, company, update_place_of_supply=True),
         }
     )
 
@@ -973,18 +976,32 @@ def get_gst_details(
     update_place_of_supply: bool = False,
 ):
     """
-    This function does not check for permissions since it returns insensitive data
-    based on already sensitive input (party details)
-
     Data returned:
+     - GSTIN and GST category of the party, if no address is set
      - place of supply (based on address name in party_details)
      - tax template
      - taxes in the tax template
     """
+    return _get_gst_details(
+        party_details,
+        doctype,
+        company,
+        update_place_of_supply=update_place_of_supply,
+        check_permissions=True,
+    )
+
+
+def _get_gst_details(
+    party_details, doctype, company, *, update_place_of_supply=False, check_permissions=False
+):
+    """For server code, where the caller has checked permissions"""
     party_details = frappe.parse_json(party_details)
 
     if not (party_details.company_gstin or is_indian_registered_company(frappe._dict(company=company))):
         return {}
+
+    if check_permissions:
+        validate_party_permission(party_details, company)
 
     is_sales_transaction = doctype in SALES_DOCTYPES or doctype == "Payment Entry"
     gst_details = frappe._dict()
@@ -1038,6 +1055,17 @@ def get_gst_details(
     )
     if is_marked_out_of_scope:
         untick_gst_payment(gst_details, frappe.get_meta(doctype))
+
+    # Law: s.16(3) IGST Act; LUT is only for zero-rated supply
+    elif party_details.get("is_sez_non_authorised_supply"):
+        is_export_with_gst = int(party_details.get(gst_category_field) == "SEZ")
+        party_details.is_export_with_gst = gst_details.is_export_with_gst = is_export_with_gst
+
+    # a hidden tick would lock "Is Export With Payment of GST"
+    if party_details.get(gst_category_field) != "SEZ" and frappe.get_meta(doctype).has_field(
+        "is_sez_non_authorised_supply"
+    ):
+        gst_details.is_sez_non_authorised_supply = 0
 
     # Taxes Not Applicable
     if (
@@ -1950,7 +1978,7 @@ def _update_place_of_supply_and_taxes(doc):
     if not doc.get(address_field):
         return
 
-    gst_details = get_gst_details(doc.as_dict(), doc.doctype, doc.company, update_place_of_supply=True)
+    gst_details = _get_gst_details(doc.as_dict(), doc.doctype, doc.company, update_place_of_supply=True)
 
     if gst_details.get("place_of_supply") == doc.place_of_supply:
         return
@@ -1977,6 +2005,7 @@ def validate_transaction(doc, method=None):
     set_out_of_scope_of_gst(doc)
 
     set_gst_tax_type(doc)
+    validate_sez_non_authorised_supply(doc)
     update_item_gst_treatment(doc)  # normalize before validate_items reads it
 
     validate_items(doc)
@@ -2131,7 +2160,7 @@ def reset_gst_details_on_cross_mapping(target_doc, source_doc):
             )
         )
 
-    gst_details = get_gst_details(
+    gst_details = _get_gst_details(
         target_doc.as_dict(),
         target_doc.doctype,
         target_doc.company,
@@ -2190,10 +2219,32 @@ def untick_gst_payment(target, meta):
     target.update(
         {
             fieldname: 0
-            for fieldname in ("is_reverse_charge", "is_export_with_gst")
+            for fieldname in ("is_reverse_charge", "is_export_with_gst", "is_sez_non_authorised_supply")
             if meta.has_field(fieldname)
         }
     )
+
+
+def validate_sez_non_authorised_supply(doc):
+    if not doc.meta.has_field("is_sez_non_authorised_supply"):
+        return
+
+    if doc.gst_category != "SEZ":
+        doc.is_sez_non_authorised_supply = 0
+        return
+
+    # a credit or debit note follows its invoice
+    if doc.get("return_against"):
+        doc.is_sez_non_authorised_supply = frappe.db.get_value(
+            doc.doctype, doc.return_against, "is_sez_non_authorised_supply"
+        )
+
+    # Law: s.16(3) IGST Act; LUT is only for zero-rated supply
+    if doc.is_sez_non_authorised_supply and not doc.is_export_with_gst:
+        frappe.throw(
+            _("A supply to SEZ not for authorised operations must be with payment of GST"),
+            title=_("Invalid SEZ Supply"),
+        )
 
 
 def on_change_item(doc, method=None):

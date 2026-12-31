@@ -9,6 +9,7 @@ from india_compliance.gst_india.doctype.gst_hsn_code.gst_hsn_code import (
     update_taxes_in_item_master,
 )
 from india_compliance.gst_india.utils import get_hsn_code_list
+from india_compliance.gst_india.utils.tests import create_sales_invoice
 
 IGNORE_TEST_RECORD_DEPENDENCIES = ["Item Tax Template", "Tax Category"]
 
@@ -100,3 +101,23 @@ class TestGSTHSNCode(FrappeTestCase):
         item.save()
         update_taxes_in_item_master(taxes=taxes, hsn_code="100000")
         self.assertDocumentEqual(taxes[0], frappe.get_doc("Item", "SKU9999").taxes[0])
+
+        # new rate on the next invoice, though the last one cached the item
+        invoice = {"item_code": "SKU9999", "is_in_state": True, "do_not_submit": True}
+        for template in ("GST 18% - _TIRC", "GST 5% - _TIRC"):
+            update_taxes_in_item_master(taxes=[{"item_tax_template": template}], hsn_code="100000")
+            self.assertEqual(create_sales_invoice(**invoice).items[0].item_tax_template, template)
+
+        # taxes of an Item Group and a GST HSN Code with an item's name stay
+        frappe.copy_doc(item).update({"item_code": "100000", "taxes": []}).insert()
+        item_group = frappe.get_doc(
+            {
+                "doctype": "Item Group",
+                "item_group_name": "SKU9999",
+                "parent_item_group": "All Item Groups",
+                "taxes": [{"item_tax_template": "GST 18% - _TIRC"}],
+            }
+        ).insert()
+        update_taxes_in_item_master(taxes=taxes, hsn_code="100000")
+        self.assertEqual(len(item_group.reload().taxes), 1)
+        self.assertEqual(len(doc.reload().taxes), 1)

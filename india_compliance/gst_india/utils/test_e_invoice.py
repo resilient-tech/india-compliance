@@ -1,8 +1,10 @@
 import json
 import re
+from contextlib import contextmanager
 from unittest.mock import patch
 
 import frappe
+import jwt
 import responses
 import time_machine
 from erpnext.accounts.doctype.account.test_account import create_account
@@ -14,8 +16,8 @@ from frappe.utils import add_to_date, get_datetime, getdate, now_datetime
 from frappe.utils.data import format_date
 from responses import matchers
 
-from india_compliance.exceptions import GSPServerError
-from india_compliance.gst_india.api_classes.base import BASE_URL
+from india_compliance.exceptions import GSPServerError, NotApplicableError
+from india_compliance.gst_india.api_classes.api_url import API_URL, OLD_API_URL
 from india_compliance.gst_india.api_classes.nic.e_invoice import EInvoiceAPI
 from india_compliance.gst_india.constants import SHIP_TO_GSTIN_APPLICABLE_DATE
 from india_compliance.gst_india.doctype.gst_settings.gst_settings import update_e_invoice_status
@@ -29,7 +31,8 @@ from india_compliance.gst_india.utils.e_invoice import (
     auto_cancel_e_invoice_e_waybill,
     cancel_e_invoice,
     generate_e_invoice,
-    handle_duplicate_irn_error,
+    handle_duplicate_irn,
+    handle_duplicate_irn_using_taxpayer_api,
     mark_e_invoice_as_cancelled,
     mark_e_invoice_as_generated,
     retry_e_invoice_e_waybill_generation,
@@ -82,7 +85,7 @@ class EInvoiceTestMixin:
 
     def _mock_e_invoice_response(self, data, api="ei/api/invoice"):
         """Mock response for e-Invoice API"""
-        url = BASE_URL + "/test/" + api
+        url = OLD_API_URL + "/test/" + api
 
         responses.add(
             responses.POST,
@@ -416,7 +419,7 @@ class TestEInvoice(EInvoiceTestMixin, FrappeTestCase):
 
         responses.add(
             responses.POST,
-            BASE_URL + "/test/ei/api/invoice",
+            OLD_API_URL + "/test/ei/api/invoice",
             json=error_response,
             status=200,
         )
@@ -425,7 +428,7 @@ class TestEInvoice(EInvoiceTestMixin, FrappeTestCase):
 
         responses.add(
             responses.GET,
-            BASE_URL + "/test/ei/api/master/syncgstin",
+            OLD_API_URL + "/test/ei/api/master/syncgstin",
             match=[matchers.query_param_matcher({"gstin": "29AAACI1195H2ZH"})],
             json=sync_gstin_response,
             status=200,
@@ -452,7 +455,7 @@ class TestEInvoice(EInvoiceTestMixin, FrappeTestCase):
 
         responses.add(
             responses.POST,
-            BASE_URL + "/standard/ei/api/invoice",
+            API_URL + "/gst/gov/irp/invoice",
             json=error_response,
             status=200,
         )
@@ -461,7 +464,7 @@ class TestEInvoice(EInvoiceTestMixin, FrappeTestCase):
 
         responses.add(
             responses.GET,
-            BASE_URL + "/standard/ei/api/master/syncgstin",
+            API_URL + "/gst/gov/irp/master/syncgstin",
             match=[matchers.query_param_matcher({"gstin": "29AAACI1195H2ZH"})],
             json=sync_gstin_response,
             status=200,
@@ -1436,12 +1439,113 @@ class TestEInvoice(EInvoiceTestMixin, FrappeTestCase):
             re.compile(
                 r".*<li>Billing Address GSTIN \(Previous: <strong>36AMBPG7773M002</strong>\)\.</li>.*"
             ),
-            handle_duplicate_irn_error,
-            irn_data=test_data_with_diff_value["response_data"]["result"][0]["Desc"],
-            current_gstin="24AANFA2641L1ZF",
-            current_invoice_amount=1416.0,
+            handle_duplicate_irn,
             doc=si,
+            irn_data=test_data_with_diff_value["response_data"]["result"][0]["Desc"],
+            invoice_data={
+                "BuyerDtls": {"Gstin": "24AANFA2641L1ZF"},
+                "ValDtls": {"TotInvVal": 1416.0},
+            },
         )
+
+    @responses.activate
+    @change_settings("GST Settings", {"fetch_e_invoice_details_from_gst_portal": 1})
+    def test_old_duplicate_irn_asks_for_gst_portal(self):
+        si = self._create_invoice_for_duplicate_irn()
+        test_data = self.e_invoice_test_data.get("duplicate_irn")
+        irn_data = test_data["response_data"]["result"][0]["Desc"]
+
+        responses.add(
+            responses.POST,
+            OLD_API_URL + "/test/ei/api/invoice",
+            json=test_data["response_data"],
+        )
+        responses.add(
+            responses.GET,
+            OLD_API_URL + "/test/ei/api/invoice/irn",
+            json={"success": False, "message": "2283 : IRN details cannot be provided"},
+        )
+
+        response = generate_e_invoice(si.name)
+
+        self.assertEqual(response.error_code, "2283")
+        self.assertEqual(response.irn_data, irn_data)
+        self.assertEqual((response.doctype, response.docname), (si.doctype, si.name))
+        self.assertFalse(frappe.db.get_value("Sales Invoice", si.name, "irn"))
+
+    def test_duplicate_irn_from_gst_portal(self):
+        si = self._create_invoice_for_duplicate_irn()
+        invoice_data = EInvoiceData(si).get_data()
+        irn_data = {"Irn": "a" * 64, "AckNo": "1", "AckDt": "2023-10-02 16:26:00"}
+
+        # portal has no details
+        self._assert_portal_details_refused(si, irn_data, None, "e-Invoice generation failed")
+
+        # details of another document
+        for section, key, value in (
+            ("SellerDtls", "Gstin", "24AANFA2641L1ZF"),
+            ("DocDtls", "Typ", "CRN"),
+            ("DocDtls", "No", "another-no"),
+        ):
+            other_data = {**invoice_data, section: {**invoice_data[section], key: value}}
+            self._assert_portal_details_refused(si, irn_data, other_data, "is not for Sales Invoice")
+
+        # invoice changed after its e-Invoice was generated
+        other_data = {**invoice_data, "ValDtls": {**invoice_data["ValDtls"], "TotInvVal": 1}}
+        self._assert_portal_details_refused(si, irn_data, other_data, "An e-Invoice already exists")
+
+        # same document: values come from the portal
+        with self._mock_gst_portal(invoice_data, irn="b" * 64):
+            handle_duplicate_irn_using_taxpayer_api(json.dumps(irn_data), si.name)
+
+        si.reload()
+        self.assertEqual((si.irn, si.einvoice_status), ("b" * 64, "Generated"))
+        self.assertEqual(
+            frappe.db.get_value("e-Invoice Log", si.irn, "acknowledgement_number"), "232210036743849"
+        )
+
+        # already generated
+        with self._mock_gst_portal(invoice_data, irn="c" * 64):
+            self.assertRaisesRegex(
+                frappe.ValidationError,
+                "already been generated",
+                handle_duplicate_irn_using_taxpayer_api,
+                irn_data,
+                si.name,
+            )
+
+    def _create_invoice_for_duplicate_irn(self):
+        return create_sales_invoice(
+            rate=1400,
+            is_in_state=True,
+            company_address="_Test Indian Registered Company-Billing",
+        )
+
+    @contextmanager
+    def _mock_gst_portal(self, invoice_data, irn):
+        response = {"error_type": "no_docs_found", "error": {"error_cd": "EINV30107"}}
+        if invoice_data:
+            response = {
+                "data": {
+                    "Irn": irn,
+                    "AckNo": "232210036743849",
+                    "AckDt": "2023-10-02 16:26:00",
+                    "SignedInvoice": jwt.encode({"data": json.dumps(invoice_data)}, "test" * 8),
+                }
+            }
+
+        with patch("india_compliance.gst_india.utils.e_invoice.TaxpayerEInvoiceAPI") as api:
+            api.return_value.sandbox_mode = False
+            api.return_value.get_irn_details.return_value = frappe._dict(response)
+            yield
+
+    def _assert_portal_details_refused(self, si, irn_data, invoice_data, message):
+        with self._mock_gst_portal(invoice_data, irn=irn_data["Irn"]):
+            self.assertRaisesRegex(
+                frappe.ValidationError, message, handle_duplicate_irn_using_taxpayer_api, irn_data, si.name
+            )
+
+        self.assertFalse(frappe.db.get_value("Sales Invoice", si.name, "irn"))
 
     @responses.activate
     def test_failed_e_invoice_generation(self):
@@ -1612,16 +1716,23 @@ class TestEInvoice(EInvoiceTestMixin, FrappeTestCase):
     def test_refund_transaction_invoice_total(self):
         """Test for e-Invoice generation for Refund Transaction"""
 
+        # invoice
         si = create_refund_transaction()
         si.items[0].rate = 100.25
         si.save()
+        si.submit()
 
-        data = EInvoiceData(si).get_data()
+        # credit note
+        credit_note = make_return_doc("Sales Invoice", si.name)
+        credit_note.save()
 
-        self.assertEqual(data.get("ValDtls").get("TotInvVal"), 118.04)
-        self.assertEqual(data.get("ValDtls").get("OthChrg"), 0)
-        self.assertEqual(data.get("ValDtls").get("Discount"), 0)
-        self.assertEqual(data.get("ValDtls").get("IgstVal"), 18.04)
+        for doc in (si, credit_note):
+            data = EInvoiceData(doc).get_data()
+
+            self.assertEqual(data.get("ValDtls").get("TotInvVal"), 118.04)
+            self.assertEqual(data.get("ValDtls").get("OthChrg"), 0)
+            self.assertEqual(data.get("ValDtls").get("Discount"), 0)
+            self.assertEqual(data.get("ValDtls").get("IgstVal"), 18.04)
 
     @responses.activate
     def test_cancellation_when_e_invoice_not_cancellable(self):
@@ -1700,6 +1811,36 @@ class TestEInvoice(EInvoiceTestMixin, FrappeTestCase):
 
         return cancelled
 
+    @change_settings("GST Settings", {"enable_overseas_transactions": 1})
+    def test_sez_supply_type(self):
+        si = create_sales_invoice(
+            customer_address="_Test Registered Customer-Billing-1",
+            is_export_with_gst=1,
+            is_out_state=True,
+            do_not_submit=True,
+        )
+
+        def assert_supply_type(sez_codes_from, expected):
+            frappe.db.set_single_value("GST Settings", "e_invoice_sez_codes_applicable_from", sez_codes_from)
+            self.assertEqual(EInvoiceData(si).get_data()["TranDtls"]["SupTyp"], expected)
+
+        self.addCleanup(
+            frappe.db.set_single_value,
+            "GST Settings",
+            "e_invoice_sez_codes_applicable_from",
+            frappe.get_cached_doc("GST Settings").e_invoice_sez_codes_applicable_from,
+        )
+
+        # SEZWP until the date
+        assert_supply_type(None, "SEZWP")
+        assert_supply_type(add_to_date(si.posting_date, days=1), "SEZWP")
+
+        # from the date, split by authorised operations
+        assert_supply_type(si.posting_date, "SEZWPA")
+        si.is_sez_non_authorised_supply = 1
+        si.save()
+        assert_supply_type(si.posting_date, "SEZWPNA")
+
 
 class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, FrappeTestCase):
     """Breaks if a reverse charge self-invoice (RCMDOM / RCMIMP) can't get its IRN from a Purchase Invoice"""
@@ -1751,7 +1892,7 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, FrappeTestCase):
         e_waybill_data = e_waybill_test_data.pi_data_for_unregistered_supplier
         responses.add(
             responses.POST,
-            BASE_URL + "/test/ewb/ewayapi/",
+            OLD_API_URL + "/test/ewb/ewayapi/",
             json=e_waybill_data.get("response_data"),
             match=[
                 matchers.query_string_matcher(e_waybill_data.get("params")),
@@ -1768,7 +1909,7 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, FrappeTestCase):
         cancel_e_waybill = e_waybill_test_data.cancel_e_waybill
         responses.add(
             responses.POST,
-            BASE_URL + "/test/ewb/ewayapi/",
+            OLD_API_URL + "/test/ewb/ewayapi/",
             json=cancel_e_waybill.get("response_data"),
             match=[matchers.query_string_matcher(cancel_e_waybill.get("params"))],
         )
@@ -1867,6 +2008,23 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, FrappeTestCase):
         self.assertEqual(
             frappe.db.get_value(self_invoice.doctype, self_invoice.name, "einvoice_status"), "Generated"
         )
+
+    @change_settings("GST Settings", {"sandbox_mode": 0, "e_invoice_reporting_time_limit_days": 30})
+    def test_old_invoice_without_e_invoice_stays_not_applicable(self):
+        invoices = (
+            create_purchase_invoice(is_in_state=True),
+            create_sales_invoice(customer="_Test Unregistered Customer", is_in_state=True),
+        )
+
+        with time_machine.travel(add_to_date(now_datetime(), days=31), tick=False):
+            for invoice in invoices:
+                self.assertEqual(invoice.einvoice_status, "Not Applicable")
+                self.assertRaises(
+                    NotApplicableError, generate_e_invoice, invoice.name, doctype=invoice.doctype
+                )
+                self.assertEqual(
+                    frappe.db.get_value(invoice.doctype, invoice.name, "einvoice_status"), "Not Applicable"
+                )
 
     @change_settings("GST Settings", {"enable_overseas_transactions": 1, "sandbox_mode": 0})
     def test_e_invoice_applicability_for_purchase_invoice(self):
@@ -2031,7 +2189,11 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, FrappeTestCase):
         self.addCleanup(
             frappe.db.set_single_value,
             "GST Settings",
-            {"e_invoice_from_pi_applicable_from": "2021-01-01", "e_invoice_applicable_from": "2021-01-01"},
+            {
+                "e_invoice_from_pi_applicable_from": "2021-01-01",
+                "e_invoice_applicable_from": "2021-01-01",
+                "e_invoice_sez_codes_applicable_from": gst_settings.e_invoice_sez_codes_applicable_from,
+            },
         )
 
         # an empty date, new or cleared, is filled on save
@@ -2047,6 +2209,10 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, FrappeTestCase):
             )
             gst_settings.save()
             self.assertEqual(str(gst_settings.e_invoice_from_pi_applicable_from), expected)
+
+        gst_settings.e_invoice_sez_codes_applicable_from = None
+        gst_settings.save()
+        self.assertEqual(str(gst_settings.e_invoice_sez_codes_applicable_from), "2027-01-01")
 
         gst_settings.e_invoice_from_pi_applicable_from = "2026-01-01"
         gst_settings.save()
@@ -2142,7 +2308,7 @@ class TestPurchaseInvoiceEInvoice(EInvoiceTestMixin, FrappeTestCase):
         get_by_irn = test_data.get("get_by_irn")
         responses.add(
             responses.GET,
-            BASE_URL + "/test/ei/api/invoice/irn",
+            OLD_API_URL + "/test/ei/api/invoice/irn",
             body=json.dumps(get_by_irn.get("response_data")),
             match=[matchers.query_string_matcher(get_by_irn.get("request_data"))],
             status=200,

@@ -143,6 +143,59 @@ class TestITC04Export(FrappeTestCase):
         self.assertEqual(data["data"]["fp"], "192024")
         self.assertEqual(data["filename"], "ITC-04-Gov-24AAQCA8719H1ZC-192024.json")
 
+    def test_export_follows_report_access(self):
+        filters = {
+            "company": self.scr.company,
+            "company_gstin": self.scr.company_gstin,
+            "from_date": "2024-12-15",
+            "to_date": "2025-02-20",
+        }
+        user = frappe.get_doc(
+            {
+                "doctype": "User",
+                "email": "itc-04-export@example.com",
+                "first_name": "ITC-04 Export",
+                "send_welcome_email": 0,
+                "roles": [{"role": "Stock User"}],
+            }
+        ).insert(ignore_permissions=True)
+
+        with self.set_user(user.name):
+            data = download_itc_04_json(filters)
+        self.assertEqual(data["data"]["m2jw"][0]["chnum"], self.se.name)
+
+        # every document of a permitted company, none of another company
+        for allow, value, permitted in (
+            ("Company", self.scr.company, True),
+            ("Supplier", "_Test Registered Composition Supplier", True),
+            ("Company", "_Test Indian Unregistered Company", False),
+        ):
+            with self.subTest(allow=allow, value=value):
+                user_permission = frappe.get_doc(
+                    {"doctype": "User Permission", "user": user.name, "allow": allow, "for_value": value}
+                ).insert(ignore_permissions=True)
+
+                with self.set_user(user.name):
+                    if permitted:
+                        self.assertEqual(download_itc_04_json(filters), data)
+                    else:
+                        self.assertRaises(frappe.PermissionError, download_itc_04_json, filters)
+
+                user_permission.delete(ignore_permissions=True)
+
+        self.assertRaisesRegex(
+            frappe.ValidationError,
+            "Please select Company GSTIN",
+            download_itc_04_json,
+            {**filters, "company_gstin": None},
+        )
+
+        # not a role of the report
+        user.set("roles", [{"role": "Sales User"}])
+        user.save(ignore_permissions=True)
+        with self.set_user(user.name):
+            self.assertRaises(frappe.PermissionError, download_itc_04_json, filters)
+
     def test_table_5a_lists_raw_material_returned_by_job_worker(self):
         # dated after the export test's range, so the two tests do not see each other's documents
         po = create_purchase_order(

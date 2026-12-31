@@ -6,8 +6,19 @@ import requests
 import responses
 from frappe.tests.utils import FrappeTestCase
 
-from india_compliance.exceptions import GatewayTimeoutError, GSPLimitExceededError, GSPServerError
-from india_compliance.gst_india.api_classes.base import BASE_URL, BaseAPI, check_scheduler_status
+from india_compliance.exceptions import (
+    APILimitReachedError,
+    GatewayTimeoutError,
+    GSPLimitExceededError,
+    GSPServerError,
+)
+from india_compliance.gst_india.api_classes.api_url import (
+    API_URL,
+    API_URL_CACHE_KEY,
+    OLD_API_URL,
+    forget_api_url,
+)
+from india_compliance.gst_india.api_classes.base import BaseAPI, check_scheduler_status
 from india_compliance.gst_india.utils import (
     INFLIGHT_STALE_SECONDS,
     SLOW_RESPONSE_SECONDS,
@@ -21,7 +32,7 @@ from india_compliance.gst_india.utils import (
     mark_server_down,
 )
 
-TEST_URL = f"{BASE_URL}/test/ping"
+TEST_URL = f"{API_URL}/test/ping"
 
 
 class FailFastAPI(BaseAPI):
@@ -40,13 +51,19 @@ class DownloadAPI(BaseAPI):
     BASE_PATH = "test"
 
 
+class OldAPI(DownloadAPI):
+    USES_OLD_API = True
+
+
 class TestRequestTimeout(FrappeTestCase):
     def setUp(self):
         super().setUp()
         self.clear_portal_state()
+        frappe.cache.set_value(API_URL_CACHE_KEY, API_URL)
 
     def tearDown(self):
         self.clear_portal_state()
+        forget_api_url()
         super().tearDown()
 
     def clear_portal_state(self):
@@ -114,6 +131,20 @@ class TestRequestTimeout(FrappeTestCase):
 
         self.assertEqual(mocked.call_args.kwargs.get("timeout"), (10, None))
 
+    def test_api_key_is_sent_only_to_our_api(self):
+        api = self.create_api(DownloadAPI)
+
+        for endpoint, api_key in (
+            ("ping", "test_api_secret"),
+            ("https://files.gst.gov.in/file.tar.gz", None),
+        ):
+            with (
+                self.subTest(endpoint),
+                self.mock_request(requests.exceptions.Timeout("timed out")) as mocked,
+            ):
+                self.assertRaises(GatewayTimeoutError, api.get, endpoint)
+                self.assertEqual(mocked.call_args.kwargs["headers"].get("x-api-key"), api_key)
+
     def test_timeout_marks_server_down(self):
         api = self.create_api()
 
@@ -124,6 +155,7 @@ class TestRequestTimeout(FrappeTestCase):
         # other portal is untouched
         self.assertFalse(is_server_down(OtherPortalAPI.API_NAME))
 
+    @responses.activate
     def test_connect_timeout_marks_server_down(self):
         # connect timeout is both a timeout and a connection error
         api = self.create_api()
@@ -232,6 +264,62 @@ class TestRequestTimeout(FrappeTestCase):
         self.assertRaises(GSPLimitExceededError, self.create_api().get, "ping")
         self.assertFalse(is_server_down(FailFastAPI.API_NAME))
 
+    @responses.activate
+    def test_status_code_alone_is_not_our_error(self):
+        # a firewall's block page, for one
+        for status in (403, 429):
+            with self.subTest(status=status):
+                responses.upsert(responses.GET, TEST_URL, json={"message": "Forbidden"}, status=status)
+                self.assertRaises(requests.exceptions.HTTPError, self.create_api().get, "ping")
+
+    @responses.activate
+    def test_old_api_errors(self):
+        cases = (
+            (403, "unauthorized", "API key is invalid"),
+            (429, "credits_exhausted", "credits have exhausted"),
+        )
+
+        for status, error_type, message in cases:
+            with self.subTest(error_type=error_type):
+                error = {"type": error_type, "message": "Sample message", "source": "taxrail"}
+                responses.upsert(
+                    responses.GET,
+                    f"{OLD_API_URL}/test/ping",
+                    json={"message": "Forbidden", "success": False, "error": error},
+                    status=status,
+                )
+                with self.assertRaisesRegex(frappe.ValidationError, message):
+                    self.create_api(OldAPI).get("ping")
+
+    @responses.activate
+    def test_api_errors(self):
+        cases = (
+            (401, "unauthorized", frappe.ValidationError, "API key is invalid"),
+            (429, "credits_exhausted", frappe.ValidationError, "credits have exhausted"),
+            (429, "credits_held", APILimitReachedError, "Sample message"),
+            (429, "rate_limited", APILimitReachedError, "Sample message"),
+            (502, "upstream_error", frappe.ValidationError, "Sample message"),
+            (502, "upstream_unavailable", GSPServerError, "Sample message"),
+            (504, "upstream_timeout", GatewayTimeoutError, "Sample message"),
+        )
+
+        for status, error_type, exception, message in cases:
+            with self.subTest(error_type=error_type):
+                self.clear_portal_state()
+                error = {"type": error_type, "message": "Sample message", "source": "taxrail"}
+                responses.upsert(
+                    responses.GET, TEST_URL, json={"success": False, "error": error}, status=status
+                )
+
+                with self.assertRaisesRegex(exception, message) as raised:
+                    self.create_api().get("ping")
+
+                self.assertIs(type(raised.exception), exception)
+                self.assertEqual(
+                    is_server_down(FailFastAPI.API_NAME),
+                    error_type in ("upstream_unavailable", "upstream_timeout"),
+                )
+
     def test_sandbox_is_not_an_outage(self):
         api = self.create_api()
 
@@ -288,7 +376,7 @@ class TestRequestTimeout(FrappeTestCase):
     def test_slow_sandbox_does_not_mark_portal_slow(self):
         # bench-wide flag, don't let sandbox reroute real sites
         api = self.create_api()
-        api.sandbox_mode = True  # also prefixes the url with /test
+        api.sandbox_mode = True
         responses.add(
             responses.GET, api.get_url("ping"), json={"success": True, "result": "pong"}, status=200
         )

@@ -103,7 +103,12 @@ india_compliance.gst_api.call = async function (endpoint, options) {
 };
 
 function extract_error_message(responseBody) {
-    const { exc_type, exception, _server_messages } = responseBody;
+    const { exc_type, exception, _server_messages, error } = responseBody;
+
+    // the gateway refuses a replaced key before the request reaches our server
+    if (error?.type === "unauthorized")
+        return __("Your API key no longer works. Please log out, then log in again to get the new one.");
+
     if (!exception) {
         if (_server_messages) {
             const server_messages = JSON.parse(_server_messages);

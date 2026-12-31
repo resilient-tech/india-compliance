@@ -11,6 +11,9 @@ frappe.ui.form.on("Item", {
                     a.item_tax_template = tax.item_tax_template;
                     a.tax_category = tax.tax_category;
                     a.valid_from = tax.valid_from;
+                    // ERPNext rejects a minimum without a maximum
+                    a.minimum_net_rate = tax.maximum_net_rate ? tax.minimum_net_rate : 0;
+                    a.maximum_net_rate = tax.maximum_net_rate;
                     frm.refresh_field("taxes");
                 });
             });

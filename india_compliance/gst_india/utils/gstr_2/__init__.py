@@ -309,7 +309,9 @@ def is_gstr_3b_filed_on_portal(gstin, return_period):
     e_filed_list = update_gstr_returns_info(company, gstin, get_fy(return_period), throw=False) or []
 
     return any(
-        info["rtntype"] == "GSTR3B" and info["ret_prd"] == return_period and info["status"] == "Filed"
+        info["return_type"] == "GSTR3B"
+        and info["return_period"] == return_period
+        and info["status"] == "Filed"
         for info in e_filed_list
     )
 

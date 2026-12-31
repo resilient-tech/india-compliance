@@ -1,6 +1,6 @@
 // TODO: Update documentation links
 $(document).on("app_ready", async function () {
-    if (!frappe.boot.needs_item_tax_template_notification) return;
+    if (!frappe.boot.sysdefaults?.needs_item_tax_template_notification) return;
 
     // let other processes finish
     await new Promise((resolve) => setTimeout(resolve, 700));
@@ -37,7 +37,7 @@ $(document).on("app_ready", async function () {
         ),
     });
 
-    d.onhide = () => {
+    d.custom_onhide = () => {
         frappe.xcall("india_compliance.gst_india.utils.disable_item_tax_template_notification");
     };
 });

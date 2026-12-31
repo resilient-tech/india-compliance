@@ -3,8 +3,7 @@
 
 import frappe
 from frappe import _
-
-from india_compliance.gst_india.constants import GST_TAX_RATES
+from frappe.query_builder.functions import Coalesce, NullIf
 
 AMOUNT_FIELDS = (
     "taxable_value",
@@ -125,18 +124,11 @@ def process_data(data):
             f"{key_value} %" if key_field == "tax_rate" else key_value
         )
 
-    # Sorting order
-    sort_order = [rate for rate in GST_TAX_RATES] + [
-        "Zero-Rated",
-        "Nil-Rated",
-        "Exempted",
-        "Non-GST",
-        "Out of Scope",
-    ]
+    # tax rates first, then Nil-Rated, Exempted etc. in the order of the GST Treatment dropdown
+    treatments = frappe.get_meta("Sales Invoice Item").get_field("gst_treatment").options.split("\n")
+    rates = sorted(key for key in invoice_wise_data if key not in treatments)
 
-    # Sort the dictionary based on the sort order
-    sorted_data = sorted(invoice_wise_data.items(), key=lambda item: sort_order.index(item[0]))
-    return [value for _, value in sorted_data]
+    return [invoice_wise_data[key] for key in (*rates, *treatments) if key in invoice_wise_data]
 
 
 def get_doctype_wise_data(filters, doctype):
@@ -153,7 +145,8 @@ def get_doctype_wise_data(filters, doctype):
             doc_item.sgst_amount.as_("sgst_amount"),
             doc_item.igst_amount.as_("igst_amount"),
             (doc_item.cess_amount + doc_item.cess_non_advol_amount).as_("cess_amount"),
-            doc_item.gst_treatment.as_("gst_treatment"),
+            # invoices older than the app can have no GST Treatment
+            Coalesce(NullIf(doc_item.gst_treatment, ""), "Taxable").as_("gst_treatment"),
             (doc_item.igst_rate + doc_item.cgst_rate + doc_item.sgst_rate).as_("tax_rate"),
         )
         .where(

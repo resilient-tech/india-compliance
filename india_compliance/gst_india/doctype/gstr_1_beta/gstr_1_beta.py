@@ -35,6 +35,10 @@ from india_compliance.gst_india.utils.gstin_info import (
 )
 from india_compliance.setup_wizard import can_fetch_gstin_info
 
+GSTR1_ACTIONS = frozenset(
+    ("upload_gstr1", "reset_gstr1", "proceed_to_file_gstr1", "file_gstr1", "get_amendment_data")
+)
+
 
 class GSTR1Beta(Document):
     @frappe.whitelist()
@@ -209,6 +213,9 @@ def perform_gstr1_action(
     **kwargs: str | dict,
 ):
     frappe.has_permission("GST Return Log", "write", throw=True)
+
+    if action not in GSTR1_ACTIONS:
+        frappe.throw(_("Invalid GSTR-1 action"))
 
     gstr_1_log = frappe.get_doc(
         "GST Return Log",

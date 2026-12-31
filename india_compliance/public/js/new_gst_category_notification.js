@@ -1,5 +1,5 @@
 $(document).on("app_ready", async function () {
-    if (!frappe.boot.needs_new_gst_category_notification) return;
+    if (!frappe.boot.sysdefaults?.needs_new_gst_category_notification) return;
 
     // let other processes finish
     await new Promise((resolve) => setTimeout(resolve, 700));
@@ -23,7 +23,7 @@ $(document).on("app_ready", async function () {
         ),
     });
 
-    d.onhide = () => {
+    d.custom_onhide = () => {
         frappe.xcall("india_compliance.gst_india.utils.disable_new_gst_category_notification");
     };
 });
