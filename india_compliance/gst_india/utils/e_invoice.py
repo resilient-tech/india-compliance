@@ -8,6 +8,7 @@ from frappe.desk.form.load import run_onload
 from frappe.utils import (
     add_days,
     add_to_date,
+    cint,
     cstr,
     format_date,
     get_datetime,
@@ -40,6 +41,7 @@ from india_compliance.gst_india.constants.e_invoice import (
     E_INVOICE_DOCTYPES,
     ITEM_LIMIT,
     RCM_SUPPLY_TYPES,
+    SEZ_WITH_PAYMENT_SUPPLY_TYPES,
 )
 from india_compliance.gst_india.constants.e_waybill import (
     ADDRESS_FIELDS,
@@ -975,7 +977,7 @@ class EInvoiceData(GSTTransactionData):
             and sez_codes_from
             and getdate(self.doc.posting_date) >= getdate(sez_codes_from)
         ):
-            supply_type += "NA" if self.doc.get("is_sez_non_authorised_supply") else "A"
+            supply_type = SEZ_WITH_PAYMENT_SUPPLY_TYPES[cint(self.doc.get("is_sez_non_authorised_supply"))]
 
         return supply_type
 
