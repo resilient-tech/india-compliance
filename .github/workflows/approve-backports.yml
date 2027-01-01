@@ -1,0 +1,75 @@
+# Approves Mergify's backport PRs once no conflicts are left, so Mergify's merge rule can merge them after CI.
+# The branch ruleset needs one approval, and without this every clean backport waits for a person.
+name: Approve Backports
+
+on:
+  # Runs the workflow file from the PR's base branch, so this file must also be on each hotfix branch.
+  # It never checks out the PR's code, so the bot token is safe here.
+  pull_request_target:
+    # opened: a clean backport. synchronize: a push dismisses the approval.
+    # unlabeled: removing `conflicts` after resolving them is the sign-off.
+    types: [opened, reopened, synchronize, unlabeled]
+
+permissions:
+  pull-requests: read
+
+# A newer event on the same PR cancels the older run, so a stale run can't approve after a later push.
+concurrency:
+  group: approve-backport-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  approve:
+    # Only Mergify's own backports, from branches in this repository.
+    if: >-
+      github.event.pull_request.user.login == 'mergify[bot]' &&
+      startsWith(github.event.pull_request.head.ref, 'mergify/bp/') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      BASE_REF: ${{ github.event.pull_request.base.ref }}
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Approve when no conflicts are left
+        env:
+          # The approval must come from a person or bot with write access, not from this job's read-only token.
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+        run: |
+          # Read labels now, not from the event: Mergify adds `conflicts` seconds after opening the PR.
+          labels=$(gh pr view "$PR" --json labels --jq '.labels[].name')
+          if grep -qx conflicts <<<"$labels"; then
+            echo "Still labelled conflicts"
+            exit 0
+          fi
+
+          # Backstop for a `conflicts` label removed while conflict markers are still in the code.
+          # Diff the event's commit, not the PR's latest, so the approval below covers what was checked.
+          gh api -H "Accept: application/vnd.github.diff" "repos/$GH_REPO/compare/$BASE_REF...$HEAD_SHA" > pr.diff
+          if grep -qE '^\+(<<<<<<<|>>>>>>>)( |$)' pr.diff; then
+            echo "Conflict markers left in the diff"
+            exit 0
+          fi
+
+          # A newer push has its own run, which checks that commit.
+          read -r head decision < <(
+            gh pr view "$PR" --json headRefOid,reviewDecision --jq '"\(.headRefOid) \(.reviewDecision)"'
+          )
+          if [ "$head" != "$HEAD_SHA" ]; then
+            echo "Newer commit pushed; its own run decides"
+            exit 0
+          fi
+
+          # Approve once; another approval would only add noise to the PR.
+          if [ "$decision" = APPROVED ]; then
+            exit 0
+          fi
+
+          # Approve the checked commit by its SHA, never whatever the PR points to by then.
+          GH_TOKEN="$BOT_TOKEN" gh api "repos/$GH_REPO/pulls/$PR/reviews" \
+            -f commit_id="$HEAD_SHA" -f event=APPROVE \
+            -f body="No conflicts left; Mergify merges once CI passes." > /dev/null
