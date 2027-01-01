@@ -317,8 +317,6 @@ class TestAdvancePaymentEntry(IntegrationTestCase):
             ],
         )
 
-<<<<<<< HEAD
-=======
     def test_advance_detail_with_multiple_allocations(self):
         payment_doc = self._create_payment_entry()
         for amount in (118, 59):
@@ -341,7 +339,6 @@ class TestAdvancePaymentEntry(IntegrationTestCase):
         self.assertEqual(flt(summary[0]["paid_amount"], 2), 500.0)
         self.assertEqual(flt(summary[0]["allocated_amount"], 2), 150.0)
 
->>>>>>> f857d4e (fix(reports): total the allocated amount in GST Advance Detail summary)
     def test_advance_detail_for_a_customer(self):
         payment_doc = self._create_payment_entry()
 
