@@ -1,10 +1,10 @@
 import frappe
-from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import FrappeTestCase
 
 from india_compliance.gst_india.utils.tests import create_transaction
 
 
-class TestGSTPOSInvoice(IntegrationTestCase):
+class TestGSTPOSInvoice(FrappeTestCase):
     def test_print_above_50000_without_customer_address(self):
         invoice = create_transaction(
             doctype="POS Invoice",
