@@ -1,0 +1,104 @@
+{
+ "actions": [],
+ "creation": "2026-11-25 16:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "form",
+  "company",
+  "column_break_ctwq",
+  "company_gstin",
+  "column_break_yhzr",
+  "year",
+  "column_break_filter_by",
+  "filter_by"
+ ],
+ "fields": [
+  {
+   "fieldname": "form",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_ctwq",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "company_gstin",
+   "fieldtype": "Autocomplete",
+   "label": "Company GSTIN",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_yhzr",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "year",
+   "fieldtype": "Autocomplete",
+   "label": "Year",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_filter_by",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "ITC Claim Period",
+   "fieldname": "filter_by",
+   "fieldtype": "Select",
+   "label": "Filter By",
+   "options": "ITC Claim Period\nPosting Date",
+   "reqd": 1
+  }
+ ],
+ "hide_toolbar": 1,
+ "index_web_pages_for_search": 1,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-08 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "GST India",
+ "name": "GSTR-9",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "export": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "export": 1,
+   "read": 1,
+   "role": "Accounts Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "export": 1,
+   "read": 1,
+   "role": "Accounts User",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "export": 1,
+   "read": 1,
+   "role": "Auditor",
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

@@ -11,6 +11,7 @@ SINGLE_DOCTYPES_WITH_COMPANY_FIELD = (
     "GST Invoice Management System",
     "GST Return Export",
     "GSTR-1",
+    "GSTR-9",
     "Purchase Reconciliation Tool",
 )
 
