@@ -42,8 +42,7 @@ class JobWorkMovement:
             data.extend(itc04.get_query_table_4_sr().run(as_dict=True))
 
         elif self.filters.category == "Received back from Job Worker (Table 5A)":
-            data = itc04.get_query_table_5A_se().run(as_dict=True)
-            data.extend(itc04.get_query_table_5A_sr().run(as_dict=True))
+            data = itc04.get_table_5A_data()
 
         return data
 
@@ -182,8 +181,8 @@ class JobWorkMovement:
                 "width": 160,
             },
             {
-                "fieldname": "place_of_supply",
-                "label": _("Place of Supply"),
+                "fieldname": "job_worker_state",
+                "label": _("Job Worker State"),
                 "fieldtype": "Data",
                 "width": 150,
             },

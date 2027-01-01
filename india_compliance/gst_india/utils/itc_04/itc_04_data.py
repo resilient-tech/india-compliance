@@ -3,7 +3,7 @@
 
 import frappe
 from frappe.query_builder import Case
-from frappe.query_builder.functions import Date, IfNull
+from frappe.query_builder.functions import Concat, Date, IfNull
 from frappe.utils import getdate
 from pypika import Order
 from pypika.terms import ValueWrapper
@@ -22,9 +22,10 @@ class ITC04Query:
         self.se_doctype = ValueWrapper("Stock Entry")
         self.sr_doctype = ValueWrapper("Subcontracting Receipt")
 
-    def get_base_query_table_4(self, doc, doc_item):
+    def get_base_query_table_4(self, doc, doc_item, job_worker_address):
         """Construct the base query for Table-4."""
         item = frappe.qb.DocType("Item")
+        address = frappe.qb.DocType("Address").as_("job_worker_address")
 
         query = (
             frappe.qb.from_(doc)
@@ -32,6 +33,8 @@ class ITC04Query:
             .on(doc.name == doc_item.parent)
             .left_join(item)
             .on(doc_item.item_code == item.name)
+            .left_join(address)
+            .on(address.name == job_worker_address)
             .select(
                 IfNull(doc_item.item_code, doc_item.item_name).as_("item_code"),
                 doc_item.qty,
@@ -40,7 +43,7 @@ class ITC04Query:
                 doc.name.as_("invoice_no"),
                 doc.posting_date,
                 doc.is_return,
-                IfNull(doc.place_of_supply, "").as_("place_of_supply"),
+                self.get_job_worker_state(doc, address).as_("job_worker_state"),
                 doc.base_grand_total.as_("invoice_total"),
                 IfNull(doc_item.description, "").as_("description"),
                 IfNull(doc_item.gst_treatment, "Not Defined").as_("gst_treatment"),
@@ -87,7 +90,7 @@ class ITC04Query:
         """
 
         query = (
-            self.get_base_query_table_4(self.se, self.se_item)
+            self.get_base_query_table_4(self.se, self.se_item, self.se.bill_to_address)
             .select(
                 self.se_item.uom,
                 self.se.bill_to_gstin.as_("supplier_gstin"),
@@ -110,7 +113,7 @@ class ITC04Query:
         - This query is for Subcontracting Receipt Returns.
         """
         query = (
-            self.get_base_query_table_4(self.sr, self.sr_item)
+            self.get_base_query_table_4(self.sr, self.sr_item, self.sr.supplier_address)
             .select(
                 self.sr_item.stock_uom.as_("uom"),
                 self.sr.company_gstin,
@@ -126,15 +129,20 @@ class ITC04Query:
 
         return query
 
-    def get_base_query_table_5A(self, doc, doc_item, ref_doc):
+    def get_base_query_table_5A(self, doc, doc_item, ref_doc, job_worker_address):
         """Construct the base query for Table-5A."""
+        address = frappe.qb.DocType("Address").as_("job_worker_address")
+
         query = (
             frappe.qb.from_(doc)
             .inner_join(doc_item)
             .on(doc.name == doc_item.parent)
             .left_join(ref_doc)
             .on(ref_doc.parent == doc.name)
+            .left_join(address)
+            .on(address.name == job_worker_address)
             .select(
+                doc_item.name.as_("item_row"),
                 IfNull(doc_item.item_code, doc_item.item_name).as_("item_code"),
                 doc_item.qty,
                 IfNull(doc_item.description, "").as_("description"),
@@ -142,7 +150,7 @@ class ITC04Query:
                 IfNull(doc.supplier, "").as_("supplier"),
                 doc.posting_date,
                 doc.is_return,
-                IfNull(doc.place_of_supply, "").as_("place_of_supply"),
+                self.get_job_worker_state(doc, address).as_("job_worker_state"),
                 doc.base_grand_total.as_("invoice_total"),
                 IfNull(doc_item.gst_treatment, "Not Defined").as_("gst_treatment"),
                 ref_doc.link_doctype.as_("original_challan_invoice_type"),
@@ -164,7 +172,7 @@ class ITC04Query:
         - This query is for Stock Entry Returns.
         """
         query = (
-            self.get_base_query_table_5A(self.se, self.se_item, self.ref_doc)
+            self.get_base_query_table_5A(self.se, self.se_item, self.ref_doc, self.se.bill_from_address)
             .select(
                 IfNull(self.se.name, "").as_("invoice_no"),
                 self.se_item.uom,
@@ -190,7 +198,7 @@ class ITC04Query:
         - This query is for Subcontracting Receipt.
         """
         query = (
-            self.get_base_query_table_5A(self.sr, self.sr_item, self.ref_doc)
+            self.get_base_query_table_5A(self.sr, self.sr_item, self.ref_doc, self.sr.supplier_address)
             .select(
                 IfNull(self.sr.supplier_delivery_note, "").as_("invoice_no"),
                 self.sr.name.as_("original_invoice_no"),
@@ -220,6 +228,62 @@ class ITC04Query:
             query = query.where(Date(doc.posting_date) <= getdate(self.filters.to_date))
 
         return query
+
+    def get_job_worker_state(self, doc, address):
+        # on a return or a receipt, place of supply is the company's state, not the job worker's
+        return (
+            Case()
+            .when(
+                IfNull(address.gst_state_number, "") != "",
+                Concat(address.gst_state_number, "-", address.gst_state),
+            )
+            .else_(IfNull(doc.place_of_supply, ""))
+        )
+
+    def get_table_5A_data(self):
+        rows = self.get_query_table_5A_se().run(as_dict=True)
+        rows.extend(self.get_query_table_5A_sr().run(as_dict=True))
+
+        return self.keep_one_original_challan(rows)
+
+    def keep_one_original_challan(self, rows):
+        """A row comes back once per original challan of its document; keep one, so its qty counts once."""
+        # ponytail: an item sent under several challans goes whole to the earliest, split it by qty sent if the portal asks
+        rows_by_item = {}
+        for row in rows:
+            rows_by_item.setdefault((row.invoice_type, row.item_row), []).append(row)
+
+        challans = {
+            row.original_challan_no
+            for item_rows in rows_by_item.values()
+            if len(item_rows) > 1
+            for row in item_rows
+            if row.original_challan_invoice_type == "Stock Entry"
+        }
+        items_sent = self.get_items_sent(challans)
+
+        def challan_rank(row):
+            # the challan that sent this item first, then the earliest
+            return (
+                (row.original_challan_no, row.item_code) not in items_sent,
+                row.original_challan_date is None,
+                row.original_challan_date,
+                row.original_challan_no,
+            )
+
+        return [min(item_rows, key=challan_rank) for item_rows in rows_by_item.values()]
+
+    def get_items_sent(self, challans):
+        if not challans:
+            return set()
+
+        sent = frappe.get_all(
+            "Stock Entry Detail",
+            filters={"parent": ("in", list(challans))},
+            fields=["parent", "item_code"],
+        )
+
+        return {(row.parent, row.item_code) for row in sent}
 
     def get_challan_date_query(self, ref_doc):
         se_doc = frappe.qb.DocType("Stock Entry")
