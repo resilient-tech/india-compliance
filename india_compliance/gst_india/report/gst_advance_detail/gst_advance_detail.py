@@ -5,7 +5,7 @@ import frappe
 from frappe import _
 from frappe.query_builder import Criterion
 from frappe.query_builder.custom import ConstantColumn
-from frappe.query_builder.functions import IfNull, Sum
+from frappe.query_builder.functions import IfNull, Min, Sum
 from frappe.utils import flt, getdate
 from pypika.terms import Case
 
@@ -162,7 +162,7 @@ class GSTAdvanceDetail:
         )
 
     def get_allocated_entries(self):
-        query = (
+        return (
             self.get_query()
             .join(self.pe_ref)
             .on(self.pe_ref.name == self.gl_entry.voucher_detail_no)
@@ -173,15 +173,12 @@ class GSTAdvanceDetail:
                 self.pe_ref.reference_name.as_("against_voucher"),
             )
             .where(self.gl_entry.debit_in_account_currency > 0)
+            # one row per allocation, the summary adds them up
+            .groupby(self.gl_entry.voucher_detail_no)
+            # list the allocations in the order they were posted
+            .orderby(Min(self.gl_entry.creation))
+            .run(as_dict=True)
         )
-
-        if self.filters.get("show_summary"):
-            query = query.groupby(self.gl_entry.voucher_no)
-
-        else:
-            query = query.groupby(self.gl_entry.voucher_detail_no)
-
-        return query.run(as_dict=True)
 
     def get_query(self):
         return (
