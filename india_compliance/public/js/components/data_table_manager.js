@@ -81,6 +81,9 @@ india_compliance.DataTableManager = class DataTableManager {
         let format = function (value, row, column, data) {
             if (column._value) {
                 value = column._value(value, column, data);
+            } else if ((docfield.fieldtype || "Data") === "Data") {
+                // plain text, shown as typed. a column that returns HTML sets _value
+                value = india_compliance.escape_cell_text(value);
             }
 
             value = frappe.format(value, column, { always_show_decimals: true }, data);

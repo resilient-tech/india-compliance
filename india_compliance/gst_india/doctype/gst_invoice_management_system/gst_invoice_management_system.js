@@ -328,12 +328,14 @@ class IMS extends reconciliation.reconciliation_tabs {
             {
                 label: __("Supplier Name"),
                 fieldname: "supplier_name_gstin",
+                _value: (...args) => args[2].supplier_html,
                 align: "center",
                 width: 200,
             },
             {
                 label: __("Bill No <br>Date"),
                 fieldname: "bill_no_date",
+                _value: (...args) => this.get_bill_no_bill_date(args[2]),
                 align: "center",
                 width: 120,
             },
@@ -409,8 +411,10 @@ class IMS extends reconciliation.reconciliation_tabs {
             this.mapped_invoice_data[row.inward_supply_name] = row;
 
             data.push({
-                supplier_name_gstin: this.get_supplier_name_gstin(row),
-                bill_no_date: this.get_bill_no_bill_date(row),
+                ...this.get_supplier_cell(row),
+                bill_no: row.bill_no,
+                bill_date: row.bill_date,
+                bill_no_date: `${row.bill_no} ${frappe.datetime.str_to_user(row.bill_date) || ""}`,
                 classification: row._inward_supply.classification,
                 ims_action: row.ims_action || "",
                 match_status: row.match_status,
@@ -549,7 +553,7 @@ class IMS extends reconciliation.reconciliation_tabs {
 
     get_bill_no_bill_date(row) {
         return `
-            ${row.bill_no}
+            ${india_compliance.escape_cell_text(row.bill_no)}
             <br/>
             ${frappe.datetime.str_to_user(row.bill_date) || ""}
         `;

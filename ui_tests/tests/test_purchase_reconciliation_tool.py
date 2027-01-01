@@ -18,6 +18,9 @@ FILE_NAME = "ui_test_return.json"
 MATCH_GSTIN = "24AAQCA8719H1ZC"
 BILL_NO = "UI-NOT-IN-2B"
 STATUS = "Matched but Not in 2B"
+SUPPLIER_NAME = '12" Pipes <b>Traders</b>'
+IMPORT_BILL_NO = "UI-<i>IMPORT</i>"
+AMPERSAND_NAME = "UI Pumps & Valves"
 
 
 def is_upload(request: Request) -> bool:
@@ -41,6 +44,21 @@ class TestPurchaseReconciliationTool(UITest):
             gen_date_2b=None,
         )
 
+        # no GSTIN: the supplier name takes its place on the screen
+        cls.import_supplies = [
+            create_gst_inward_supply(
+                supplier_name=supplier_name,
+                supplier_gstin="",
+                bill_no=bill_no,
+                bill_date=bill_date,
+                classification="IMPG",
+                doc_type="Bill of Entry",
+                return_period_2b=cls.from_date.strftime("%m%Y"),
+                gen_date_2b=cls.to_date,
+            )
+            for supplier_name, bill_no in ((SUPPLIER_NAME, IMPORT_BILL_NO), (AMPERSAND_NAME, "UI-IMPORT-2"))
+        ]
+
         # match
         frappe.get_doc(
             {
@@ -57,7 +75,8 @@ class TestPurchaseReconciliationTool(UITest):
 
     @classmethod
     def teardown_class(cls):
-        frappe.delete_doc("GST Inward Supply", cls.inward_supply.name, force=True)
+        for inward_supply in (cls.inward_supply, *cls.import_supplies):
+            frappe.delete_doc("GST Inward Supply", inward_supply.name, force=True)
         cls.invoice.reload().cancel()
         frappe.delete_doc("Purchase Invoice", cls.invoice.name, force=True)
         for name in frappe.get_all("File", {"file_name": ("like", "ui_test_return%")}, pluck="name"):
@@ -66,21 +85,7 @@ class TestPurchaseReconciliationTool(UITest):
         super().teardown_class()
 
     def test_matched_invoice_missing_from_2b_can_be_filtered(self):
-        form = self.open_form(DOCTYPE, DOCTYPE)
-
-        # one at a time: each one checks the dates again
-        for fieldname, value in {
-            "company": COMPANY,
-            "company_gstin": MATCH_GSTIN,
-            "period": "Custom",
-            "from_date": str(self.from_date),
-            "to_date": str(self.to_date),
-            "gst_return": "GSTR 2B",
-        }.items():
-            self.page.evaluate("([field, value]) => cur_frm.set_value(field, value)", [fieldname, value])
-            form.wait_for_load()
-
-        form.click_button("Generate")
+        self.generate()
 
         # summary
         status = self.page.locator(".match-status:visible", has_text=STATUS)
@@ -97,6 +102,64 @@ class TestPurchaseReconciliationTool(UITest):
         self.page.get_by_role("tab", name="Document View").click()
         expect(self.page.locator(".dt-cell:visible", has_text=BILL_NO)).to_have_count(1)
         assert not self.page_errors
+
+    def test_names_and_bill_numbers_are_shown_as_typed(self):
+        form = self.generate()
+
+        # suppliers
+        self.page.get_by_role("tab", name="Supplier View").click()
+        cell = self.page.locator(".dt-cell:visible", has_text="Pipes").first
+        expect(cell).to_contain_text(SUPPLIER_NAME)
+        row = self.page.locator(".dt-row:visible", has_text="Pipes")
+        expect(row.locator(".btn.mail")).to_have_attribute("data-name", SUPPLIER_NAME)
+
+        # invoices
+        self.page.get_by_role("tab", name="Document View").click()
+        row = self.page.locator(".dt-row:visible", has_text="Pipes")
+        expect(row).to_contain_text(SUPPLIER_NAME)
+        expect(row).to_contain_text(IMPORT_BILL_NO)
+
+        # detail view
+        row.locator(".btn.eye").click()
+        dialog = form.get_modals().last
+        expect(dialog).to_contain_text(SUPPLIER_NAME)
+        expect(dialog.locator('td[data-label="bill_no"]').first).to_have_text(IMPORT_BILL_NO)
+        assert not self.page_errors
+
+    def test_supplier_with_an_ampersand_can_be_searched(self):
+        self.generate()
+
+        self.page.get_by_role("tab", name="Supplier View").click()
+        suppliers = self.page.locator(".dt-scrollable:visible .dt-cell--col-2")
+        expect(suppliers).not_to_have_count(1)
+
+        column_filter = self.page.locator(".dt-row-filter:visible .dt-cell--col-2 .dt-filter")
+        column_filter.press_sequentially("pumps & v")
+        expect(suppliers).to_have_count(1)
+        expect(suppliers).to_contain_text(AMPERSAND_NAME)
+
+        # "&" is not searched as "&amp;"
+        column_filter.clear()
+        column_filter.press_sequentially("amp")
+        expect(suppliers.filter(has_text=AMPERSAND_NAME)).to_have_count(0)
+
+    def generate(self):
+        form = self.open_form(DOCTYPE, DOCTYPE)
+
+        # one at a time: each one checks the dates again
+        for fieldname, value in {
+            "company": COMPANY,
+            "company_gstin": MATCH_GSTIN,
+            "period": "Custom",
+            "from_date": str(self.from_date),
+            "to_date": str(self.to_date),
+            "gst_return": "GSTR 2B",
+        }.items():
+            self.page.evaluate("([field, value]) => cur_frm.set_value(field, value)", [fieldname, value])
+            form.wait_for_load()
+
+        form.click_button("Generate")
+        return form
 
     def test_upload_sends_the_gstin_picked_and_the_period_in_the_file(self):
         dialog = self.open_upload_dialog()

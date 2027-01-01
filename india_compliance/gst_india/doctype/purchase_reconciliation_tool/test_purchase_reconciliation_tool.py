@@ -503,6 +503,28 @@ class TestPurchaseReconciliationTool(IntegrationTestCase):
         self.assertTrue(attachment.is_private)
         self.assertEqual(attachment.get_content(), file.get_content())
 
+    def test_link_options_show_bill_number_as_typed(self):
+        gst_is = create_gst_inward_supply(bill_no="A&B<1", bill_date="2024-02-10", return_period_2b="022024")
+        prt = frappe.get_doc(
+            {
+                "doctype": "Purchase Reconciliation Tool",
+                "company": gst_is.company,
+                "company_gstin": gst_is.company_gstin,
+                "from_date": "2024-02-01",
+                "to_date": "2024-02-29",
+                "gst_return": "GSTR 2B",
+            }
+        )
+        filters = {
+            "supplier_gstin": gst_is.supplier_gstin,
+            "from_date": "2024-02-01",
+            "to_date": "2024-02-29",
+        }
+
+        options = prt.get_link_options("GST Inward Supply", filters)["options"]
+        option = next(option for option in options if option.name == gst_is.name)
+        self.assertTrue(option.description.startswith("A&B&lt;1,"), option.description)
+
     def test_itc_claim_period_on_reconciliation_match(self):
         """
         Test ITC Claim Period is updated when a Purchase Invoice is matched

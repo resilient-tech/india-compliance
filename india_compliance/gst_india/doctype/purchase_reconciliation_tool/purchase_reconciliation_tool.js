@@ -483,7 +483,7 @@ class PurchaseReconciliationTool extends reconciliation.reconciliation_tabs {
         for (const [gstin, rows] of Object.entries(gstin_rows)) {
             const row = this.get_supplier_row(rows);
             Object.assign(data[gstin], {
-                supplier_name_gstin: this.get_supplier_name_gstin(row),
+                ...this.get_supplier_cell(row),
                 supplier: row.supplier,
                 supplier_name: row.supplier_name,
             });
@@ -506,6 +506,7 @@ class PurchaseReconciliationTool extends reconciliation.reconciliation_tabs {
             {
                 label: __("Supplier Name"),
                 fieldname: "supplier_name_gstin",
+                _value: (...args) => args[2].supplier_html,
                 fieldtype: "Link",
                 width: 200,
             },
@@ -567,7 +568,7 @@ class PurchaseReconciliationTool extends reconciliation.reconciliation_tabs {
 
         this.filtered_data.forEach((row) => {
             this.mapped_invoice_data[get_hash(row)] = row;
-            row.supplier_name_gstin = this.get_supplier_name_gstin(row);
+            Object.assign(row, this.get_supplier_cell(row));
         });
         return this.filtered_data;
     }
@@ -584,6 +585,7 @@ class PurchaseReconciliationTool extends reconciliation.reconciliation_tabs {
             {
                 label: __("Supplier Name"),
                 fieldname: "supplier_name_gstin",
+                _value: (...args) => args[2].supplier_html,
                 width: 200,
             },
             {
@@ -1260,7 +1262,7 @@ function get_icon(value, column, data, icon) {
      * @param {string} icon         Lucide icon name to render as the content
      */
 
-    const hash = get_hash(data);
+    const hash = frappe.utils.escape_html(get_hash(data));
     return `<button class="btn ${icon}" data-name="${hash}">
                 ${frappe.utils.icon(icon, "md")}
             </button>`;
