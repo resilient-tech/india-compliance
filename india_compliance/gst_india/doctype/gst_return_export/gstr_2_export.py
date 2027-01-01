@@ -16,6 +16,7 @@ from india_compliance.gst_india.doctype.gst_return_export.return_adapters import
     GSTR2BAdapter,
 )
 from india_compliance.gst_india.doctype.gst_return_export.template_exporter import (
+    NOT_FILLED,
     GovReturnExporter,
     amend_text,
     as_section_dict,
@@ -39,9 +40,6 @@ from india_compliance.gst_returns.fields.gstr2 import DIFF_PERCENT, ISD_TYPE_2B,
 from india_compliance.gst_returns.fields.gstr2 import RawField2a as raw2a
 from india_compliance.gst_returns.fields.gstr2 import RawField2b as raw2b
 from india_compliance.gst_returns.steps import set_item_totals
-
-# A workbook tab the exporter leaves empty on purpose; the comment beside it says why.
-NOT_FILLED = None
 
 SOURCE_PERIOD = "_period"
 

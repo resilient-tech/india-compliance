@@ -8,11 +8,9 @@ from typing import ClassVar
 import openpyxl
 from frappe.tests import IntegrationTestCase
 
-from india_compliance.gst_india.doctype.gst_return_export.gstr_2_export import (
-    EXPORTERS,
-    NOT_FILLED,
-)
+from india_compliance.gst_india.doctype.gst_return_export.gstr_2_export import EXPORTERS
 from india_compliance.gst_india.doctype.gst_return_export.template_exporter import (
+    NOT_FILLED,
     column_labels,
     header_extent,
 )
