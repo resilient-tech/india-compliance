@@ -1,4 +1,5 @@
 import frappe
+from erpnext.accounts.services.advances import get_amount_to_allocate
 from erpnext.accounts.services.payment_schedule import PaymentScheduleService
 from frappe import _, bold
 from frappe.model.meta import get_field_precision
@@ -38,6 +39,21 @@ from india_compliance.gst_india.utils.e_waybill import (
 from india_compliance.gst_india.utils.transaction_data import (
     validate_unique_hsn_and_uom,
 )
+
+
+class SalesInvoice:
+    # for the Get Advances Received button, which runs no doc event
+    @frappe.whitelist()
+    def set_advances(self):
+        super().set_advances()
+        leave_room_for_gst_in_advances(self)
+
+    # for Allocate Advances Automatically, which fills the rows again on every save
+    def calculate_taxes_and_totals_with_advances(self):
+        super().calculate_taxes_and_totals_with_advances()
+
+        if self.should_allocate_advances() and leave_room_for_gst_in_advances(self):
+            self.calculate_taxes_and_totals()
 
 
 def onload(doc, method=None):
@@ -232,17 +248,45 @@ def set_e_waybill_status(doc, gst_settings=None):
     doc.update({"e_waybill_status": e_waybill_status})
 
 
+def leave_room_for_gst_in_advances(doc):
+    """Returns True if an advance has GST, as only then the rows are allocated again."""
+    if not doc.advances:
+        return False
+
+    taxes = get_taxes_summary(doc.company, doc.advances)
+    if not taxes:
+        return False
+
+    precision = get_party_account_precision(doc)
+    smallest_unit = 10**-precision
+    balance = flt(get_amount_to_allocate(doc), precision)
+
+    for advance in doc.advances:
+        tax_row = taxes.get(advance.reference_name)
+        share = 1
+        if tax_row and tax_row.taxable_amount:
+            share = tax_row.taxable_amount / (tax_row.taxable_amount + tax_row.tax_amount)
+
+        # GST is rounded for each account, so the exact amount can be a unit above the plain share
+        allocated_amount = min(advance.advance_amount, flt(balance * share + smallest_unit, precision))
+        tax_amount = get_gst_on_advance(tax_row, allocated_amount, doc)
+        while flt(allocated_amount + tax_amount - balance, precision) > 0:
+            allocated_amount = flt(allocated_amount - smallest_unit, precision)
+            tax_amount = get_gst_on_advance(tax_row, allocated_amount, doc)
+
+        advance.allocated_amount = allocated_amount
+        balance = flt(balance - allocated_amount - tax_amount, precision)
+
+    return True
+
+
 def set_and_validate_advances_with_gst(doc):
     if not doc.advances:
         return
 
     taxes = get_taxes_summary(doc.company, doc.advances)
 
-    # advances, their GST share and the outstanding are all in the party account currency;
-    # doc.precision may have cached this field before that currency was set
-    precision = get_field_precision(
-        frappe.get_meta("Sales Invoice").get_field("outstanding_amount"), currency=doc.party_account_currency
-    )
+    precision = get_party_account_precision(doc)
     allocated_amount_with_taxes = 0
     tax_amount = 0
 
@@ -250,12 +294,7 @@ def set_and_validate_advances_with_gst(doc):
         if not advance.allocated_amount:
             continue
 
-        tax_row = taxes.get(advance.reference_name, frappe._dict(taxable_amount=1, tax_amount=0))
-
-        # proportion off net base so inclusive (paid_amount = gross) reverses like exclusive
-        _tax_amount = get_proportionate_tax(
-            tax_row.tax_amount, advance.allocated_amount, tax_row.taxable_amount, precision
-        )
+        _tax_amount = get_gst_on_advance(taxes.get(advance.reference_name), advance.allocated_amount, doc)
         tax_amount += _tax_amount
         allocated_amount_with_taxes += _tax_amount
         allocated_amount_with_taxes += advance.allocated_amount
@@ -282,7 +321,34 @@ def set_and_validate_advances_with_gst(doc):
 
         frappe.throw(message, title=_("Invalid Allocated Amount"))
 
-    doc.total_advance = allocated_amount_with_taxes
+    doc.total_advance = flt(allocated_amount_with_taxes, precision)
 
     PaymentScheduleService(doc).set_payment_schedule()
-    doc.outstanding_amount -= tax_amount
+    doc.outstanding_amount = flt(doc.outstanding_amount - tax_amount, precision)
+
+
+def get_party_account_precision(doc):
+    # advances, their GST share and the outstanding are all in the party account currency;
+    # doc.precision may have cached this field before that currency was set
+    return get_field_precision(
+        frappe.get_meta("Sales Invoice").get_field("outstanding_amount"), currency=doc.party_account_currency
+    )
+
+
+def get_gst_on_advance(tax_row, allocated_amount, doc):
+    if not tax_row:
+        return 0
+
+    # same as the reversal entry: the allocation, then each GST account, is rounded in company currency
+    base_precision = frappe.get_precision("Payment Entry", "base_paid_amount", doc.company_currency)
+    tax_precision = frappe.get_precision("Advance Taxes and Charges", "base_tax_amount", doc.company_currency)
+    exchange_rate = flt(tax_row.exchange_rate) or 1
+    base_allocated_amount = flt(allocated_amount * exchange_rate, base_precision)
+
+    # proportion off net base so inclusive (paid_amount = gross) reverses like exclusive
+    tax_amount = sum(
+        get_proportionate_tax(amount, base_allocated_amount, tax_row.taxable_amount, tax_precision)
+        for amount in tax_row.tax_by_account.values()
+    )
+
+    return flt(tax_amount / exchange_rate, get_party_account_precision(doc))
