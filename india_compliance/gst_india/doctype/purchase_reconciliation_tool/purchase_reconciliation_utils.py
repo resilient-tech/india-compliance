@@ -1,3 +1,5 @@
+from collections import defaultdict
+
 import frappe
 from frappe import _
 from frappe.utils import get_link_to_form
@@ -19,6 +21,19 @@ PURCHASE_FIELDNAME_MAP = {
 }
 
 
+def validate_documents_access(documents):
+    """Throw unless the user may access the Company of each document. documents: {doctype: names}"""
+    for doctype, names in documents.items():
+        if not names:
+            continue
+
+        companies = frappe.get_all(
+            doctype, filters={"name": ("in", names)}, pluck="company", distinct=True, order_by=None
+        )
+        for company in companies:
+            validate_company_access(company)
+
+
 def link_documents(purchase_invoice_name, inward_supply_name, link_doctype):
     purchases = []
     inward_supplies = []
@@ -26,17 +41,36 @@ def link_documents(purchase_invoice_name, inward_supply_name, link_doctype):
     if not purchase_invoice_name or not inward_supply_name or not link_doctype:
         return purchases, inward_supplies
 
-    # silently handle existing links
-    if isup_linked_with := frappe.db.get_value("GST Inward Supply", inward_supply_name, "link_name"):
-        set_reconciliation_status(link_doctype, (isup_linked_with,), "Unreconciled")
-        _unlink_documents((inward_supply_name,))
-        purchases.append(isup_linked_with)
-
     link_doc = {
         "link_doctype": link_doctype,
         "link_name": purchase_invoice_name,
     }
-    if pur_linked_with := frappe.db.get_all("GST Inward Supply", link_doc, pluck="name"):
+    existing_link = (
+        frappe.db.get_value(
+            "GST Inward Supply", inward_supply_name, ("link_doctype", "link_name"), as_dict=True
+        )
+        or frappe._dict()
+    )
+    pur_linked_with = frappe.db.get_all(
+        "GST Inward Supply", {**link_doc, "name": ("!=", inward_supply_name)}, pluck="name"
+    )
+
+    # documents losing their link are changed too
+    documents = defaultdict(list)
+    documents["GST Inward Supply"] += [inward_supply_name, *pur_linked_with]
+    documents[link_doctype].append(purchase_invoice_name)
+    if existing_link.link_name:
+        documents[existing_link.link_doctype].append(existing_link.link_name)
+
+    validate_documents_access(documents)
+
+    # silently handle existing links
+    if existing_link.link_name:
+        set_reconciliation_status(existing_link.link_doctype, (existing_link.link_name,), "Unreconciled")
+        _unlink_documents((inward_supply_name,))
+        purchases.append(existing_link.link_name)
+
+    if pur_linked_with:
         _unlink_documents(pur_linked_with)
         inward_supplies.extend(pur_linked_with)
 
@@ -82,6 +116,15 @@ def unlink_documents(data, exclude_from_reconciliation=False):
 
         elif purchase_doctype == "ISD Recipient Invoice":
             isd.add(row.get("purchase_invoice_name"))
+
+    validate_documents_access(
+        {
+            "GST Inward Supply": inward_supplies,
+            "Purchase Invoice": purchases,
+            "Bill of Entry": boe,
+            "ISD Recipient Invoice": isd,
+        }
+    )
 
     set_reconciliation_status("Purchase Invoice", purchases, "Unreconciled")
     set_reconciliation_status("Bill of Entry", boe, "Unreconciled")

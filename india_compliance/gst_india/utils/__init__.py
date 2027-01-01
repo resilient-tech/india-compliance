@@ -283,6 +283,11 @@ def get_gstin_list(party: str, party_type: str = "Company", exclude_isd: bool = 
 def get_party_for_gstin(gstin: str, party_type: str = "Supplier"):
     frappe.has_permission(party_type, "read", throw=True)
 
+    return _get_party_for_gstin(gstin, party_type)
+
+
+def _get_party_for_gstin(gstin, party_type="Supplier"):
+    """For server code, where the caller checks permissions"""
     if not gstin:
         return
 
@@ -344,7 +349,11 @@ def validate_company_gstin_access(company_gstin, doctype="GST Inward Supply"):
     if not company_gstin or company_gstin == "All":
         return
 
-    company = get_party_for_gstin(company_gstin, "Company")
+    # before the lookup, which tells whether the GSTIN exists
+    frappe.has_permission(doctype, throw=True)
+
+    # only finds the Company, access to its data is checked below
+    company = _get_party_for_gstin(company_gstin, "Company")
     if not company:
         frappe.throw(
             _("GSTIN {0} is not linked to any Company.").format(company_gstin),
@@ -352,6 +361,31 @@ def validate_company_gstin_access(company_gstin, doctype="GST Inward Supply"):
         )
 
     validate_company_access(company, doctype)
+
+
+def validate_tool_access(doctype, tool, perm="write", *, reference_doctype="GST Inward Supply"):
+    """Throw unless the user may use the tool, and read reference_doctype for its Company and GSTIN."""
+    frappe.has_permission(doctype, perm, throw=True)
+
+    # blank Company with "All" GSTINs covers every Company
+    if not tool.company and (
+        not tool.company_gstin
+        or (
+            tool.company_gstin == "All"
+            and not all(
+                validate_company_access(company, reference_doctype, throw=False)
+                for company in frappe.get_all("Company", pluck="name")
+            )
+        )
+    ):
+        frappe.throw(_("Please select a Company, or one Company GSTIN"))
+
+    validate_company_access(tool.company, reference_doctype)
+    validate_company_gstin_access(tool.company_gstin, reference_doctype)
+
+    # documents named in the request are found by Company, not by GSTIN
+    if not tool.company:
+        tool.company = _get_party_for_gstin(tool.company_gstin, "Company")
 
 
 def validate_gstin_permission(fn=None, *, doctype=None):
