@@ -162,12 +162,12 @@ class GSTAdvanceDetail:
         )
 
     def get_allocated_entries(self):
-        query = (
+        return (
             self.get_query()
             .join(self.pe_ref)
             .on(self.pe_ref.name == self.gl_entry.voucher_detail_no)
             .select(
-                # Max(): grouped by voucher_no / voucher_detail_no, not the pe_ref PK
+                # Max(): grouped by voucher_detail_no, not the pe_ref PK
                 # allocated_amount is in the party account currency; the column is company currency
                 Max(self.pe_ref.allocated_amount * get_payment_exchange_rate(self.pe)).as_(
                     "allocated_amount"
@@ -176,19 +176,14 @@ class GSTAdvanceDetail:
                 Max(self.pe_ref.reference_name).as_("against_voucher"),
             )
             .where(self.gl_entry.debit_in_account_currency > 0)
+            # one row per allocation, the summary adds them up
+            .groupby(self.gl_entry.voucher_detail_no)
             # grouped rows come back in whatever order the engine produces them: mariadb scans
             # in insertion order, postgres hashes. order by when the adjustment was posted so
             # both list the allocations the same way.
             .orderby(Min(self.gl_entry.creation))
+            .run(as_dict=True)
         )
-
-        if self.filters.get("show_summary"):
-            query = query.groupby(self.gl_entry.voucher_no)
-
-        else:
-            query = query.groupby(self.gl_entry.voucher_detail_no)
-
-        return query.run(as_dict=True)
 
     def get_query(self):
         return (
