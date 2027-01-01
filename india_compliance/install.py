@@ -27,6 +27,7 @@ POST_INSTALL_PATCHES = (
     "update_state_name_to_puducherry",
     "rename_import_of_capital_goods",
     "update_hsn_code",
+    "move_company_default_accounts",  # before the default accounts are set
     "update_company_fixtures",
     "set_india_compliance_default_tax_category",
     "merge_utgst_account_into_sgst_account",

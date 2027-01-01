@@ -1,10 +1,18 @@
 import frappe
+from erpnext.accounts.default_accounts import get_default_account, set_default_account
 from frappe.tests import IntegrationTestCase
 
+from india_compliance.gst_india.constants.default_accounts import (
+    IC_CUSTOMS_DUTY_EXPENSE,
+    IC_CUSTOMS_DUTY_PAYABLE,
+    IC_GST_EXPENSE,
+    IC_ISD_PROVISIONAL,
+)
 from india_compliance.gst_india.overrides.company import (
     GST_SETTINGS_CHILD_TABLES_WITH_COMPANY,
     SINGLE_DOCTYPES_WITH_COMPANY_FIELD,
     get_tax_defaults,
+    make_default_gst_expense_accounts,
     make_default_tax_templates,
 )
 from india_compliance.gst_india.overrides.transaction import get_tax_template
@@ -47,6 +55,29 @@ class TestCompany(IntegrationTestCase):
             expected = bool(row.get("is_india_compliance_default"))
             actual = bool(frappe.db.get_value("Tax Category", row["title"], "is_india_compliance_default"))
             self.assertEqual(actual, expected)
+
+    def test_default_accounts_setup(self):
+        company = self.company.name
+        accounts = {
+            IC_CUSTOMS_DUTY_EXPENSE: "Customs Duty Expense - _TC",
+            IC_CUSTOMS_DUTY_PAYABLE: "Customs Duty Payable - _TC",
+            IC_GST_EXPENSE: "GST Expense - _TC",
+            IC_ISD_PROVISIONAL: "ISD Distribution Provisional - _TC",
+        }
+        for purpose, account in accounts.items():
+            self.assertEqual(get_default_account(company, purpose), account)
+            set_default_account(company, purpose, None)
+
+        # a user can set the same accounts on the form
+        doc = frappe.get_doc("Company", company)
+        for purpose, account in accounts.items():
+            doc.set_default_account(purpose, account)
+        doc.save()
+
+        # an account chosen by the user stays
+        set_default_account(company, IC_GST_EXPENSE, "Miscellaneous Expenses - _TC")
+        make_default_gst_expense_accounts(company)
+        self.assertEqual(get_default_account(company, IC_GST_EXPENSE), "Miscellaneous Expenses - _TC")
 
     def test_tax_templates_use_existing_default_tax_category(self):
         frappe.db.savepoint("before_existing_default")

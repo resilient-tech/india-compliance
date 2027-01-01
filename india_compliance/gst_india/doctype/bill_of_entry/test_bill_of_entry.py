@@ -12,6 +12,10 @@ from frappe.exceptions import LinkExistsError
 from frappe.tests import IntegrationTestCase
 from frappe.utils import today
 
+from india_compliance.gst_india.constants.default_accounts import (
+    IC_CUSTOMS_DUTY_EXPENSE,
+    IC_CUSTOMS_DUTY_PAYABLE,
+)
 from india_compliance.gst_india.doctype.bill_of_entry.bill_of_entry import (
     fetch_pending_boe_invoices,
     get_pi_items,
@@ -801,8 +805,8 @@ class TestBillofEntry(IntegrationTestCase):
                 "bill_of_entry_no": "SEZ-BOE-003",
                 "bill_of_entry_date": today(),
                 "posting_date": today(),
-                "customs_expense_account": company.default_customs_expense_account,
-                "customs_payable_account": company.default_customs_payable_account,
+                "customs_expense_account": company.get_default_account(IC_CUSTOMS_DUTY_EXPENSE),
+                "customs_payable_account": company.get_default_account(IC_CUSTOMS_DUTY_PAYABLE),
                 "items": [
                     {
                         "item_code": pi2.items[0].item_code,
@@ -985,8 +989,8 @@ class TestBillofEntry(IntegrationTestCase):
             self.assertEqual(boe.items[0].customs_duty, expected_duty)
 
         company = frappe.get_cached_doc("Company", boe.company)
-        self.assertEqual(boe.customs_expense_account, company.default_customs_expense_account)
-        self.assertEqual(boe.customs_payable_account, company.default_customs_payable_account)
+        self.assertEqual(boe.customs_expense_account, company.get_default_account(IC_CUSTOMS_DUTY_EXPENSE))
+        self.assertEqual(boe.customs_payable_account, company.get_default_account(IC_CUSTOMS_DUTY_PAYABLE))
 
         expense_account = frappe.db.get_value(
             "Account",

@@ -75,12 +75,13 @@ frappe.ui.form.on("Bill of Entry", {
         const options = await india_compliance.set_gstin_options(frm, false, true);
         frm.set_value("company_gstin", options[0]);
 
-        const { message } = await frappe.db.get_value("Company", frm.doc.company, [
-            "default_customs_payable_account as customs_payable_account",
-            "default_customs_expense_account as customs_expense_account",
-        ]);
+        const get_default_account = (purpose) =>
+            erpnext.utils.get_default_account(frm.doc.company, purpose) || null;
 
-        frm.set_value(message);
+        frm.set_value({
+            customs_payable_account: get_default_account("IC_CUSTOMS_DUTY_PAYABLE"),
+            customs_expense_account: get_default_account("IC_CUSTOMS_DUTY_EXPENSE"),
+        });
     },
 
     get_items_from_purchase_invoice(frm) {

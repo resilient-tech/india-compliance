@@ -379,6 +379,10 @@ doc_events = {
 }
 
 
+company_default_accounts = [
+    "india_compliance.gst_india.constants.default_accounts.get_default_account_purposes"
+]
+
 regional_overrides = {
     "India": {
         "erpnext.controllers.taxes_and_totals.get_regional_round_off_accounts": (

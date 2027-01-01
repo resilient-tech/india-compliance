@@ -4,10 +4,12 @@
 import re
 
 import frappe
+from erpnext.accounts.default_accounts import get_default_account
 from frappe.tests import IntegrationTestCase, change_settings
 from frappe.utils import add_months, flt, formatdate, getdate
 
 from india_compliance.gst_india.constants import GST_TAX_TYPES
+from india_compliance.gst_india.constants.default_accounts import IC_GST_EXPENSE
 from india_compliance.gst_india.doctype.isd_distribution_invoice.test_isd_distribution_invoice import (
     COMPANY,
     RECIPIENT_KA_GSTIN,
@@ -293,7 +295,7 @@ class IntegrationTestISDRecipientInvoice(IntegrationTestCase):
         self.assertFalse([row for row in rows if row.account in input_accounts])
 
         # the received tax lands on the GST Expense account
-        gst_expense_account = frappe.get_cached_value("Company", COMPANY, "default_gst_expense_account")
+        gst_expense_account = get_default_account(COMPANY, IC_GST_EXPENSE)
         self.assertAlmostEqual(
             totals[gst_expense_account]["debit"],
             doc.total_tax,
@@ -338,7 +340,7 @@ class IntegrationTestISDRecipientInvoice(IntegrationTestCase):
         tax_received = doc.total_tax
         self.assertTrue(tax_received)
 
-        gst_expense_account = frappe.get_cached_value("Company", COMPANY, "default_gst_expense_account")
+        gst_expense_account = get_default_account(COMPANY, IC_GST_EXPENSE)
         totals = account_totals(rows)
         self.assertAlmostEqual(totals[gst_expense_account]["debit"], tax_received, places=2)
 
@@ -396,7 +398,7 @@ class IntegrationTestISDRecipientInvoice(IntegrationTestCase):
         self.assertTrue(ineligible_tax)
 
         # GST Expense is only an intermediary: debited (reversal) and credited (transfer), netting zero
-        gst_expense_account = frappe.get_cached_value("Company", COMPANY, "default_gst_expense_account")
+        gst_expense_account = get_default_account(COMPANY, IC_GST_EXPENSE)
         self.assertAlmostEqual(totals[gst_expense_account]["debit"], ineligible_tax, places=2)
         self.assertAlmostEqual(totals[gst_expense_account]["credit"], ineligible_tax, places=2)
 
@@ -450,7 +452,7 @@ class IntegrationTestISDRecipientInvoice(IntegrationTestCase):
 
         # with expense off the reversal goes straight to the provisional account; GST Expense is
         # not used as an intermediary
-        gst_expense_account = frappe.get_cached_value("Company", COMPANY, "default_gst_expense_account")
+        gst_expense_account = get_default_account(COMPANY, IC_GST_EXPENSE)
         self.assertNotIn(gst_expense_account, totals)
 
         # the reversal is transferred to the ISD provisional (clearing) account on the debit side

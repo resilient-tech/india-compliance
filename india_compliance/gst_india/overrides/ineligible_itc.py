@@ -16,6 +16,7 @@ from frappe import _
 from frappe.utils import flt, get_link_to_form
 
 from india_compliance.gst_india.constants import GST_TAX_TYPES
+from india_compliance.gst_india.constants.default_accounts import IC_GST_EXPENSE
 from india_compliance.gst_india.overrides.purchase_invoice import get_ineligibility_reason
 from india_compliance.gst_india.overrides.transaction import (
     is_indian_registered_company,
@@ -76,7 +77,7 @@ class IneligibleITC:
         if not self.doc.get("_has_ineligible_itc_items"):
             return gl_entries
 
-        if not self.company.default_gst_expense_account:
+        if not self.company.get_default_account(IC_GST_EXPENSE):
             frappe.throw(
                 _("Please set <strong>Default GST Expense Account</strong> in Company {0}").format(
                     get_link_to_form("Company", self.company.name)
@@ -132,7 +133,7 @@ class IneligibleITC:
         self.gl_entries.append(
             self.doc.get_gl_dict(
                 {
-                    "account": self.company.default_gst_expense_account,
+                    "account": self.company.get_default_account(IC_GST_EXPENSE),
                     self.dr_or_cr: ineligible_item_tax_amount,
                     f"{self.dr_or_cr}_in_account_currency": ineligible_item_tax_amount,
                     f"{self.dr_or_cr}_in_transaction_currency": flt(
@@ -169,7 +170,7 @@ class IneligibleITC:
         self.gl_entries.append(
             self.doc.get_gl_dict(
                 {
-                    "account": self.company.default_gst_expense_account,
+                    "account": self.company.get_default_account(IC_GST_EXPENSE),
                     self.cr_or_dr: ineligible_item_tax_amount,
                     f"{self.cr_or_dr}_in_account_currency": ineligible_item_tax_amount,
                     f"{self.cr_or_dr}_in_transaction_currency": flt(
@@ -484,7 +485,7 @@ class BillOfEntry(IneligibleITC):
         landed_cost_voucher.append(
             "taxes",
             {
-                "expense_account": self.company.default_gst_expense_account,
+                "expense_account": self.company.get_default_account(IC_GST_EXPENSE),
                 "description": "Customs Duty",
                 "amount": total_gst_expense,
             },

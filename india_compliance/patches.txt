@@ -9,6 +9,7 @@ execute:from india_compliance.gst_india.setup import create_custom_fields; creat
 execute:from india_compliance.gst_india.setup import create_property_setters; create_property_setters() #18
 execute:from india_compliance.income_tax_india.setup import create_custom_fields; create_custom_fields() #8
 india_compliance.patches.post_install.remove_old_fields #2
+india_compliance.patches.post_install.move_company_default_accounts
 india_compliance.patches.post_install.set_gst_tax_type
 india_compliance.patches.post_install.set_gst_tax_type_in_journal_entry
 india_compliance.patches.post_install.update_company_gstin

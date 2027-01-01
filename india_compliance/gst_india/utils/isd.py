@@ -11,6 +11,7 @@ from functools import reduce
 from operator import add
 
 import frappe
+from erpnext.accounts.default_accounts import get_default_account
 from frappe import _
 from frappe.query_builder.functions import Coalesce, IfNull, Sum
 from frappe.utils import cint, flt, get_link_to_form, getdate
@@ -20,6 +21,7 @@ from india_compliance.gst_india.constants import (
     IMPORT_GST_CATEGORIES,
     ISD_GST_CATEGORY,
 )
+from india_compliance.gst_india.constants.default_accounts import IC_ISD_PROVISIONAL
 from india_compliance.gst_india.doctype.turnover_record.turnover_record import (
     get_relevant_period,
     get_turnover_amount,
@@ -307,7 +309,7 @@ def _resolve_isd_provisional_account(doc):
         return None
 
     if not doc.is_against_party:
-        return frappe.get_cached_value("Company", doc.company, "default_isd_provisional_account")
+        return get_default_account(doc.company, IC_ISD_PROVISIONAL)
 
     if not doc.party_type:
         return None
