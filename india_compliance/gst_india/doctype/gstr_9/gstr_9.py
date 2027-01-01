@@ -8,7 +8,7 @@ import re
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils.background_jobs import is_job_enqueued
+from frappe.utils.background_jobs import get_job, is_job_enqueued
 
 from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
     DOCTYPE as RETURN_LOG,
@@ -18,8 +18,8 @@ from india_compliance.gst_india.doctype.gst_return_log.gst_return_log import (
 )
 from india_compliance.gst_india.utils import get_gstin_list, validate_gstin_permission
 from india_compliance.gst_india.utils.gstr_9.books import GSTR9Books
-from india_compliance.gst_india.utils.gstr_9.summary import get_summary
-from india_compliance.gst_returns.fields.gstr9 import ITC_CLAIM_PERIOD, POSTING_DATE
+from india_compliance.gst_india.utils.gstr_9.summary import get_parts, get_summary
+from india_compliance.gst_returns.fields.gstr9 import ITC_CLAIM_PERIOD, POSTING_DATE, SOURCES, TOTALS
 
 DOCTYPE = "GSTR-9"
 MONTHS = 12
@@ -54,7 +54,8 @@ class GSTR9(Document):
 
         # a run whose worker died has no job left, so it starts again below
         if log.status == "In Progress" and is_job_enqueued(log.name):
-            return {"in_progress": True}
+            # the page follows a run only by the Filter By it shows
+            return {"in_progress": True, "filter_by": get_job(log.name).kwargs["kwargs"]["filter_by"]}
 
         # saved
         if not regenerate and log.status == "Generated" and (summary := log.get_json_for("books_summary")):
@@ -63,7 +64,13 @@ class GSTR9(Document):
 
             # a summary whose books file is gone (a partial restore) is generated again below
             if books := log.get_json_for("books"):
-                return {**summary, "books": books}
+                # the page drills down in the browser: what each total adds up, and where each row comes from
+                return {
+                    **summary,
+                    "books": books,
+                    "parts": {key: get_parts(key) for key in TOTALS},
+                    "sources": SOURCES,
+                }
 
         # queue
         frappe.has_permission(RETURN_LOG, "write", throw=True)
@@ -80,19 +87,22 @@ class GSTR9(Document):
             now=frappe.flags.in_test,
         )
 
-        return {"in_progress": True}
+        return {"in_progress": True, "filter_by": filter_by}
 
 
 def generate_books(log_name, filter_by):
     log = frappe.get_doc(RETURN_LOG, log_name)
     year = get_year(log.return_period)
-    message = {"company_gstin": log.gstin, "year": year}
+    # sent to the page's room, not the user who started the run: every user with the page open hears it, and
+    # keeps only the messages of the GSTIN, year and Filter By it shows
+    message = {"company_gstin": log.gstin, "year": year, "filter_by": filter_by}
 
     def publish_progress(completed):
         frappe.publish_realtime(
             "gstr9_progress",
             message={**message, "completed": completed, "total": MONTHS},
-            user=frappe.session.user,
+            doctype=DOCTYPE,
+            docname=DOCTYPE,
         )
 
     try:
@@ -110,13 +120,15 @@ def generate_books(log_name, filter_by):
         frappe.db.rollback()
         log.update_status("Failed", commit=True)
         frappe.publish_realtime(
-            "gstr9_failed", message={**message, "error": str(e)}, user=frappe.session.user
+            "gstr9_failed", message={**message, "error": str(e)}, doctype=DOCTYPE, docname=DOCTYPE
         )
         raise
 
     log.update_status("Generated")
     # after commit: the page reads the log as soon as it hears this
-    frappe.publish_realtime("gstr9_generated", message=message, user=frappe.session.user, after_commit=True)
+    frappe.publish_realtime(
+        "gstr9_generated", message=message, doctype=DOCTYPE, docname=DOCTYPE, after_commit=True
+    )
 
 
 def get_log_name(company_gstin, year):
