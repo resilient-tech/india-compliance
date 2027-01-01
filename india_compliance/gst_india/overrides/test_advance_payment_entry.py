@@ -305,6 +305,28 @@ class TestAdvancePaymentEntry(FrappeTestCase):
             ],
         )
 
+    def test_advance_detail_with_multiple_allocations(self):
+        payment_doc = self._create_payment_entry()
+        for amount in (118, 59):
+            make_payment_reconciliation(payment_doc, self._create_sales_invoice(), amount)
+
+        detail = self._advance_detail_rows(payment_doc, show_summary=0)
+        summary = self._advance_detail_rows(payment_doc, show_summary=1)
+
+        self.assertEqual(len(detail), 3, "one row for the advance received, plus one per allocation")
+        self.assertEqual(len(summary), 1, "expected one summary row per payment entry")
+
+        # advance received, then the two adjustments — allocations net of GST
+        self.assertEqual([flt(row["allocated_amount"], 2) for row in detail], [0.0, 100.0, 50.0])
+        self.assertEqual([flt(row["gst_allocated"], 2) for row in detail], [0.0, 18.0, 9.0])
+        self.assertEqual([flt(row["paid_amount"], 2) for row in detail], [500.0, 0.0, 0.0])
+
+        # summed across allocations
+        self.assertEqual(flt(summary[0]["gst_allocated"], 2), 27.0)
+        self.assertEqual(flt(summary[0]["gst_paid"], 2), 90.0)
+        self.assertEqual(flt(summary[0]["paid_amount"], 2), 500.0)
+        self.assertEqual(flt(summary[0]["allocated_amount"], 2), 150.0)
+
     def test_advance_detail_for_a_customer(self):
         payment_doc = self._create_payment_entry()
 
