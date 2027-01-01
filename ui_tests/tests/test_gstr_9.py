@@ -1,4 +1,6 @@
+import json
 import re
+from pathlib import Path
 
 import frappe
 from frappe.utils.background_jobs import create_job_id, get_redis_conn
@@ -6,6 +8,7 @@ from playwright.sync_api import expect
 from rq.job import Job, JobStatus
 
 from india_compliance.gst_india.doctype.gstr_9.gstr_9 import get_log_name
+from india_compliance.gst_india.doctype.gstr_9.gstr_9_export import TABLES_DEFAULT_KEY
 from india_compliance.gst_india.utils.gstr_9.test_gstr_9_books import (
     COMPANY,
     COMPANY_GSTIN,
@@ -15,6 +18,7 @@ from india_compliance.gst_india.utils.gstr_9.test_gstr_9_books import (
 from india_compliance.gst_india.utils.tests import create_purchase_invoice
 from india_compliance.gst_returns.fields.gstr9 import ITC_CLAIM_PERIOD
 from ui_tests.base import UITest
+from ui_tests.conftest import USER
 from ui_tests.pages.form_page import FormPage
 
 # the year runs in a background job, month by month
@@ -31,6 +35,8 @@ class TestGSTR9(UITest):
     def setup_class(cls):
         make_fiscal_years()
         cls.delete_log()
+        # the JSON dialog opens with every table ticked
+        frappe.defaults.clear_user_default(TABLES_DEFAULT_KEY, USER)
         # 6B inputs, which 8B adds up too
         cls.purchase = create_purchase_invoice(
             posting_date="2024-06-10", set_posting_time=1, itc_claim_period="062024"
@@ -39,6 +45,7 @@ class TestGSTR9(UITest):
 
     @classmethod
     def teardown_class(cls):
+        frappe.defaults.clear_user_default(TABLES_DEFAULT_KEY, USER)
         cls.purchase.reload()
         cls.purchase.cancel()
         frappe.delete_doc("Purchase Invoice", cls.purchase.name, force=True)
@@ -96,6 +103,46 @@ class TestGSTR9(UITest):
         finally:
             job.delete()
 
+    def test_json_has_the_chosen_tables_and_excel_every_table(self):
+        gstr9 = frappe.get_doc({"doctype": "GSTR-9", "company": COMPANY, "company_gstin": COMPANY_GSTIN})
+        gstr9.generate(COMPANY_GSTIN, YEAR, ITC_CLAIM_PERIOD, regenerate=True)
+        frappe.db.commit()  # nosemgrep
+        self.wait_for_generated()
+
+        form = FormPage(self.page, "GSTR-9")
+        self.page.goto("/desk/gstr-9")
+        form.wait_for_load()
+        form.fill_fields({"company": COMPANY, "company_gstin": COMPANY_GSTIN, "year": YEAR})
+        # opens the year generated above, without a new run
+        form.click_button("Generate")
+
+        # every table at first; Table 6 alone gives a JSON of Table 6
+        form.click_button("Download JSON")
+        dialog = form.get_modals()
+        table_4, table_6 = (dialog.locator(f'input[data-unit="{table}"]') for table in ("table4", "table6"))
+        expect(table_4).to_be_checked()
+        dialog.locator(".deselect-all").click()
+        table_6.check()
+        download = self.download(dialog.get_by_role("button", name="Download"))
+        assert download.suggested_filename == f"GSTR-9-{COMPANY_GSTIN}-{YEAR}-table6.json"
+        assert list(json.loads(Path(download.path()).read_text())) == ["gstin", "fp", "table6"]
+
+        # the JSON dialog opens with the tables last chosen
+        form.click_button("Download JSON")
+        dialog = form.get_modals()
+        expect(table_6).to_be_checked()
+        expect(table_4).not_to_be_checked()
+        dialog.get_by_role("button", name="Close").click()
+        expect(dialog).to_be_hidden()
+
+        # the Excel's totals add up other tables, so it has every table and none to choose
+        form.click_button("Download Excel")
+        dialog = form.get_modals()
+        expect(dialog.locator('.frappe-control[data-fieldname="method"]')).to_be_visible()
+        expect(dialog.locator('[data-fieldname="tables"]')).to_have_count(0)
+        download = self.download(dialog.get_by_role("button", name="Download"))
+        assert download.suggested_filename == f"GSTR-9-{COMPANY_GSTIN}-{YEAR}.xlsx"
+
     @staticmethod
     def queue_run(filter_by):
         """A run that never starts: its job is known to Redis but sits in no queue a worker reads."""
@@ -111,6 +158,12 @@ class TestGSTR9(UITest):
         job.save()
 
         return job
+
+    def download(self, button):
+        with self.page.expect_download() as download:
+            button.click()
+
+        return download.value
 
     def wait_for_generated(self):
         log_name = get_log_name(COMPANY_GSTIN, YEAR)
