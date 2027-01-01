@@ -5,7 +5,7 @@ import frappe
 from frappe import _
 from frappe.query_builder import Criterion
 from frappe.query_builder.custom import ConstantColumn
-from frappe.query_builder.functions import IfNull, Sum
+from frappe.query_builder.functions import IfNull, Min, Sum
 from frappe.utils import flt, getdate
 from pypika.terms import Case
 
@@ -167,26 +167,17 @@ class GSTAdvanceDetail:
             .join(self.pe_ref)
             .on(self.pe_ref.name == self.gl_entry.voucher_detail_no)
             .select(
-<<<<<<< HEAD
-=======
-                # Max(): grouped by voucher_detail_no, not the pe_ref PK
->>>>>>> f857d4e (fix(reports): total the allocated amount in GST Advance Detail summary)
                 # allocated_amount is in the party account currency; the column is company currency
                 (self.pe_ref.allocated_amount * get_payment_exchange_rate(self.pe)).as_("allocated_amount"),
                 self.pe_ref.reference_doctype.as_("against_voucher_type"),
                 self.pe_ref.reference_name.as_("against_voucher"),
             )
             .where(self.gl_entry.debit_in_account_currency > 0)
-<<<<<<< HEAD
-=======
             # one row per allocation, the summary adds them up
             .groupby(self.gl_entry.voucher_detail_no)
-            # grouped rows come back in whatever order the engine produces them: mariadb scans
-            # in insertion order, postgres hashes. order by when the adjustment was posted so
-            # both list the allocations the same way.
+            # list the allocations in the order they were posted
             .orderby(Min(self.gl_entry.creation))
             .run(as_dict=True)
->>>>>>> f857d4e (fix(reports): total the allocated amount in GST Advance Detail summary)
         )
 
     def get_query(self):
