@@ -5,22 +5,23 @@ from frappe.utils import add_days, add_months, add_years, flt, get_last_day, get
 
 from india_compliance.gst_india.utils.gstr_1.gstr_1_books_map import GSTR1BooksData
 from india_compliance.gst_india.utils.gstr_1.sections import _shared as s
+from india_compliance.gst_india.utils.gstr_9.purchases import Purchases
 from india_compliance.gst_india.utils.gstr_9.sales import Sales
 from india_compliance.gst_returns.fields.gstr9 import AMOUNT_FIELDS
 
 # where the books come from; each reads its documents with add_monthly_data, and with add_yearly_data what it
 # reads once for the year
-DATA_SOURCES = (Sales,)
+DATA_SOURCES = (Sales, Purchases)
 
 # what an item adds to the year's HSN row of the same code, unit and rate
 HSN_SUMMED_FIELDS = ("qty", *s.BOOKS_COLUMNS.values())
 
 
 class GSTR9Books:
-    def __init__(self, company, company_gstin, year):
+    def __init__(self, company, company_gstin, year, filter_by):
         self.from_date = getdate(f"{year[:4]}-04-01")
         self.to_date = add_days(add_years(self.from_date, 1), -1)
-        self.filters = frappe._dict(company=company, company_gstin=company_gstin)
+        self.filters = frappe._dict(company=company, company_gstin=company_gstin, filter_by=filter_by)
         self.row_documents = {}
         self.hsn = {}
 
@@ -41,6 +42,9 @@ class GSTR9Books:
 
         return {**self.get_row_documents(), **self.get_hsn_rows()}
 
+    def is_this_year(self, date):
+        return self.from_date <= getdate(date) <= self.to_date
+
     def add_document(self, gstr9_row, row, voucher_type, voucher_no, party_gstin=None, party_name=None):
         """Add the row's amounts to its document under `gstr9_row`."""
         documents = self.row_documents.setdefault(gstr9_row, {})
@@ -51,6 +55,7 @@ class GSTR9Books:
                 "voucher_type": voucher_type,
                 "voucher_no": voucher_no,
                 "posting_date": row.get("posting_date"),
+                "itc_claim_period": row.get("itc_claim_period"),
                 "party_gstin": party_gstin,
                 "party_name": party_name,
                 **dict.fromkeys(AMOUNT_FIELDS, 0),

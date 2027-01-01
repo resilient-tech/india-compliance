@@ -13,6 +13,11 @@ from india_compliance.gst_india.utils.itc_claim import (
 
 PURCHASE_INVOICE_DOCTYPES = ("Purchase Invoice", "Bill of Entry", "Journal Entry", "ISD Recipient Invoice")
 
+# the invoice_category of each row
+ITC_AVAILABLE = "ITC Available"
+ITC_REVERSED = "ITC Reversed"
+ITC_RECLAIMED = "ITC Reclaimed"
+
 ITC_AMOUNT_KEYS = {
     "iamt": "igst_amount",
     "camt": "cgst_amount",
